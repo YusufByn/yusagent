@@ -2035,3 +2035,41 @@ taille du dépôt shadow : 43584 Ko ; git 2.55.0
 ```
 
 Un premier lancement, identique, donnait le même ordre de grandeur : 3 104 ms à froid, restauration de 89 à 93 ms.
+
+### P.19 PR 3b (PR #99) : relevé du push A (28/11/2026)
+
+Branche `ya-43-restauration-3b` (nom donné par Yusuf ; le §P.18 prévoyait `ya-43-instantanes-3b`), depuis `main` à `011fdd4ca`. Premier commit : report de `6168dddce` (`ya-43-doc-a-reporter-3a`) par cherry-pick, `1e1e07cb5`. Puis `a9c1bbd15` : artefact « **success\n\n[exited**. » retiré du §P.17 (sortie d'une commande collée par erreur). Push A : `35cbbb79b`. PR #99 ouverte prête.
+
+**Lignes upstream réelles : aucune.** Chaque fichier de `git diff --name-only main..35cbbb79b`, hors doc, est absent de `upstream/main` (`git cat-file -e upstream/main:<fichier>` en échec pour les 12).
+
+Squelette : champ `TurnStartMeta.snapshot`, jamais rempli ; types, messages, méthodes de `Chat` et routage dans `view.ts` ; `features().restore` lu sur `served()`, les deux méthodes absentes de `src/ya/methods.ts` (refusées sur place, `agent.ts:97`) ; interface de confirmation et commandes de test en place ; agent factice complet (aperçu, restauration, prompt « premier instantané »).
+
+| Run | Résultat |
+|---|---|
+| `ci` 46156414760 | `fmt`, `check + clippy (workspace)`, `windows cross-check + clippy`, `deny`, `runtime suite`, shards 1 et 3 à 8 verts. **Shard 2/8** : `ya_acp_checkpoints_e2e`, 16 réussis, 1 en échec (T36) |
+| `ya-extension` 46156414800 | unitaires : 87 réussis, 5 en échec (X1 à X2d) ; e2e agent factice : 21/21 ; e2e vrai binaire : 20/21 (X3) |
+| `ya-build-macos-arm64` 46156409630, `ya-secret-guard-macos` 46156414835 | verts |
+| `codebase-health`, `windows-runtime-triage`, `Contribution gate` | verts |
+| `Changelog fragment` 46156414761 | en échec, attendu : le fragment arrive au push B |
+
+**Rouges, chacun sur son assertion** :
+
+| Test | Ligne | Assertion |
+|---|---|---|
+| T36 | `ya_acp_checkpoints_e2e.rs:1454` | « the first prompt of a new workspace: {"origin":"prompt","rewindTo":"33b74a1d"} » : pas de `snapshot` |
+| X1 | `agent.test.ts` | `features().restore` : `false` |
+| X2 | `agent.test.ts` | « un aperçu part sur le fil » : aucune trame `restore_preview` (ligne d'erreur « méthode pas encore servie par yusAgent ») |
+| X2b | `agent.test.ts` | « le panneau s'ouvre » : `restore` absent |
+| X2c | `agent.test.ts` | « état posé pendant le premier instantané » : `undefined` |
+| X2d | `agent.test.ts` | « l'aperçu du fichier part avec son chemin » : aucune trame |
+| X3 | `suite-real.ts` | « le panneau s'ouvre sous le message » : ligne d'erreur « _yus/session/restore_preview : méthode pas encore servie par yusAgent » |
+
+**Écarts au plan, signalés** (§P.18.3, §P.18.4) :
+- état du panneau dans le tour (`TurnHead.restore`, transmis par `chatPatch`) au lieu d'un message `restorePanel` : il survit à un rechargement de la webview, les tests le lisent dans `chat.current` ;
+- texte du message dans la boîte par un nouveau message `chatDraft` au lieu de `chatEdit` : `chatEdit` met la boîte en mode édition, et l'envoi suivant demanderait un retour vers un tour déjà retiré (« it is no longer in the agent's conversation ») ;
+- boîte modale derrière une interface (`setRestoreAsk`, `src/ya/restore.ts`, comme `setDiffFiles`) au lieu d'un bouchon `vscode` dans `test/unit/setup.ts` ; en e2e, commandes `yusagent._test.restoreAnswer` et `restoreAsks` ;
+- message `restoreCancel` ajouté (l'état du panneau est côté hôte) ;
+- erreurs de l'aperçu, du diff et de la restauration : ligne d'erreur dans le tour (le tour est fini, `turn.error` n'y est pas affiché) ;
+- X3 vérifie aussi que le panneau est affiché dans la page (« Changed outside the agent », sonde).
+
+**Constat, à lire dans le panneau** : le fichier modifié à la main apparaît dans la liste des fichiers (la restauration le remet comme avant le message) et, à part, dans « Changed outside the agent ». Relevé sur le binaire de `main` par `ya43_3b_control.py` (étape 4 : `files` porte `d050/f050.txt`, `modifiedOutside` aussi).
