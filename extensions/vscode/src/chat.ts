@@ -29,6 +29,7 @@ import { noticeLines } from "./ya/notice";
 import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, type Fragment } from "./ya/cells";
 import { diffFiles } from "./ya/diff-files";
 import { Reverts } from "./ya/reverts";
+import { RESTORE_PREVIEW } from "./ya/restore";
 
 /** How long streamed text gathers before the panel gets it. */
 const FLUSH_MS = 40;
@@ -57,14 +58,14 @@ type Tool = Extract<TurnItem, { kind: "tool" }>;
 type Compaction = Extract<TurnItem, { kind: "compaction" }>;
 /** A compaction's mark: its turn, and where in it. */
 type Mark = { turn: Turn; at: number };
-export type ChatMessage = Extract<HostMessage, { type: "chat" | "chatPatch" | "chatEdit" }>;
+export type ChatMessage = Extract<HostMessage, { type: "chat" | "chatPatch" | "chatEdit" | "chatDraft" }>;
 
 /** The bridge's `_meta` on an update (`src/ya/meta.ts`; Unharnessed's shape, crates/uh-daemon/src/acp/meta.rs), the parts read here. */
 type Meta = {
   promptTurnId?: number;
   phase?: "event" | "responseBoundary" | "terminalQuiescence";
   outcome?: "result" | "error";
-  turnStart?: { origin: "prompt" | "wake" | "steer"; wake?: keyof typeof WAKES; rewindTo?: string };
+  turnStart?: { origin: "prompt" | "wake" | "steer"; wake?: keyof typeof WAKES; rewindTo?: string; snapshot?: "first" };
   command?: { name: string; text: string; severity: string };
   thinking?: { state: "start" | "end"; messageId: string };
   /** The provider cut the agent's answer at the output limit; it went on. */
@@ -1007,6 +1008,36 @@ export class Chat {
   }
 
   /** yusAgent (PR 3, étape 4) : l'avant et l'après de la cellule dans `vscode.diff` (C9, C10). */
+  /**
+   * yusAgent (ticket 43, PR 3b) : « revenir à ce message » : l'aperçu du pont, ouvert sous le message.
+   * Squelette du push A : la demande part ; la méthode n'est pas encore servie (`src/ya/methods.ts`).
+   */
+  async restorePreview(id: number): Promise<void> {
+    const sessionId = this.session.sessionId;
+    const turn = this.entries.find((entry): entry is Turn => entry.kind === "turn" && entry.id === id);
+    if (!sessionId || !turn || turn.rewindTo === undefined) return;
+    try {
+      await this.agent.request(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo });
+    } catch (error) {
+      this.push(turn, { kind: "notice", tone: "error", text: `It could not look at the restore: ${errorText(error)}` });
+    }
+  }
+
+  /** yusAgent (ticket 43, PR 3b) : un fichier avant le message, contre son état actuel. Squelette du push A. */
+  async restoreDiff(id: number, path: string): Promise<void> {
+    this.log.info(`chat: no diff before turn ${id} for ${path} yet`);
+  }
+
+  /** yusAgent (ticket 43, PR 3b) : la restauration choisie dans le panneau. Squelette du push A. */
+  async restore(id: number, files: boolean, conversation: boolean): Promise<void> {
+    this.log.info(`chat: no restore to before turn ${id} yet (files ${files}, conversation ${conversation})`);
+  }
+
+  /** yusAgent (ticket 43, PR 3b) : le panneau se ferme. Squelette du push A. */
+  restoreCancel(id: number): void {
+    this.log.info(`chat: restore panel of turn ${id} closed`);
+  }
+
   async yaOpenDiff(toolId: string, path: string): Promise<void> {
     if (!(await this.yaReverts.openDiff(toolId, path))) this.log.info(`chat: no diff to open for ${path} (${toolId})`);
   }

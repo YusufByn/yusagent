@@ -177,6 +177,11 @@ function editCell(id, after) {
 
 async function onPrompt(id, text) {
   switch (text) {
+    // Ticket 43 (PR 3b) : le pont publie `turnStart`, prend le premier instantané, puis le prompt part.
+    case "premier instantané":
+      await later(400);
+      chunk("Instantané pris");
+      return finish(id);
     case "bonjour":
       chunk("Bon");
       await later(20);
@@ -695,10 +700,11 @@ function onMessage(message) {
     case "session/prompt": {
       promptTurnId += 1;
       eventSequence = 0;
-      // Ticket 43 : `rewindTo`, la feuille avant le prompt (`ya_turns.rs`, `publish_prompt_start`) ; opaque.
-      turnStart({ origin: "prompt", rewindTo: `entry-before-${promptTurnId}` });
-      announce();
       const text = (params?.prompt ?? []).map((block) => block.text ?? "").join("");
+      // Ticket 43 : `rewindTo`, la feuille avant le prompt (`ya_turns.rs`, `publish_prompt_start`) ; opaque.
+      // PR 3b : « premier instantané » attend le premier instantané du dossier (`snapshot: "first"`).
+      turnStart({ origin: "prompt", rewindTo: `entry-before-${promptTurnId}`, ...(text === "premier instantané" ? { snapshot: "first" } : {}) });
+      announce();
       void onPrompt(id, text);
       return;
     }
@@ -707,6 +713,27 @@ function onMessage(message) {
     // Ticket 43 : le retour en arrière (`crates/pa-daemon/src/acp/ya_turns/rewind.rs`), accepté hors tour.
     case "_yus/session/rewind":
       return respond(id, {});
+    // Ticket 43 (PR 3b) : l'aperçu et la restauration des instantanés
+    // (`crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`), de la forme du pont. `scenario.restorePreview`
+    // remplace l'aperçu ; avec `path`, le fichier avant le message (`scenario.restoreBefore[path]`).
+    case "_yus/session/restore_preview":
+      if (typeof params?.path === "string") {
+        return respond(id, scenario.restoreBefore?.[params.path] ?? { before: `${params.path} before\n`, binary: false });
+      }
+      return respond(
+        id,
+        scenario.restorePreview ?? {
+          available: true,
+          files: [
+            { status: "M", path: "a.txt" },
+            { status: "D", path: "new.txt" },
+          ],
+          modifiedOutside: ["b.txt"],
+          uncovered: [],
+        },
+      );
+    case "_yus/session/restore":
+      return respond(id, { restored: params?.files ? ["a.txt", "new.txt"] : [], uncovered: [] });
     case "session/cancel":
       if (cancelled) {
         const resolve = cancelled;

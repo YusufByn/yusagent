@@ -57,6 +57,8 @@ export function features(): Features {
     history: served("session/list"),
     steer: served("_yus/session/steer"),
     rewind: served("_yus/session/rewind"),
+    // Ticket 43 (PR 3b, `crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`) : l'aperçu et la restauration.
+    restore: served("_yus/session/restore") && served("_yus/session/restore_preview"),
     kernel: served("_yus/kernel/tail"),
     providers: served("_yus/providers/list"),
     settings: served("_yus/settings/get"),

@@ -13,6 +13,7 @@ import type { ProbeInput, WebviewMessage } from "./protocol";
 import { ChatViewProvider } from "./view";
 import { setDiffFiles } from "./ya/diff-files";
 import { DiffDocuments, vscodeDiffFiles } from "./ya/diff-files-vscode";
+import { RESTORE_CONFIRM, setRestoreAsk } from "./ya/restore";
 
 let conversations: Conversations | undefined;
 
@@ -27,6 +28,18 @@ export function activate(context: vscode.ExtensionContext): void {
   // yusAgent (PR 3, étape 4) : diffs des cellules et « Rejeter » avec les fichiers de VS Code.
   const diffDocuments = new DiffDocuments();
   setDiffFiles(vscodeDiffFiles(diffDocuments));
+  // yusAgent (ticket 43, PR 3b) : la boîte modale avant une restauration qui écrase des changements
+  // faits hors de l'agent. Tests e2e : la question est gardée, la réponse vient de `yusagent._test.restoreAnswer`.
+  const testing = process.env.YUSAGENT_EXTENSION_TEST === "1";
+  const restoreAsks: { message: string; detail: string }[] = [];
+  let restoreAnswer = false;
+  setRestoreAsk(async (message, detail) => {
+    if (testing) {
+      restoreAsks.push({ message, detail });
+      return restoreAnswer;
+    }
+    return (await vscode.window.showWarningMessage(message, { modal: true, detail }, RESTORE_CONFIRM)) === RESTORE_CONFIRM;
+  });
   const shown = new ShownAgent(log);
   // Before the first conversation: they listen to every agent's notifications.
   const providers = new Providers(shown, log);
@@ -48,7 +61,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("yusagent.open", () => vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`)),
   );
   // yusAgent : commandes des tests e2e seulement (variable posée par le lanceur), jamais déclarées.
-  if (process.env.YUSAGENT_EXTENSION_TEST === "1") {
+  if (testing) {
     const all = conversations;
     context.subscriptions.push(
       vscode.commands.registerCommand("yusagent._test.post", (message: WebviewMessage) => view.receive(message)),
@@ -72,6 +85,11 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.commands.registerCommand("yusagent._test.stopAll", () => all.stopAll()),
       // yusAgent (PR 3) : saisie, focus, touches et clic dans la webview.
       vscode.commands.registerCommand("yusagent._test.probeInput", (input: ProbeInput) => view.probeInput(input)),
+      // yusAgent (ticket 43, PR 3b) : la réponse à la boîte de restauration, et les questions posées.
+      vscode.commands.registerCommand("yusagent._test.restoreAnswer", (answer: boolean) => {
+        restoreAnswer = answer;
+      }),
+      vscode.commands.registerCommand("yusagent._test.restoreAsks", () => restoreAsks.slice()),
     );
   }
   conversations.start();

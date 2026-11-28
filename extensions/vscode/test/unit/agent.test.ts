@@ -16,7 +16,9 @@ import { Providers } from "../../src/providers";
 import { Settings } from "../../src/settings";
 import { ShownAgent } from "../../src/shown";
 import { yaMeta } from "../../src/ya/meta";
-import { features } from "../../src/ya/methods";
+import { diffFiles, setDiffFiles } from "../../src/ya/diff-files";
+import { features, served } from "../../src/ya/methods";
+import { FILES_RESTORED, RESTORE, RESTORE_PREVIEW, setRestoreAsk } from "../../src/ya/restore";
 import { fakeAgentPath, fixtureFrames, newControlDir, noticesOf, normalize, permissionsOf, received, starts, waitFor } from "../helpers";
 
 const log = new Proxy({} as Record<string, unknown>, { get: () => () => undefined }) as never;
@@ -602,4 +604,132 @@ test("retour en arrière : modifier un message envoyé, rewind avec son rewindTo
   const turns = turnsOf(h);
   assert.equal(turns.length, 1, "le tour modifié et le suivant sont retirés, le renvoi les remplace");
   assert.equal(turns[0].state, "done");
+});
+
+// Ticket 43 (PR 3b) : « revenir à ce message » (`_yus/session/restore_preview`, `_yus/session/restore`),
+// contre l'agent factice, qui répond de la forme du pont (`crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`).
+const paramsOf = (h: Harness, method: string) => framesOf(h, method).map((frame) => frame.params);
+
+test("restauration (X1) : servie (features().restore), les deux méthodes", () => {
+  assert.equal(features().restore, true);
+  assert.deepEqual([RESTORE, RESTORE_PREVIEW].map(served), [true, true]);
+});
+
+test("restauration (X2) : aperçu avec le rewindTo du tour, boîte modale (fichier changé hors de l'agent), restore avec force, tours coupés, texte dans la boîte", async () => {
+  const asked: { message: string; detail: string }[] = [];
+  setRestoreAsk(async (message, detail) => {
+    asked.push({ message, detail });
+    return true;
+  });
+  try {
+    const h = open();
+    await ready(h);
+    const drafts: string[] = [];
+    shown(h).chat.onPost((message) => {
+      if (message.type === "chatDraft") drafts.push(message.text);
+    });
+    shown(h).chat.send("bonjour", []);
+    await idle(h);
+    shown(h).chat.send("outil", []);
+    await idle(h);
+    const second = turnsOf(h)[1];
+    await shown(h).chat.restorePreview(second.id);
+    assert.deepEqual(
+      paramsOf(h, RESTORE_PREVIEW),
+      [{ sessionId: "fake-session-1", to: "entry-before-2" }],
+      `un aperçu part sur le fil, avec le rewindTo du tour : ${JSON.stringify(turnsOf(h)[1].items)}`,
+    );
+    assert.deepEqual(turnsOf(h)[1].restore, {
+      available: true,
+      files: [
+        { status: "M", path: "a.txt" },
+        { status: "D", path: "new.txt" },
+      ],
+      modifiedOutside: ["b.txt"],
+      uncovered: [],
+    }, "le panneau s'ouvre sous le message, avec l'aperçu");
+    await shown(h).chat.restore(second.id, true, true);
+    assert.equal(asked.length, 1, "la boîte modale s'ouvre : un fichier a changé hors de l'agent");
+    assert.match(asked[0].detail, /b\.txt/, "elle cite le fichier");
+    assert.match(asked[0].detail, /30 days/, "et l'instantané gardé (Q-P6)");
+    assert.deepEqual(paramsOf(h, RESTORE), [{ sessionId: "fake-session-1", to: "entry-before-2", files: true, conversation: true, force: true }]);
+    assert.deepEqual(turnsOf(h).map((turn) => turn.prompt?.text), ["bonjour"], "le tour et les suivants quittent la vue");
+    assert.deepEqual(drafts, ["outil"], "le texte du message revient dans la boîte (Q-3b-3)");
+  } finally {
+    setRestoreAsk(async () => false);
+  }
+});
+
+test("restauration (X2b) : « Cancel » dans la boîte n'envoie rien ; fichiers seuls : conversation false, ligne d'information", async () => {
+  let answer = false;
+  setRestoreAsk(async () => answer);
+  try {
+    const h = open();
+    await ready(h);
+    shown(h).chat.send("bonjour", []);
+    await idle(h);
+    const [turn] = turnsOf(h);
+    await shown(h).chat.restorePreview(turn.id);
+    assert.ok(turnsOf(h)[0].restore, `le panneau s'ouvre : ${JSON.stringify(turnsOf(h)[0].items)}`);
+    await shown(h).chat.restore(turn.id, true, true);
+    assert.deepEqual(paramsOf(h, RESTORE), [], "« Cancel » : rien ne part");
+    assert.equal(turnsOf(h).length, 1, "rien ne quitte la vue");
+    answer = true;
+    await shown(h).chat.restore(turn.id, true, false);
+    assert.deepEqual(paramsOf(h, RESTORE), [{ sessionId: "fake-session-1", to: "entry-before-1", files: true, conversation: false, force: true }]);
+    assert.equal(turnsOf(h).length, 1, "la conversation reste");
+    assert.ok(texts(h, "notice").includes(FILES_RESTORED), `ligne d'information : ${JSON.stringify(texts(h, "notice"))}`);
+    assert.equal(turnsOf(h)[0].restore, undefined, "le panneau se ferme");
+  } finally {
+    setRestoreAsk(async () => false);
+  }
+});
+
+test("premier instantané (X2c) : un turnStart avec snapshot first pose l'état, la première mise à jour du tour l'enlève", async () => {
+  const h = open();
+  await ready(h);
+  const snapshotting = () => turnsOf(h).at(-1)?.snapshotting;
+  shown(h).chat.send("premier instantané", []);
+  await waitFor(() => snapshotting() === true || texts(h, "text").length > 0, "état du premier instantané, ou première mise à jour");
+  assert.equal(snapshotting(), true, "état posé pendant le premier instantané");
+  await waitFor(() => texts(h, "text").length > 0, "première mise à jour du tour");
+  assert.equal(snapshotting(), undefined, "retiré à la première mise à jour (Q-3b-2)");
+  await idle(h);
+  shown(h).chat.send("bonjour", []);
+  await idle(h);
+  assert.equal(snapshotting(), undefined, "un prompt sans snapshot ne le pose pas");
+});
+
+test("restauration (X2d) : restoreDiff ouvre le diff avec le texte d'avant de l'aperçu ; binaire : ligne d'information", async () => {
+  const original = diffFiles();
+  const diffs: { path: string; before: string; after: string }[] = [];
+  setDiffFiles({
+    ...original,
+    readDisk: (path) => original.readDisk(path),
+    readCurrent: (path) => original.readDisk(path),
+    showDiff: async (path, before, after) => {
+      diffs.push({ path, before, after });
+    },
+  });
+  try {
+    const h = open({ restoreBefore: { "a.txt": { before: "avant\n", binary: false }, "img.png": { before: null, binary: true } } });
+    writeFileSync(join(h.cwd, "a.txt"), "maintenant\n");
+    await ready(h);
+    shown(h).chat.send("bonjour", []);
+    await idle(h);
+    const [turn] = turnsOf(h);
+    await shown(h).chat.restorePreview(turn.id);
+    await shown(h).chat.restoreDiff(turn.id, "a.txt");
+    assert.deepEqual(
+      paramsOf(h, RESTORE_PREVIEW).filter((params) => (params as { path?: string }).path !== undefined),
+      [{ sessionId: "fake-session-1", to: "entry-before-1", path: "a.txt" }],
+      "l'aperçu du fichier part avec son chemin",
+    );
+    assert.deepEqual(diffs, [{ path: join(h.cwd, "a.txt"), before: "avant\n", after: "maintenant\n" }], "le diff : avant le message, contre l'état actuel");
+    await shown(h).chat.restoreDiff(turn.id, "img.png");
+    assert.equal(diffs.length, 1, "binaire : pas de diff");
+    assert.ok(texts(h, "notice").some((text) => text.includes("img.png")), `binaire : une ligne d'information : ${JSON.stringify(texts(h, "notice"))}`);
+  } finally {
+    setDiffFiles(original);
+  }
 });

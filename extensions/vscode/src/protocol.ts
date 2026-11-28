@@ -363,6 +363,28 @@ export type TurnHead = {
   ms?: number;
   /** Where the agent goes back to send the prompt again, changed; absent when it cannot (an earlier agent's turn). */
   rewindTo?: string;
+  /**
+   * yusAgent (ticket 43, PR 3b) : le tour attend le premier instantané du dossier (`turnStart.snapshot`
+   * du pont) ; retiré à la première mise à jour du tour (Q-3b-2).
+   */
+  snapshotting?: true;
+  /** yusAgent (ticket 43, PR 3b) : le panneau « revenir à ce message » ouvert sous le message, avec l'aperçu du pont. */
+  restore?: RestorePreview;
+};
+
+/**
+ * yusAgent (ticket 43, PR 3b) : l'aperçu d'une restauration (`_yus/session/restore_preview`,
+ * `crates/pa-daemon/src/acp/ya_turns/checkpoints/restore.rs`) : les fichiers que la restauration
+ * changerait (statut git : M, A, D), ceux changés hors de l'agent depuis son dernier tour, ceux que les
+ * instantanés ne couvrent pas. `available: false` : instantanés coupés ici (`reason`), seule la
+ * conversation peut revenir.
+ */
+export type RestorePreview = {
+  available: boolean;
+  reason?: string;
+  files: { path: string; status: string }[];
+  modifiedOutside: string[];
+  uncovered: string[];
 };
 
 /**
@@ -528,6 +550,8 @@ export type Features = {
   history: boolean;
   steer: boolean;
   rewind: boolean;
+  /** Ticket 43 (PR 3b) : revenir à un message, fichiers et/ou conversation. */
+  restore: boolean;
   kernel: boolean;
   providers: boolean;
   settings: boolean;
@@ -582,6 +606,11 @@ export type HostMessage =
    * place of turn `id`'s; or waiting message `id`, to be changed in its place.
    */
   | { type: "chatEdit"; id: number; text: string; images: Attachment[]; queued: boolean }
+  /**
+   * yusAgent (ticket 43, PR 3b, Q-3b-3) : après une restauration de la conversation, le texte du
+   * message retiré revient dans la boîte, sans mode d'édition (le tour n'existe plus).
+   */
+  | { type: "chatDraft"; text: string; images: Attachment[] }
   | { type: "agent"; agent: AgentState }
   /** `null` while the agent is not running. */
   | { type: "session"; session: SessionState | null }
@@ -728,6 +757,14 @@ export type WebviewMessage =
   | { type: "edit"; id: number }
   /** The waiting message being changed goes back unchanged. */
   | { type: "release"; id: number }
+  /** yusAgent (ticket 43, PR 3b) : « revenir à ce message » : l'aperçu du pont, ouvert sous le message du tour `id`. */
+  | { type: "restorePreview"; id: number }
+  /** yusAgent (ticket 43, PR 3b) : le fichier `path` (relatif au dossier) avant le message, contre son état actuel. */
+  | { type: "restoreDiff"; id: number; path: string }
+  /** yusAgent (ticket 43, PR 3b) : la restauration choisie dans le panneau. */
+  | { type: "restore"; id: number; files: boolean; conversation: boolean }
+  /** yusAgent (ticket 43, PR 3b) : le panneau se ferme sans rien restaurer. */
+  | { type: "restoreCancel"; id: number }
   /** The folder's files, for the `@` menu. */
   | { type: "listFiles" }
   /** Files dropped from VS Code (the explorer, a tab), by URI: the panel can't read them, `droppedImages` brings the images. */
