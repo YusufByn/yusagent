@@ -2040,7 +2040,7 @@ Un premier lancement, identique, donnait le même ordre de grandeur : 3 104 ms �
 
 Branche `ya-43-restauration-3b` (nom donné par Yusuf ; le §P.18 prévoyait `ya-43-instantanes-3b`), depuis `main` à `011fdd4ca`. Premier commit : report de `6168dddce` (`ya-43-doc-a-reporter-3a`) par cherry-pick, `1e1e07cb5`. Puis `a9c1bbd15` : artefact « **success\n\n[exited**. » retiré du §P.17 (sortie d'une commande collée par erreur). Push A : `35cbbb79b`. PR #99 ouverte prête.
 
-**Lignes upstream réelles : aucune.** Chaque fichier de `git diff --name-only main..35cbbb79b`, hors doc, est absent de `upstream/main` (`git cat-file -e upstream/main:<fichier>` en échec pour les 12).
+**Lignes upstream réelles : aucune.** Chaque fichier de `git diff --name-only origin/main..35cbbb79b`, hors doc, est absent de `upstream/main` (`git cat-file -e upstream/main:<fichier>` en échec pour les 12).
 
 Squelette : champ `TurnStartMeta.snapshot`, jamais rempli ; types, messages, méthodes de `Chat` et routage dans `view.ts` ; `features().restore` lu sur `served()`, les deux méthodes absentes de `src/ya/methods.ts` (refusées sur place, `agent.ts:97`) ; interface de confirmation et commandes de test en place ; agent factice complet (aperçu, restauration, prompt « premier instantané »).
 
@@ -2073,3 +2073,105 @@ Squelette : champ `TurnStartMeta.snapshot`, jamais rempli ; types, messages, mé
 - X3 vérifie aussi que le panneau est affiché dans la page (« Changed outside the agent », sonde).
 
 **Constat, à lire dans le panneau** : le fichier modifié à la main apparaît dans la liste des fichiers (la restauration le remet comme avant le message) et, à part, dans « Changed outside the agent ». Relevé sur le binaire de `main` par `ya43_3b_control.py` (étape 4 : `files` porte `d050/f050.txt`, `modifiedOutside` aussi).
+
+### P.20 PR 3b (PR #99) : relevé du push B, contrôle sur le binaire, contrôle manuel pour Yusuf (28/11/2026)
+
+Push B : `4b59edba5` (4 commits de code et de doc, plus le relevé du §P.19).
+- **Pont** : `checkpoints::first(context)` (`crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`) : git présent, noms valides pour une ref, `<dossier agent>/checkpoints/<empreinte>/HEAD` absent ; `publish_prompt_start` (`ya_turns.rs`) pose `snapshot: "first"` avant de publier le `turnStart`.
+- **Extension** : les deux méthodes servies (`src/ya/methods.ts`) ; `Chat.restorePreview`, `restoreDiff`, `restore`, `restoreCancel` (`src/chat.ts`) ; `snapshotting` posé dans `begin()`, retiré à la première mise à jour du tour (`onUpdate`) et à la fin du tour ; bouton « Restore to before this message » et panneau sous le message (`webview/ya-restore.tsx`, `ya-restore.css`, `Chat.tsx`) ; « Taking the first snapshot of this folder… » à la place de « Working » ; `chatDraft` dans `App.tsx`.
+- **Outils** : `bench/tools/capture/ya43_3b_control.py`, cellule `CTRL-3B` dans `server.py`.
+- **Doc** : `docs/fork-changes.md` (section « Restauration dans l'extension, PR 3b »), `.changes/ya-43-instantanes-extension.md`.
+
+**Lignes upstream réelles : aucune.** Les 20 fichiers de code de `git diff --name-only origin/main..4b59edba5` (hors `docs/` et `.changes/`) sont absents de `upstream/main` (`git cat-file -e`). `git diff --stat origin/main..4b59edba5 -- crates extensions bench` : 20 fichiers, +1 028 −13.
+
+**Préfixe** : inchangé. `snapshot` est une trame du pont vers l'extension, jamais dans la requête au modèle.
+
+**CI, verte au premier essai** (`gh pr checks 99 --required` : 17 requis en succès, aucun sauté) :
+
+| Run | Résultat |
+|---|---|
+| `ci` 46157666003 | tous les jobs verts ; shard 2/8 : `ya_acp_checkpoints_e2e` PASS, T36 `ok` |
+| `ya-extension` 46157665963 | unitaires 92/92 ; e2e agent factice 21/21 ; e2e vrai binaire 21/21 (X3 `ok`, 875 ms) |
+| `ya-build-macos-arm64` 46157660150, `ya-secret-guard-macos` 46157666154, `Changelog fragment` 46157666157 | verts |
+
+**Contrôle de la 3b sur le binaire de la branche** (règle 13, lancé par Claude Code le 28/11/2026, macOS 27.0, Apple M5) : les six étapes du §P.18.5 au niveau du pont, vrai moteur, vrai kernel, enveloppe active, serveur de capture pour modèle. Ce que montre l'extension (état, panneau, diff, boîte) est couvert par X2 à X2d et X3.
+
+```
+$ YA43_CONTROL_WORK=<dossier> DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya43_3b_control.py --binary <4b59edba5>/yusagent --out <dossier neuf>
+binaire 0.10.2-continuous.4b59edba5e333c0ac97ce8e9e6bb9e720371cad3 ; enveloppe active ; projet …/ya43work/projet
+1. projet de 10 000 fichiers ; premier prompt : turnStart {'origin': 'prompt', 'rewindTo': 'fa6d0aed', 'snapshot': 'first'} ; premier instantané 3488 ms (du turnStart à la première mise à jour)
+2. prompt CTRL-3B : turnStart {'origin': 'prompt', 'rewindTo': 'cd9b935f'} ; fichiers de l'agent {'d000/f000.txt': 'agent', 'd001/f001.txt': 'agent', 'src/main.py': 'agent', 'nouveau.txt': 'agent'}
+3. d050/f050.txt modifié à la main
+4. aperçu : files {'d000/f000.txt': 'M', 'd001/f001.txt': 'M', 'd050/f050.txt': 'M', 'nouveau.txt': 'D', 'src/main.py': 'M'} ; modifiedOutside ['d050/f050.txt'] ; uncovered [] ; d000/f000.txt avant : 'fichier 0/0\n'
+5. restauration sans force : -32603 {'details': 'Files changed outside the agent since its last turn.', 'modifiedOutside': ['d050/f050.txt']} ; avec force : {'restored': ['d000/f000.txt', 'd001/f001.txt', 'd050/f050.txt', 'nouveau.txt', 'src/main.py'], 'uncovered': []}
+6. après : status ' M src/main.py\n?? notes.txt\n' ; refs 3 ; stash 'stash@{0}: WIP on master: 9fc8a7b un' ; commits 3 ; src/main.py "print('bonjour, utilisateur')\n" ; nouveau.txt présent False ; d050/f050.txt 'fichier 50/50\n'
+   requête suivante : D2 1 fois, phrase des fichiers 1 fois ; tour CTRL-3B absent True
+etat_du_premier_instantane : oui
+deuxieme_prompt_sans_etat : oui
+cellule_a_ecrit : oui
+apercu_les_quatre_fichiers : oui
+apercu_fichier_modifie_a_la_main_a_part : oui
+diff_texte_d_avant : oui
+refus_sans_force_avec_la_liste : oui
+restauration_avec_force : oui
+projet_git_comme_avant_le_message : oui
+d2_et_phrase_une_fois : oui
+CONFORME
+```
+
+Sur le binaire de `main` (`011fdd4ca`, run 46148398285), le même script donne `etat_du_premier_instantane : NON` et tout le reste à `oui` (premier instantané 3 540 ms) : seul le champ manquait.
+
+- Le statut `D` de `nouveau.txt` est celui de la restauration : le fichier sera supprimé.
+- Le fichier modifié à la main est dans les deux listes (§P.19, constat).
+- La durée du premier instantané (3 488 ms, 10 000 fichiers) est celle que l'état couvre dans l'extension.
+
+#### P.20.1 Contrôle manuel pour Yusuf (§P.18.5)
+
+0. **Binaire et extension** :
+   ```
+   D=$(mktemp -d) && gh run download 46157660150 --repo YusufByn/yusagent --dir "$D" \
+     && tar -xzf "$D"/yusagent-*/prime-agent-*.tar.gz -C "$D" && "$D"/yusagent --version
+   gh run download 46157665963 --repo YusufByn/yusagent --name yusagent-vsix-2fe9a0d68e616b1bddaa246848b0796e2c7ba686 --dir "$D" \
+     && code --install-extension "$D"/yusagent.vsix --force
+   ```
+   Version attendue : `0.10.2-continuous.4b59edba5e333c0ac97ce8e9e6bb9e720371cad3`. Réglage `"yusagent.binaryPath": "<D>/yusagent"`, puis « Developer: Reload Window ». Si le démon d'une autre version tourne encore : `"$D"/yusagent shutdown`, puis recharger.
+1. **Projet neuf de 10 000 fichiers**, avec des changements de l'utilisateur avant les messages, une branche et un stash :
+   ```
+   export P=/tmp/ya43-3b && rm -rf $P && python3 -I -c '
+   import os, sys
+   p = sys.argv[1]
+   for d in range(100):
+       os.makedirs(f"{p}/d{d:02d}")
+       for f in range(100):
+           open(f"{p}/d{d:02d}/f{f:02d}.txt", "w").write(f"fichier {d}/{f}\n")
+   os.makedirs(f"{p}/src"); open(f"{p}/src/main.py", "w").write("print(\"bonjour\")\n")
+   ' "$P" && cd "$P" && git init -q && git add -A && git commit -qm un && git branch fonction \
+     && echo "remisé" > d99/f99.txt && git stash -q \
+     && echo "print('bonjour, utilisateur')" > src/main.py && echo "non suivi" > notes.txt \
+     && { git status --porcelain; git for-each-ref; git stash list; git rev-list --all --count; } > /tmp/ya43-3b-avant.txt \
+     && cat /tmp/ya43-3b-avant.txt && code "$P"
+   ```
+   Dans la fenêtre du projet, nouvelle conversation, premier message (« Bonjour ») : **« Taking the first snapshot of this folder… »** pendant environ 3,5 s, à la place de « Working ».
+2. **Deuxième message**, qui modifie trois fichiers et en crée un, par exemple : « Ajoute une ligne `agent` à la fin de d00/f00.txt, d01/f01.txt et src/main.py, et crée nouveau.txt qui contient `agent`. » Le message s'affiche avec « Working », sans l'état du premier instantané.
+3. **Un autre fichier modifié à la main** : `echo "modifié à la main" > /tmp/ya43-3b/d50/f50.txt`.
+4. **Bouton sous le deuxième message** (icône horloge, « Restore to before this message ») : le panneau liste sous « Files » les quatre fichiers de l'agent (`M` pour les trois modifiés, `D` pour `nouveau.txt`) et `d50/f50.txt` ; à part, « Changed outside the agent » : `d50/f50.txt`. Un clic sur `d00/f00.txt` ouvre le diff « avant ce message ↔ maintenant ».
+5. **« Files and conversation »** : la boîte modale cite `d50/f50.txt` et dit que l'état actuel est gardé 30 jours dans un instantané. « Restore ».
+6. **Après** :
+   ```
+   cd /tmp/ya43-3b && { git status --porcelain; git for-each-ref; git stash list; git rev-list --all --count; } > /tmp/ya43-3b-apres.txt \
+     && diff /tmp/ya43-3b-avant.txt /tmp/ya43-3b-apres.txt && echo identique && cat src/main.py && ls nouveau.txt
+   ```
+   Attendu : `identique` (seuls restent les changements de l'utilisateur d'avant le message : ` M src/main.py`, `?? notes.txt` ; aucun commit, branche ou stash de plus), `src/main.py` vaut `print('bonjour, utilisateur')`, `nouveau.txt` absent. Le deuxième message a quitté le fil et son texte est revenu dans la boîte de saisie.
+
+Commandes des étapes 1 et 6 lancées d'abord par Claude Code (création du projet : 10 002 fichiers hors `.git`, relevé avant, relevé identique sans changement) :
+```
+ M src/main.py
+?? notes.txt
+5a17896d57429018c22ca8246be53801aec8849e commit	refs/heads/fonction
+5a17896d57429018c22ca8246be53801aec8849e commit	refs/heads/main
+ebb41562b9db369c6141a6831cd4bed30fef9b20 commit	refs/stash
+stash@{0}: WIP on main: 5a17896 un
+3
+   10002
+identique
+```
