@@ -51,6 +51,10 @@ pub struct TurnStartMeta {
     /// Unharnessed's rewind point: the session's leaf before a prompt of this client (ticket 43).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rewind_to: Option<String>,
+    /// yusAgent (YA-18, ticket 43, PR 3b): `first` when this prompt waits for the first snapshot of
+    /// its workspace (no shadow repository yet, §P.18.2); absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<String>,
 }
 
 impl TurnStartMeta {
@@ -59,6 +63,7 @@ impl TurnStartMeta {
             origin: origin.to_string(),
             wake: wake.map(str::to_string),
             rewind_to: None,
+            snapshot: None,
         }
     }
 }
