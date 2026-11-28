@@ -1896,9 +1896,7 @@ Compte rendu en commentaire de la PR : https://github.com/YusufByn/yusagent/pull
 - PR #98 mergée le 28/11/2026 à 13:11:32 UTC avec `--match-head-commit 0521bbd35e05be0e6fb0c61b702a65a8406f9d17`. Un premier essai a été refusé (« Head branch was modified ») parce que j'avais mal recomposé le SHA complet. Rien n'a été mergé à ce premier essai ;
 - **`main` = `011fdd4ca527e02c08b54ff610a0370469343c89`.**
 
-**Build macOS de `main`** : run `ya-build-macos-arm64` **46148398285**, lancé à la main (`workflow_dispatch`) sur `011fdd4ca` : **success
-
-[exited**.
+**Build macOS de `main`** : run `ya-build-macos-arm64` **46148398285**, lancé à la main (`workflow_dispatch`) sur `011fdd4ca` : **success**.
 
 **Branche de doc à reporter** : `ya-43-doc-a-reporter-3a`, locale, non poussée, depuis `main` à `011fdd4ca`. Elle porte ce §P.17 et le plan de la 3b (§P.18). À reporter par cherry-pick au premier commit de doc de la 3b.
 
