@@ -15,6 +15,8 @@
 //!   checkpoints directory (answer 8). Without git, the snapshots are off with a message (answer 5).
 //! - Cleanup once per process ([`purge`]); a deleted conversation's refs go with it
 //!   ([`forget_session`]).
+//! - PR 3b: [`first`] tells whether a prompt waits for the first snapshot of its workspace (no
+//!   shadow repository yet); the bridge says so in the prompt's `turnStart` (`snapshot: "first"`).
 //!
 //! Limits (§P.3, §P.4): a `bash()` started in a turn may still write after its end (taken by the
 //! next snapshot); the turns of an attached TUI or of `-p` have no snapshot before them; nested
@@ -242,6 +244,21 @@ pub(crate) async fn start(daemon_session_id: &str, context: &Context) {
     if session.workspace.jobs.send(job).is_ok() {
         let _ = wait.await;
     }
+}
+
+/// yusAgent (YA-18, ticket 43, PR 3b, §P.18.2): whether the prompt's snapshot will be the first of
+/// its workspace, the long one (a full listing and every file into the shadow repository): git is
+/// there, the names fit a ref, and the workspace has no shadow repository yet. A new session of a
+/// known workspace copies an index: not the first.
+pub(crate) fn first(context: &Context) -> bool {
+    let names_fit =
+        context.leaf_id.as_deref().is_some_and(ref_safe) && ref_safe(&context.session_id);
+    let (true, Ok(_), Some(root)) = (names_fit, git::program(), checkpoints_root()) else {
+        return false;
+    };
+    !repo_dir(&root, &canonical(&context.cwd))
+        .join("HEAD")
+        .exists()
 }
 
 /// At the end of any turn (`AgentTurns::close`): the end snapshot, queued at once, not waited
