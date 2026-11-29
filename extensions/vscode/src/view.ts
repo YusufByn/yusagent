@@ -272,6 +272,19 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       case "release":
         this.shown.chat.release(message.id);
         break;
+      // yusAgent (ticket 43, PR 3b) : « revenir à ce message ».
+      case "restorePreview":
+        void this.shown.chat.restorePreview(message.id);
+        break;
+      case "restoreDiff":
+        void this.shown.chat.restoreDiff(message.id, message.path);
+        break;
+      case "restore":
+        void this.shown.chat.restore(message.id, message.files, message.conversation);
+        break;
+      case "restoreCancel":
+        this.shown.chat.restoreCancel(message.id);
+        break;
       case "listFiles":
         void this.files.list().then(({ files, open }) => this.post({ type: "files", files, open }));
         break;

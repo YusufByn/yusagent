@@ -35,6 +35,8 @@
 //! T34. A nested repository is neither captured nor touched by a restore.
 //! T35. The count kept up to date from the changed paths: a folder created by hand between two
 //!      turns takes the workspace over a cap; snapshots go off with the message (answer of §P.13).
+//! T36. (PR 3b, §P.18.2) The first prompt in a new workspace says it waits for the first snapshot
+//!      (`turnStart.snapshot`); the next one does not, nor a second session of the same workspace.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -657,6 +659,15 @@ impl Client {
 
     /// A prompt answered `end_turn`: the `rewindTo` of its `turnStart`.
     fn ask(&mut self, session_id: &str, text: &str) -> String {
+        let start = self.ask_start(session_id, text);
+        start["rewindTo"]
+            .as_str()
+            .unwrap_or_else(|| panic!("a rewindTo: {start}"))
+            .to_string()
+    }
+
+    /// A prompt answered `end_turn`: its `turnStart`.
+    fn ask_start(&mut self, session_id: &str, text: &str) -> Value {
         let from = self.seen.len();
         let id = self.prompt(session_id, text);
         let at = self.wait_for(from, "the prompt's turnStart", |frame| {
@@ -668,10 +679,7 @@ impl Client {
             answered["result"]["stopReason"], "end_turn",
             "the prompt {text:?} is answered: {answered}"
         );
-        start["rewindTo"]
-            .as_str()
-            .unwrap_or_else(|| panic!("a rewindTo: {start}"))
-            .to_string()
+        start
     }
 
     fn preview(&mut self, session_id: &str, to: &str) -> Value {
@@ -1425,5 +1433,38 @@ fn a_folder_created_between_two_turns_turns_snapshots_off() {
     assert!(
         refs_under(&repo, &format!("refs/ya/{session}/debut/{to}")).is_empty(),
         "no snapshot past the cap"
+    );
+}
+
+/// T36 (PR 3b, §P.18.2, answer Q-3b-1). The first prompt in a workspace with no shadow repository
+/// yet carries `turnStart.snapshot == "first"`: the extension shows the first snapshot is under
+/// way. The next prompt does not, nor the first prompt of a second session of the same workspace.
+#[test]
+fn the_first_prompt_of_a_new_workspace_says_the_first_snapshot_is_taken() {
+    let mut first = Client::spawn(
+        &json!({ "engine": "faux", "responses": [
+            { "text": "one" },
+            { "text": "two" },
+            { "text": "three" },
+        ] }),
+        |_| {},
+    );
+    let (session_id, _) = first.open_session();
+    let one = first.ask_start(&session_id, "first");
+    assert_eq!(
+        one["snapshot"], "first",
+        "the first prompt of a new workspace: {one}"
+    );
+    let _ = wait_repo(first.workspace());
+    let two = first.ask_start(&session_id, "second");
+    assert!(two.get("snapshot").is_none(), "the next prompt: {two}");
+    first.close();
+
+    let mut second = first.again();
+    let (second_id, _) = second.open_session();
+    let three = second.ask_start(&second_id, "third");
+    assert!(
+        three.get("snapshot").is_none(),
+        "the first prompt of a second session of the same workspace: {three}"
     );
 }

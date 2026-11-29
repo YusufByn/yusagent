@@ -1881,6 +1881,129 @@ CONFORME
 - Le premier prompt (282 ms) comprend le premier instantané d'un projet de 3 fichiers. Le délai de l'étape 2 dépendra de la taille du projet de Yusuf et du modèle.
 - Rien n'est affiché dans l'extension pendant le premier instantané : c'est l'objet de l'ajout à la 3b ci-dessus.
 
+### P.17 Contrôle manuel de Yusuf, merge de la PR #98, build de `main` (28/11/2026)
+
+**Contrôle manuel court de 3a (§P.16), fait par Yusuf : conforme.** Binaire `27a96578a`, dans l'extension, projet git jetable `/tmp/ya43-3a` (2 branches, 1 stash, 1 fichier non suivi) :
+- `~/.yusagent/checkpoints/cdff0b22c5cf9219` en `drwx------`, fichier `workspace` : `/private/tmp/ya43-3a` ;
+- refs `debut/2b10ff1d`, `debut/b3d0ec87` et `fin` pour la conversation `01a22246-…` ;
+- `git status`, `git for-each-ref` et `git stash list` du projet identiques avant et après ;
+- délai des deux messages : environ 0,5 s chacun, rien de visible côté instantané.
+
+Compte rendu en commentaire de la PR : https://github.com/YusufByn/yusagent/pull/98#issuecomment-7239762139.
+
+**Merge** :
+- `gh pr checks 98 --required` sur `0521bbd35` (dernier commit de la PR) : 17 checks requis verts, aucun sauté ;
+- PR #98 mergée le 28/11/2026 à 13:11:32 UTC avec `--match-head-commit 0521bbd35e05be0e6fb0c61b702a65a8406f9d17`. Un premier essai a été refusé (« Head branch was modified ») parce que j'avais mal recomposé le SHA complet. Rien n'a été mergé à ce premier essai ;
+- **`main` = `011fdd4ca527e02c08b54ff610a0370469343c89`.**
+
+**Build macOS de `main`** : run `ya-build-macos-arm64` **46148398285**, lancé à la main (`workflow_dispatch`) sur `011fdd4ca` : **success**.
+
+**Branche de doc à reporter** : `ya-43-doc-a-reporter-3a`, locale, non poussée, depuis `main` à `011fdd4ca`. Elle porte ce §P.17 et le plan de la 3b (§P.18). À reporter par cherry-pick au premier commit de doc de la 3b.
+
+### P.18 Plan de code de la 3b (extension), sans code
+
+Lignes citées : `main` à `011fdd4ca`. Branche de code prévue : `ya-43-instantanes-3b`, depuis `main`, avec les commits de doc de `ya-43-doc-a-reporter-3a`. Push A (tests et squelette) puis push B, comme la 3a.
+
+#### P.18.1 Périmètre et écart à valider
+
+- **Extension** : bouton « revenir à ce message » sur chaque message envoyé, aperçu (liste des fichiers, diff par fichier, fichiers modifiés hors de l'agent, fichiers non couverts), choix fichiers / conversation / les deux, confirmation avec mention de l'instantané gardé (Q-P6), état visible pendant le premier instantané d'un workspace (ajout de Yusuf, §P.16).
+- **Écart à valider (Q-3b-1)** : l'état du premier instantané demande que le pont le signale. Aujourd'hui, rien ne le distingue de l'attente du modèle (§P.16). La 3b touche donc aussi le pont, dans des fichiers du fork seulement (`ya_turns.rs`, `ya_turns/checkpoints.rs`), **sans ligne upstream** :
+  - `TurnStartMeta` est une structure du fork (`crates/pa-daemon/src/acp/ya_turns.rs:43-52`), publiée par `publish_turn_start` (`ya_turns.rs:225-243`) ;
+  - le champ `turn_start` de `PrimeAgentSessionMeta`, lui, est dans `meta.rs` (upstream), mais il existe déjà (ticket 25, `docs/fork-changes.md:1335`).
+- **Lignes upstream : aucune.** Préfixe : rien ne change (trames du pont seulement, jamais dans la requête au modèle).
+
+#### P.18.2 Pont : le premier instantané signalé
+
+- `checkpoints::first(context) -> bool` (fork) : vrai si git est disponible, si les noms sont sûrs pour une ref, et si le dépôt shadow du workspace n'existe pas encore (`<dossier agent>/checkpoints/<empreinte>/HEAD` absent). C'est le cas mesuré à 3,7 s sur 10 000 fichiers (§P.15). La première session d'un workspace déjà connu copie un index et prend 17 ms (§P.3) : pas d'état à montrer.
+- `TurnStartMeta` gagne `snapshot: Option<String>`, sérialisé `snapshot` (`"first"`), absent sinon. `publish_prompt_start` (`ya_turns.rs:254-279`) le remplit avant de publier le `turnStart` : le contexte est déjà lu à ce moment.
+- Pas de trame de fin (Q-3b-2) : l'extension retire l'état à la première mise à jour du tour. La première requête au modèle part après l'instantané (§P.12.4), donc la première mise à jour arrive après lui. L'état peut rester affiché pendant le délai du modèle qui suit : imprécision acceptée, ou trame de fin à ajouter (Q-3b-2).
+
+#### P.18.3 Extension
+
+- **Méthodes servies** (`extensions/vscode/src/ya/methods.ts:10-42`) : `_yus/session/restore` et `_yus/session/restore_preview`. `features().restore` vrai si les deux sont servies (`methods.ts:54-65`). Champ ajouté à `Features` (`src/protocol.ts:527-536`) et à `NO_FEATURES` (`webview/ya-features.tsx:6-14`).
+- **Premier instantané** :
+  - `Meta.turnStart.snapshot` (`src/chat.ts:67`) est lu dans `begin()` (`chat.ts:795`), qui pose `snapshotting: true` sur le tour ; la première mise à jour du tour le retire ;
+  - le webview affiche « Taking the first snapshot of this folder… » à la place de « Working » (`webview/Chat.tsx:293-296`).
+- **Bouton** :
+  - un `<button>` avec `aria-label` « Restore to before this message », à côté du message, dans le bloc `turn.prompt` (`webview/Chat.tsx:280-286`) ;
+  - visible si `features.restore`, `!chat.busy` et `entry.rewindTo` défini (même condition que l'édition, `Chat.tsx:184`) ;
+  - c'est un vrai `<button>`, donc `userClick` peut le viser dans les e2e (`webview/ya-probe.ts:104-107`) ;
+  - il envoie `{ type: "restorePreview", id }`.
+- **Aperçu (hôte)**, `Chat.restorePreview(id)` :
+  - `agent.request("_yus/session/restore_preview", { sessionId, to: turn.rewindTo })` (même helper que `rewind`, `chat.ts:657-670`) ;
+  - puis `{ type: "restorePanel", id, preview }` au webview ; une erreur s'affiche en erreur du tour, comme `rewind` (`chat.ts:603-607`).
+- **Panneau (webview)**, sous le message :
+  - les fichiers avec leur statut (M, A, D) ; un clic envoie `{ type: "restoreDiff", id, path }` ;
+  - « Changed outside the agent » (liste mise en avant) ;
+  - « Not covered » (fichiers de plus de 8 Mio, dépôts imbriqués) ;
+  - boutons « Files and conversation », « Files only », « Conversation only », « Cancel » ;
+  - `available: false` : la raison est affichée, seul « Conversation only » reste actif.
+- **Diff d'un fichier (hôte)** :
+  - aperçu avec `path`, qui rend `{ before, binary }` ;
+  - `DiffDocuments.uri(path, "before", before)` contre le contenu actuel (`readCurrent`), puis `showDiff` (`src/ya/diff-files-vscode.ts:15-36`, `:50-53`, `:64-72`, ticket 24) ;
+  - un fichier binaire ou absent avant le message donne une ligne d'information.
+- **Restauration (hôte)**, `Chat.restore(id, files, conversation)` :
+  - si `files` et `modifiedOutside` n'est pas vide : boîte modale `window.showWarningMessage(..., { modal: true, detail })`. Elle liste les fichiers et dit que l'état actuel est gardé 30 jours dans un instantané (Q-P6). Bouton « Restore » : `force: true` ; « Cancel » : rien ;
+  - puis `agent.request("_yus/session/restore", { sessionId, to, files, conversation, force })` ;
+  - avec `conversation` : le tour et les suivants quittent la vue (`entries.splice`, `chat.ts:609-613`), et le texte du message revient dans la boîte, comme l'édition (`chatEdit`, `chat.ts:360-365`) (Q-3b-3) ;
+  - fichiers seuls : ligne d'information dans le tour, « Files restored to before this message. » ;
+  - refus du pont (`-32603` avec `modifiedOutside`, « no snapshot ») : erreur du tour.
+- **Messages** (`src/protocol.ts:538-606` et `:674-761`) : `restorePreview`, `restoreDiff`, `restore` vers l'hôte ; `restorePanel` vers le webview.
+- Textes en anglais, comme le reste de l'extension.
+
+#### P.18.4 Tests (rouges sur leur assertion avant le code)
+
+Rust :
+- **T36** (`crates/pa-cli/tests/ya_acp_checkpoints_e2e.rs`) : le premier prompt d'un workspace neuf porte `turnStart.snapshot == "first"` ; le second ne le porte pas, et une seconde session du même workspace non plus. Rouge : champ absent.
+
+Extension :
+- **X1** (unitaire) : `features().restore` vrai ; les deux méthodes servies. Rouge : `false`.
+- **X2** (unitaire, agent factice qui sert les deux méthodes et garde les requêtes, `test/fake-agent/fake-agent.mjs:706-708`) : `restorePreview` envoie `restore_preview { sessionId, to }` avec le `rewindTo` du tour ; avec `modifiedOutside`, la boîte modale (bouchon `vscode` qui répond « Restore ») mène à `restore { files: true, conversation: true, force: true }` ; puis les tours sont coupés et le texte revient dans la boîte. Rouge : méthode refusée sur place (`agent.ts:97`).
+- **X2b** (unitaire) : « Cancel » dans la boîte n'envoie rien ; fichiers seuls : `conversation: false` et ligne d'information. Rouge.
+- **X2c** (unitaire) : un `turnStart` avec `snapshot: "first"` pose l'état, la première mise à jour l'enlève. Rouge.
+- **X2d** (unitaire) : `restoreDiff` ouvre `vscode.diff` avec le texte `before` de l'aperçu. Rouge.
+- **X3** (e2e vrai binaire, `test/e2e/suite-real.ts`, comme le test du ticket 43 à `:860-912`) :
+  - deux prompts, puis le test modifie `a.txt` ;
+  - restauration au second message, fichiers et conversation : la boîte apparaît (fichier modifié hors de l'agent), et la confirmation passe par une commande de test (`yusagent._test.*`, `src/extension.ts:51-76`) ;
+  - attendu : `a.txt` revient à son contenu d'avant le second message, la requête suivante au modèle porte D2 avec la phrase des fichiers une fois, et le second tour quitte la vue.
+  - Rouge : méthode refusée sur place.
+
+#### P.18.5 Contrôle manuel prévu pour Yusuf (3b, §G.6 PR 3)
+
+Sur le binaire et le `.vsix` de la branche, d'abord lancé par Claude Code (règle 13, e2e X3 et un script de contrôle sur le modèle de `ya43_3a_control.py`) :
+1. dans un projet neuf d'environ 10 000 fichiers, le premier message montre « Taking the first snapshot of this folder… » ;
+2. une demande qui modifie trois fichiers et en crée un ;
+3. un autre fichier modifié à la main ;
+4. « revenir à ce message » : le panneau montre les quatre fichiers et, à part, le fichier modifié à la main ; un clic ouvre le diff ;
+5. « Files and conversation » : la boîte cite le fichier modifié à la main et l'instantané gardé ; « Restore » ;
+6. `git status` du projet : seuls restent les changements de l'utilisateur d'avant le message, aucun commit, aucune branche, aucun stash ; le message revient dans la boîte.
+
+#### P.18.6 Fichiers
+
+| Fichier | Statut | Changement |
+|---|---|---|
+| `crates/pa-daemon/src/acp/ya_turns.rs`, `ya_turns/checkpoints.rs` | fork | champ `snapshot` de `TurnStartMeta`, `checkpoints::first` |
+| `crates/pa-cli/tests/ya_acp_checkpoints_e2e.rs` | fork | T36 |
+| `extensions/vscode/src/ya/methods.ts`, `src/protocol.ts`, `src/chat.ts`, `src/view.ts`, `webview/Chat.tsx`, `webview/ya-features.tsx` (ou un nouveau `webview/ya-restore.tsx`) | fork | §P.18.3 |
+| `extensions/vscode/test/fake-agent/fake-agent.mjs`, `test/unit/*.test.ts`, `test/unit/setup.ts` (bouchon de `showWarningMessage`), `test/e2e/suite-real.ts` | fork | §P.18.4 |
+| `docs/fork-changes.md`, `.changes/ya-43-instantanes-extension.md` | doc | |
+
+#### P.18.7 Questions
+
+- **Q-3b-1** : la 3b touche aussi le pont (fichiers du fork, aucune ligne upstream) pour signaler le premier instantané dans le `turnStart` ?
+- **Q-3b-2** : l'état retiré à la première mise à jour du tour (il peut rester affiché pendant le délai du modèle qui suit l'instantané), ou une trame de fin ? Une trame de fin demande un champ de plus dans `PrimeAgentSessionMeta` (`meta.rs`, upstream, environ +3), ou une deuxième trame `turnStart` que l'extension devrait distinguer.
+- **Q-3b-3** : après une restauration de la conversation, le texte du message revient dans la boîte (comme l'édition), ou disparaît seulement ?
+- **Q-3b-4** : panneau dans le fil, sous le message (recommandé : pas de nouvelle vue), ou `QuickPick` de VS Code ?
+
+#### P.18.8 Réponses de Yusuf (28/11/2026)
+
+- **Q-3b-1 : d'accord**, la 3b touche aussi le pont pour signaler le premier instantané, dans des fichiers du fork seulement (aucune ligne upstream).
+- **Q-3b-2 : pas de trame de fin** ; l'état disparaît à la première mise à jour du tour.
+- **Q-3b-3 : le texte revient dans la boîte de saisie**, comme pour l'édition.
+- **Q-3b-4 : panneau dans le fil**, sous le message.
+
+La 3b n'est pas commencée dans cette session (contexte au-delà du seuil) : passation `docs/tickets/passation-2026-11-28-ya43-3b.md` (locale, non commitée).
+
 ## Annexe : mesure préliminaire, git seul
 
 Script : `docs/tickets/43-retour-arriere/shadow_git_mesure.sh`.
@@ -1912,3 +2035,143 @@ taille du dépôt shadow : 43584 Ko ; git 2.55.0
 ```
 
 Un premier lancement, identique, donnait le même ordre de grandeur : 3 104 ms à froid, restauration de 89 à 93 ms.
+
+### P.19 PR 3b (PR #99) : relevé du push A (28/11/2026)
+
+Branche `ya-43-restauration-3b` (nom donné par Yusuf ; le §P.18 prévoyait `ya-43-instantanes-3b`), depuis `main` à `011fdd4ca`. Premier commit : report de `6168dddce` (`ya-43-doc-a-reporter-3a`) par cherry-pick, `1e1e07cb5`. Puis `a9c1bbd15` : artefact « **success\n\n[exited**. » retiré du §P.17 (sortie d'une commande collée par erreur). Push A : `35cbbb79b`. PR #99 ouverte prête.
+
+**Lignes upstream réelles : aucune.** Chaque fichier de `git diff --name-only origin/main..35cbbb79b`, hors doc, est absent de `upstream/main` (`git cat-file -e upstream/main:<fichier>` en échec pour les 12).
+
+Squelette : champ `TurnStartMeta.snapshot`, jamais rempli ; types, messages, méthodes de `Chat` et routage dans `view.ts` ; `features().restore` lu sur `served()`, les deux méthodes absentes de `src/ya/methods.ts` (refusées sur place, `agent.ts:97`) ; interface de confirmation et commandes de test en place ; agent factice complet (aperçu, restauration, prompt « premier instantané »).
+
+| Run | Résultat |
+|---|---|
+| `ci` 46156414760 | `fmt`, `check + clippy (workspace)`, `windows cross-check + clippy`, `deny`, `runtime suite`, shards 1 et 3 à 8 verts. **Shard 2/8** : `ya_acp_checkpoints_e2e`, 16 réussis, 1 en échec (T36) |
+| `ya-extension` 46156414800 | unitaires : 87 réussis, 5 en échec (X1 à X2d) ; e2e agent factice : 21/21 ; e2e vrai binaire : 20/21 (X3) |
+| `ya-build-macos-arm64` 46156409630, `ya-secret-guard-macos` 46156414835 | verts |
+| `codebase-health`, `windows-runtime-triage`, `Contribution gate` | verts |
+| `Changelog fragment` 46156414761 | en échec, attendu : le fragment arrive au push B |
+
+**Rouges, chacun sur son assertion** :
+
+| Test | Ligne | Assertion |
+|---|---|---|
+| T36 | `ya_acp_checkpoints_e2e.rs:1454` | « the first prompt of a new workspace: {"origin":"prompt","rewindTo":"33b74a1d"} » : pas de `snapshot` |
+| X1 | `agent.test.ts` | `features().restore` : `false` |
+| X2 | `agent.test.ts` | « un aperçu part sur le fil » : aucune trame `restore_preview` (ligne d'erreur « méthode pas encore servie par yusAgent ») |
+| X2b | `agent.test.ts` | « le panneau s'ouvre » : `restore` absent |
+| X2c | `agent.test.ts` | « état posé pendant le premier instantané » : `undefined` |
+| X2d | `agent.test.ts` | « l'aperçu du fichier part avec son chemin » : aucune trame |
+| X3 | `suite-real.ts` | « le panneau s'ouvre sous le message » : ligne d'erreur « _yus/session/restore_preview : méthode pas encore servie par yusAgent » |
+
+**Écarts au plan, signalés** (§P.18.3, §P.18.4) :
+- état du panneau dans le tour (`TurnHead.restore`, transmis par `chatPatch`) au lieu d'un message `restorePanel` : il survit à un rechargement de la webview, les tests le lisent dans `chat.current` ;
+- texte du message dans la boîte par un nouveau message `chatDraft` au lieu de `chatEdit` : `chatEdit` met la boîte en mode édition, et l'envoi suivant demanderait un retour vers un tour déjà retiré (« it is no longer in the agent's conversation ») ;
+- boîte modale derrière une interface (`setRestoreAsk`, `src/ya/restore.ts`, comme `setDiffFiles`) au lieu d'un bouchon `vscode` dans `test/unit/setup.ts` ; en e2e, commandes `yusagent._test.restoreAnswer` et `restoreAsks` ;
+- message `restoreCancel` ajouté (l'état du panneau est côté hôte) ;
+- erreurs de l'aperçu, du diff et de la restauration : ligne d'erreur dans le tour (le tour est fini, `turn.error` n'y est pas affiché) ;
+- X3 vérifie aussi que le panneau est affiché dans la page (« Changed outside the agent », sonde).
+
+**Constat, à lire dans le panneau** : le fichier modifié à la main apparaît dans la liste des fichiers (la restauration le remet comme avant le message) et, à part, dans « Changed outside the agent ». Relevé sur le binaire de `main` par `ya43_3b_control.py` (étape 4 : `files` porte `d050/f050.txt`, `modifiedOutside` aussi).
+
+### P.20 PR 3b (PR #99) : relevé du push B, contrôle sur le binaire, contrôle manuel pour Yusuf (28/11/2026)
+
+Push B : `4b59edba5` (4 commits de code et de doc, plus le relevé du §P.19).
+- **Pont** : `checkpoints::first(context)` (`crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`) : git présent, noms valides pour une ref, `<dossier agent>/checkpoints/<empreinte>/HEAD` absent ; `publish_prompt_start` (`ya_turns.rs`) pose `snapshot: "first"` avant de publier le `turnStart`.
+- **Extension** : les deux méthodes servies (`src/ya/methods.ts`) ; `Chat.restorePreview`, `restoreDiff`, `restore`, `restoreCancel` (`src/chat.ts`) ; `snapshotting` posé dans `begin()`, retiré à la première mise à jour du tour (`onUpdate`) et à la fin du tour ; bouton « Restore to before this message » et panneau sous le message (`webview/ya-restore.tsx`, `ya-restore.css`, `Chat.tsx`) ; « Taking the first snapshot of this folder… » à la place de « Working » ; `chatDraft` dans `App.tsx`.
+- **Outils** : `bench/tools/capture/ya43_3b_control.py`, cellule `CTRL-3B` dans `server.py`.
+- **Doc** : `docs/fork-changes.md` (section « Restauration dans l'extension, PR 3b »), `.changes/ya-43-instantanes-extension.md`.
+
+**Lignes upstream réelles : aucune.** Les 20 fichiers de code de `git diff --name-only origin/main..4b59edba5` (hors `docs/` et `.changes/`) sont absents de `upstream/main` (`git cat-file -e`). `git diff --stat origin/main..4b59edba5 -- crates extensions bench` : 20 fichiers, +1 028 −13.
+
+**Préfixe** : inchangé. `snapshot` est une trame du pont vers l'extension, jamais dans la requête au modèle.
+
+**CI, verte au premier essai** (`gh pr checks 99 --required` : 17 requis en succès, aucun sauté) :
+
+| Run | Résultat |
+|---|---|
+| `ci` 46157666003 | tous les jobs verts ; shard 2/8 : `ya_acp_checkpoints_e2e` PASS, T36 `ok` |
+| `ya-extension` 46157665963 | unitaires 92/92 ; e2e agent factice 21/21 ; e2e vrai binaire 21/21 (X3 `ok`, 875 ms) |
+| `ya-build-macos-arm64` 46157660150, `ya-secret-guard-macos` 46157666154, `Changelog fragment` 46157666157 | verts |
+
+**Contrôle de la 3b sur le binaire de la branche** (règle 13, lancé par Claude Code le 28/11/2026, macOS 27.0, Apple M5) : les six étapes du §P.18.5 au niveau du pont, vrai moteur, vrai kernel, enveloppe active, serveur de capture pour modèle. Ce que montre l'extension (état, panneau, diff, boîte) est couvert par X2 à X2d et X3.
+
+```
+$ YA43_CONTROL_WORK=<dossier> DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya43_3b_control.py --binary <4b59edba5>/yusagent --out <dossier neuf>
+binaire 0.10.2-continuous.4b59edba5e333c0ac97ce8e9e6bb9e720371cad3 ; enveloppe active ; projet …/ya43work/projet
+1. projet de 10 000 fichiers ; premier prompt : turnStart {'origin': 'prompt', 'rewindTo': 'fa6d0aed', 'snapshot': 'first'} ; premier instantané 3488 ms (du turnStart à la première mise à jour)
+2. prompt CTRL-3B : turnStart {'origin': 'prompt', 'rewindTo': 'cd9b935f'} ; fichiers de l'agent {'d000/f000.txt': 'agent', 'd001/f001.txt': 'agent', 'src/main.py': 'agent', 'nouveau.txt': 'agent'}
+3. d050/f050.txt modifié à la main
+4. aperçu : files {'d000/f000.txt': 'M', 'd001/f001.txt': 'M', 'd050/f050.txt': 'M', 'nouveau.txt': 'D', 'src/main.py': 'M'} ; modifiedOutside ['d050/f050.txt'] ; uncovered [] ; d000/f000.txt avant : 'fichier 0/0\n'
+5. restauration sans force : -32603 {'details': 'Files changed outside the agent since its last turn.', 'modifiedOutside': ['d050/f050.txt']} ; avec force : {'restored': ['d000/f000.txt', 'd001/f001.txt', 'd050/f050.txt', 'nouveau.txt', 'src/main.py'], 'uncovered': []}
+6. après : status ' M src/main.py\n?? notes.txt\n' ; refs 3 ; stash 'stash@{0}: WIP on master: 9fc8a7b un' ; commits 3 ; src/main.py "print('bonjour, utilisateur')\n" ; nouveau.txt présent False ; d050/f050.txt 'fichier 50/50\n'
+   requête suivante : D2 1 fois, phrase des fichiers 1 fois ; tour CTRL-3B absent True
+etat_du_premier_instantane : oui
+deuxieme_prompt_sans_etat : oui
+cellule_a_ecrit : oui
+apercu_les_quatre_fichiers : oui
+apercu_fichier_modifie_a_la_main_a_part : oui
+diff_texte_d_avant : oui
+refus_sans_force_avec_la_liste : oui
+restauration_avec_force : oui
+projet_git_comme_avant_le_message : oui
+d2_et_phrase_une_fois : oui
+CONFORME
+```
+
+Sur le binaire de `main` (`011fdd4ca`, run 46148398285), le même script donne `etat_du_premier_instantane : NON` et tout le reste à `oui` (premier instantané 3 540 ms) : seul le champ manquait.
+
+- Le statut `D` de `nouveau.txt` est celui de la restauration : le fichier sera supprimé.
+- Le fichier modifié à la main est dans les deux listes (§P.19, constat).
+- La durée du premier instantané (3 488 ms, 10 000 fichiers) est celle que l'état couvre dans l'extension.
+
+#### P.20.1 Contrôle manuel pour Yusuf (§P.18.5)
+
+0. **Binaire et extension** :
+   ```
+   D=$(mktemp -d) && gh run download 46157660150 --repo YusufByn/yusagent --dir "$D" \
+     && tar -xzf "$D"/yusagent-*/prime-agent-*.tar.gz -C "$D" && "$D"/yusagent --version
+   gh run download 46157665963 --repo YusufByn/yusagent --name yusagent-vsix-2fe9a0d68e616b1bddaa246848b0796e2c7ba686 --dir "$D" \
+     && code --install-extension "$D"/yusagent.vsix --force
+   ```
+   Version attendue : `0.10.2-continuous.4b59edba5e333c0ac97ce8e9e6bb9e720371cad3`. Réglage `"yusagent.binaryPath": "<D>/yusagent"`, puis « Developer: Reload Window ». Si le démon d'une autre version tourne encore : `"$D"/yusagent shutdown`, puis recharger.
+1. **Projet neuf de 10 000 fichiers**, avec des changements de l'utilisateur avant les messages, une branche et un stash :
+   ```
+   export P=/tmp/ya43-3b && rm -rf $P && python3 -I -c '
+   import os, sys
+   p = sys.argv[1]
+   for d in range(100):
+       os.makedirs(f"{p}/d{d:02d}")
+       for f in range(100):
+           open(f"{p}/d{d:02d}/f{f:02d}.txt", "w").write(f"fichier {d}/{f}\n")
+   os.makedirs(f"{p}/src"); open(f"{p}/src/main.py", "w").write("print(\"bonjour\")\n")
+   ' "$P" && cd "$P" && git init -q && git add -A && git commit -qm un && git branch fonction \
+     && echo "remisé" > d99/f99.txt && git stash -q \
+     && echo "print('bonjour, utilisateur')" > src/main.py && echo "non suivi" > notes.txt \
+     && { git status --porcelain; git for-each-ref; git stash list; git rev-list --all --count; } > /tmp/ya43-3b-avant.txt \
+     && cat /tmp/ya43-3b-avant.txt && code "$P"
+   ```
+   Dans la fenêtre du projet, nouvelle conversation, premier message (« Bonjour ») : **« Taking the first snapshot of this folder… »** pendant environ 3,5 s, à la place de « Working ».
+2. **Deuxième message**, qui modifie trois fichiers et en crée un, par exemple : « Ajoute une ligne `agent` à la fin de d00/f00.txt, d01/f01.txt et src/main.py, et crée nouveau.txt qui contient `agent`. » Le message s'affiche avec « Working », sans l'état du premier instantané.
+3. **Un autre fichier modifié à la main** : `echo "modifié à la main" > /tmp/ya43-3b/d50/f50.txt`.
+4. **Bouton sous le deuxième message** (icône horloge, « Restore to before this message ») : le panneau liste sous « Files » les quatre fichiers de l'agent (`M` pour les trois modifiés, `D` pour `nouveau.txt`) et `d50/f50.txt` ; à part, « Changed outside the agent » : `d50/f50.txt`. Un clic sur `d00/f00.txt` ouvre le diff « avant ce message ↔ maintenant ».
+5. **« Files and conversation »** : la boîte modale cite `d50/f50.txt` et dit que l'état actuel est gardé 30 jours dans un instantané. « Restore ».
+6. **Après** :
+   ```
+   cd /tmp/ya43-3b && { git status --porcelain; git for-each-ref; git stash list; git rev-list --all --count; } > /tmp/ya43-3b-apres.txt \
+     && diff /tmp/ya43-3b-avant.txt /tmp/ya43-3b-apres.txt && echo identique && cat src/main.py && ls nouveau.txt
+   ```
+   Attendu : `identique` (seuls restent les changements de l'utilisateur d'avant le message : ` M src/main.py`, `?? notes.txt` ; aucun commit, branche ou stash de plus), `src/main.py` vaut `print('bonjour, utilisateur')`, `nouveau.txt` absent. Le deuxième message a quitté le fil et son texte est revenu dans la boîte de saisie.
+
+Commandes des étapes 1 et 6 lancées d'abord par Claude Code (création du projet : 10 002 fichiers hors `.git`, relevé avant, relevé identique sans changement) :
+```
+ M src/main.py
+?? notes.txt
+5a17896d57429018c22ca8246be53801aec8849e commit	refs/heads/fonction
+5a17896d57429018c22ca8246be53801aec8849e commit	refs/heads/main
+ebb41562b9db369c6141a6831cd4bed30fef9b20 commit	refs/stash
+stash@{0}: WIP on main: 5a17896 un
+3
+   10002
+identique
+```

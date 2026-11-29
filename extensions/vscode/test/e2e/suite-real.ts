@@ -19,6 +19,7 @@
 //   suppression d'une conversation de fond : son agent, sa session du démon, son fichier ;
 // - ticket 31 (X3, avant ceux du ticket 28) : skill créé et éteint depuis l'écran, lignes visibles des
 //   annonces en direct et rejouées par `session/load` ; permissions changées par le menu de l'étiquette ;
+// - ticket 43 : retour en arrière (PR 1) ; « revenir à ce message », fichiers et conversation (PR 3b, X3) ;
 // - fin : démon arrêté, aucun processus restant.
 
 import assert from "node:assert/strict";
@@ -910,7 +911,86 @@ const rewindTests: [string, () => Promise<void>][] = [
     },
   ],
 ];
-tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests);
+
+// Ticket 43 (PR 3b, X3) : « revenir à ce message », fichiers et conversation, sur le modèle local du
+// test précédent. Le fichier est changé à la main après les deux messages : la boîte de confirmation
+// le cite (sa réponse vient de `yusagent._test.restoreAnswer`, une boîte modale ne se clique pas ici).
+const FILES_SENTENCE = "Workspace files were restored to how they were at that point.";
+const restoreAsks = async () => (await vscode.commands.executeCommand<{ message: string; detail: string }[]>("yusagent._test.restoreAsks")) ?? [];
+
+const restoreTests: [string, () => Promise<void>][] = [
+  [
+    "restauration (ticket 43, 3b, X3) : fichier changé hors de l'agent, boîte, fichiers et conversation : fichier revenu, D2 avec la phrase des fichiers une fois, tour retiré",
+    async () => {
+      const model = await modelServer();
+      const models = join(home, ".yusagent", "models.json");
+      const settingsBefore = existsSync(SETTINGS()) ? readFileSync(SETTINGS(), "utf8") : null;
+      const file = join(workspace, "ya43-restore.txt");
+      try {
+        writeFileSync(
+          models,
+          JSON.stringify({
+            providers: {
+              ya43: {
+                baseUrl: `http://127.0.0.1:${model.port}`,
+                apiKey: "ya43-dummy",
+                api: "anthropic-messages",
+                models: [{ id: "ya43-model", name: "ya43", reasoning: false, input: ["text"], contextWindow: 200000, maxTokens: 32000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+              },
+            },
+          }),
+        );
+        const settings = settingsBefore ? (JSON.parse(settingsBefore) as Record<string, unknown>) : {};
+        writeFileSync(SETTINGS(), JSON.stringify({ ...settings, defaultProvider: "ya43", defaultModel: "ya43-model" }));
+        rmSync(script, { force: true });
+        writeFileSync(file, "before\n");
+        await post({ type: "newChat", draft: { text: "", images: [] } });
+        await ready();
+        await post({ type: "send", text: "ALPHA", images: [] });
+        await idle();
+        await post({ type: "send", text: "BRAVO", images: [] });
+        await idle();
+        const second = (await turns()).find((turn) => turn.prompt?.text === "BRAVO");
+        assert.ok(second?.rewindTo, `rewindTo du deuxième tour (turnStart) : ${JSON.stringify(second)}`);
+        writeFileSync(file, "changed by hand\n");
+        await vscode.commands.executeCommand("yusagent._test.restoreAnswer", true);
+        const asked = (await restoreAsks()).length;
+        await post({ type: "restorePreview", id: second.id });
+        const opened = await waitFor(async () => {
+          const turn = (await turns()).find((candidate) => candidate.id === second.id);
+          return turn?.restore || turn?.items.some((item) => item.kind === "notice" && item.tone === "error") ? turn : undefined;
+        }, "panneau de restauration ou erreur", SLOW);
+        assert.ok(opened.restore, `le panneau s'ouvre sous le message : ${JSON.stringify(opened.items)}`);
+        assert.deepEqual(opened.restore.modifiedOutside, ["ya43-restore.txt"], "le fichier changé à la main, à part");
+        await waitFor(async () => (await probe())?.text.includes("Changed outside the agent"), "panneau affiché dans la page", SLOW);
+        await post({ type: "restore", id: second.id, files: true, conversation: true });
+        await waitFor(async () => !(await turns()).some((turn) => turn.prompt?.text === "BRAVO"), "deuxième tour retiré de la vue", SLOW);
+        const asks = await restoreAsks();
+        assert.equal(asks.length, asked + 1, "la boîte de confirmation s'ouvre");
+        assert.match(asks.at(-1)!.detail, /ya43-restore\.txt/, "elle cite le fichier changé à la main");
+        assert.match(asks.at(-1)!.detail, /30 days/, "et l'instantané gardé");
+        assert.equal(readFileSync(file, "utf8"), "before\n", "le fichier revient à son contenu d'avant le deuxième message");
+        await post({ type: "send", text: "CHARLIE", images: [] });
+        await idle();
+        const requests = model.bodies.filter((body) => Array.isArray(body.tools) && body.tools.length > 0);
+        assert.equal(requests.length, 3, `trois requêtes de la boucle : ${requests.length}`);
+        const third = JSON.stringify(requests[2].messages);
+        assert.equal(third.split(REWOUND).length - 1, 1, `D2 une fois dans la troisième requête : ${third}`);
+        assert.equal(third.split(FILES_SENTENCE).length - 1, 1, `la phrase des fichiers une fois : ${third}`);
+        assert.ok(!third.includes("BRAVO"), `rien du tour retiré : ${third}`);
+        assert.deepEqual((await turns()).map((turn) => turn.prompt?.text), ["ALPHA", "CHARLIE"], "le deuxième tour a quitté la vue");
+      } finally {
+        await vscode.commands.executeCommand("yusagent._test.restoreAnswer", false);
+        if (settingsBefore === null) rmSync(SETTINGS(), { force: true });
+        else writeFileSync(SETTINGS(), settingsBefore);
+        rmSync(models, { force: true });
+        rmSync(file, { force: true });
+        await model.close();
+      }
+    },
+  ],
+];
+tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests);
 
 /** Après un échec : chaque cellule de la conversation (statut, sortie, fichiers), et le workspace. */
 async function diagnose(): Promise<void> {

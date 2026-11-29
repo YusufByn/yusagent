@@ -102,6 +102,15 @@ export function App() {
         case "history":
           setHistory(message.history);
           break;
+        // yusAgent (ticket 43, PR 3b, Q-3b-3) : la conversation est revenue avant ce message : son texte,
+        // comme un nouveau message (le tour n'existe plus).
+        case "chatDraft": {
+          const was = editingNow.current;
+          if (was?.queued) post({ type: "release", id: was.id });
+          setEditing(null);
+          setDraft({ text: message.text, images: message.images });
+          break;
+        }
         case "chatEdit": {
           const { id, text, images, queued } = message;
           const was = editingNow.current;

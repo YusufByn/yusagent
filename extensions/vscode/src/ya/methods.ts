@@ -20,6 +20,9 @@ const REQUESTS = new Set([
   "_yus/session/steer",
   // Ticket 43 (PR 1, `crates/pa-daemon/src/acp/ya_turns/rewind.rs`) : le retour en arrière.
   "_yus/session/rewind",
+  // Ticket 43 (PR 3b, `crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`) : instantanés du workspace.
+  "_yus/session/restore",
+  "_yus/session/restore_preview",
   // Ticket 31 (X3, `crates/pa-daemon/src/acp/ya_resources.rs`) : écrans skills, MCP et réglages.
   "_yus/settings/get",
   "_yus/settings/set",
@@ -57,6 +60,8 @@ export function features(): Features {
     history: served("session/list"),
     steer: served("_yus/session/steer"),
     rewind: served("_yus/session/rewind"),
+    // Ticket 43 (PR 3b, `crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`) : l'aperçu et la restauration.
+    restore: served("_yus/session/restore") && served("_yus/session/restore_preview"),
     kernel: served("_yus/kernel/tail"),
     providers: served("_yus/providers/list"),
     settings: served("_yus/settings/get"),

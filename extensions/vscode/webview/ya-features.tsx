@@ -7,6 +7,7 @@ export const NO_FEATURES: Features = {
   history: false,
   steer: false,
   rewind: false,
+  restore: false,
   kernel: false,
   providers: false,
   settings: false,

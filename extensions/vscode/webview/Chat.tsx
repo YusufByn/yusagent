@@ -30,6 +30,8 @@ import {
 import { AuthFailure } from "./ya-auth"; // yusAgent (ticket 40)
 import { ThinkingOrb } from "./ya-orb"; // yusAgent : bouchon du paquet thinking-orbs
 import { BashRuns, exitMeta, FileEdits } from "./ya-cells"; // yusAgent (PR 3)
+import { useFeatures } from "./ya-features";
+import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
 import { Markdown } from "./Markdown";
 import { MentionText } from "./mentions";
 import { count } from "./Usage";
@@ -166,6 +168,7 @@ export function Transcript({
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   };
 
+  const features = useFeatures();
   const cut = editing === null ? -1 : chat.entries.findIndex((entry) => entry.id === editing);
   const dim = (at: number) => (cut < 0 || at < cut ? undefined : at === cut ? "answer" : "all");
   return (
@@ -182,6 +185,7 @@ export function Transcript({
               key={entry.id}
               turn={entry}
               editable={!chat.busy && entry.rewindTo !== undefined && at !== cut}
+              restorable={features.restore && !chat.busy && entry.rewindTo !== undefined && at !== cut}
               dim={dim(at)}
             />
           ),
@@ -232,10 +236,13 @@ function KernelLine({ restored, at, dimmed }: { restored: boolean; at: number; d
 const TurnView = memo(function TurnView({
   turn,
   editable,
+  restorable,
   dim,
 }: {
   turn: Turn;
   editable: boolean;
+  /** yusAgent (ticket 43, PR 3b) : le bouton « revenir à ce message ». */
+  restorable: boolean;
   dim?: "answer" | "all";
 }) {
   const running = turn.state === "running";
@@ -281,6 +288,9 @@ const TurnView = memo(function TurnView({
           onEdit={editable ? () => edit(turn.id) : undefined}
         />
       )}
+      {/* yusAgent (ticket 43, PR 3b) : « revenir à ce message », puis son panneau, sous le message. */}
+      {turn.prompt && turn.restore && <RestorePanel id={turn.id} preview={turn.restore} busy={!restorable} />}
+      {turn.prompt && restorable && !turn.restore && <RestoreButton id={turn.id} />}
       {!turn.prompt && turn.wake && <p className="turn-wake">The agent went on by itself: {WAKES[turn.wake]}.</p>}
       {[
         split > 0 && (
@@ -293,7 +303,8 @@ const TurnView = memo(function TurnView({
       {working && (
         <p className="working-line">
           <Orb on state="breathing" />
-          <span className="working">Working</span>
+          {/* yusAgent (ticket 43, PR 3b) : le premier instantané du dossier, jusqu'à la première mise à jour du tour. */}
+          <span className="working">{turn.snapshotting ? "Taking the first snapshot of this folder…" : "Working"}</span>
         </p>
       )}
       {turn.state === "cancelled" && <p className="turn-end">Stopped</p>}

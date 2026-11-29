@@ -1,6 +1,7 @@
 import type * as vscode from "vscode";
 import { errorText, type Agent } from "./agent";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { awayDir, readCell } from "./cell";
 import { withoutLinks, type Files } from "./files";
 import type {
@@ -29,6 +30,7 @@ import { noticeLines } from "./ya/notice";
 import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, type Fragment } from "./ya/cells";
 import { diffFiles } from "./ya/diff-files";
 import { Reverts } from "./ya/reverts";
+import { FILES_RESTORED, modifiedOutsideQuestion, previewOf, RESTORE, RESTORE_PREVIEW, restoreAsk } from "./ya/restore";
 
 /** How long streamed text gathers before the panel gets it. */
 const FLUSH_MS = 40;
@@ -57,14 +59,14 @@ type Tool = Extract<TurnItem, { kind: "tool" }>;
 type Compaction = Extract<TurnItem, { kind: "compaction" }>;
 /** A compaction's mark: its turn, and where in it. */
 type Mark = { turn: Turn; at: number };
-export type ChatMessage = Extract<HostMessage, { type: "chat" | "chatPatch" | "chatEdit" }>;
+export type ChatMessage = Extract<HostMessage, { type: "chat" | "chatPatch" | "chatEdit" | "chatDraft" }>;
 
 /** The bridge's `_meta` on an update (`src/ya/meta.ts`; Unharnessed's shape, crates/uh-daemon/src/acp/meta.rs), the parts read here. */
 type Meta = {
   promptTurnId?: number;
   phase?: "event" | "responseBoundary" | "terminalQuiescence";
   outcome?: "result" | "error";
-  turnStart?: { origin: "prompt" | "wake" | "steer"; wake?: keyof typeof WAKES; rewindTo?: string };
+  turnStart?: { origin: "prompt" | "wake" | "steer"; wake?: keyof typeof WAKES; rewindTo?: string; snapshot?: "first" };
   command?: { name: string; text: string; severity: string };
   thinking?: { state: "start" | "end"; messageId: string };
   /** The provider cut the agent's answer at the output limit; it went on. */
@@ -674,6 +676,7 @@ export class Chat {
     // Its compaction never said how it ended.
     if (this.compacting?.turn === turn) this.unmark();
     if (turn.state === "running") {
+      delete turn.snapshotting; // yusAgent (ticket 43, PR 3b)
       turn.state = state;
       if (state === "done") this.worked(turn);
       if (error) turn.error = error;
@@ -741,6 +744,12 @@ export class Chat {
     }
     const turn = this.turns.get(meta.promptTurnId ?? 0) ?? this.live;
     if (!turn) return;
+    // yusAgent (ticket 43, PR 3b, Q-3b-2) : la première mise à jour du tour suit le premier instantané.
+    if (turn.snapshotting) {
+      delete turn.snapshotting;
+      this.dirtyHeads.add(turn.id);
+      this.changed();
+    }
     switch (update.sessionUpdate) {
       case "user_message_chunk":
         this.prompted(turn, update.content);
@@ -813,6 +822,13 @@ export class Chat {
       if (start.rewindTo !== undefined) {
         this.sent.rewindTo = start.rewindTo;
         this.dirtyHeads.add(this.sent.id);
+        this.changed();
+      }
+      // yusAgent (ticket 43, PR 3b) : le pont prend le premier instantané du dossier avant d'envoyer le prompt.
+      if (start.snapshot === "first") {
+        this.sent.snapshotting = true;
+        this.dirtyHeads.add(this.sent.id);
+        this.log.info(`chat: turn ${this.sent.id} waits for the first snapshot of this folder`);
         this.changed();
       }
       this.steerAll();
@@ -1007,6 +1023,119 @@ export class Chat {
   }
 
   /** yusAgent (PR 3, étape 4) : l'avant et l'après de la cellule dans `vscode.diff` (C9, C10). */
+  /** yusAgent (ticket 43, PR 3b) : le tour `id`, s'il a un point de retour (`rewindTo`) et qu'aucun tour ne tourne. */
+  private yaRestorable(id: number): (Turn & { rewindTo: string }) | undefined {
+    if (this.busy) return undefined;
+    const turn = this.entries.find((entry): entry is Turn => entry.kind === "turn" && entry.id === id);
+    return turn?.rewindTo !== undefined ? (turn as Turn & { rewindTo: string }) : undefined;
+  }
+
+  /** yusAgent (ticket 43, PR 3b) : une ligne dans un tour fini (sans toucher au raisonnement d'un autre tour). */
+  private yaNote(turn: Turn, tone: "info" | "error", text: string): void {
+    turn.items.push({ kind: "notice", tone, text });
+    this.dirtyItem(turn, turn.items.length - 1);
+    this.changed();
+  }
+
+  /** yusAgent (ticket 43, PR 3b) : « revenir à ce message » : l'aperçu du pont, ouvert sous le message (Q-3b-4). */
+  async restorePreview(id: number): Promise<void> {
+    const sessionId = this.session.sessionId;
+    const turn = this.yaRestorable(id);
+    if (!sessionId || !turn) return;
+    const run = this.run;
+    try {
+      const answer = await this.agent.request(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo });
+      if (run !== this.run) return;
+      const preview = previewOf(answer);
+      turn.restore = preview;
+      this.dirtyHeads.add(turn.id);
+      this.log.info(
+        `chat: restore preview of turn ${id}: ${count(preview.files.length, "file")}, ${preview.modifiedOutside.length} changed outside the agent, ${preview.uncovered.length} not covered${preview.available ? "" : ` (${preview.reason ?? "snapshots off"})`}`,
+      );
+      this.changed();
+    } catch (error) {
+      if (run !== this.run) return;
+      this.log.warn(`chat: restore preview of turn ${id} failed: ${errorText(error)}`);
+      this.yaNote(turn, "error", `It could not look at the restore: ${errorText(error)}`);
+    }
+  }
+
+  /** yusAgent (ticket 43, PR 3b) : le fichier `path` (relatif au dossier) avant le message, contre son état actuel. */
+  async restoreDiff(id: number, path: string): Promise<void> {
+    const sessionId = this.session.sessionId;
+    const turn = this.entries.find((entry): entry is Turn => entry.kind === "turn" && entry.id === id);
+    if (!sessionId || turn?.rewindTo === undefined) return;
+    try {
+      const answer = await this.agent.request<{ before?: string | null; binary?: boolean }>(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo, path });
+      if (answer.binary === true || typeof answer.before !== "string") {
+        const why = answer.binary === true ? "it is binary or too large" : "it did not exist before this message";
+        this.log.info(`chat: no diff of ${path} before turn ${id}: ${why}`);
+        this.yaNote(turn, "info", `No diff for ${path}: ${why}.`);
+        return;
+      }
+      const absolute = join(this.files.cwd, path);
+      const now = (await diffFiles().readCurrent(absolute)) ?? "";
+      await diffFiles().showDiff(absolute, answer.before, now, `${path} (before this message ↔ now)`);
+    } catch (error) {
+      this.log.warn(`chat: diff of ${path} before turn ${id} failed: ${errorText(error)}`);
+      this.yaNote(turn, "error", `It could not show ${path} before this message: ${errorText(error)}`);
+    }
+  }
+
+  /**
+   * yusAgent (ticket 43, PR 3b) : la restauration choisie dans le panneau. Des fichiers changés hors de
+   * l'agent : la boîte modale d'abord, qui dit l'instantané gardé (Q-P6), et `force` si l'utilisateur
+   * confirme. La conversation revenue : le tour et les suivants quittent la vue, le texte du message
+   * revient dans la boîte (Q-3b-3). Les fichiers seuls : une ligne d'information.
+   */
+  async restore(id: number, files: boolean, conversation: boolean): Promise<void> {
+    const sessionId = this.session.sessionId;
+    const turn = this.yaRestorable(id);
+    if (!sessionId || !turn || (!files && !conversation)) return;
+    if (files && turn.restore?.available === false) return;
+    const outside = files ? (turn.restore?.modifiedOutside ?? []) : [];
+    let force = false;
+    if (outside.length > 0) {
+      const { message, detail } = modifiedOutsideQuestion(outside);
+      if (!(await restoreAsk()(message, detail))) {
+        this.log.info(`chat: restore to before turn ${id} cancelled (${count(outside.length, "file")} changed outside the agent)`);
+        return;
+      }
+      force = true;
+    }
+    const run = this.run;
+    try {
+      await this.agent.request(RESTORE, { sessionId, to: turn.rewindTo, files, conversation, force });
+    } catch (error) {
+      if (run !== this.run) return;
+      this.log.warn(`chat: restore to before turn ${id} failed: ${errorText(error)}`);
+      const data = (error as { data?: { filesRestored?: boolean } }).data;
+      this.yaNote(turn, "error", `It could not restore: ${errorText(error)}${data?.filesRestored ? " The files were restored." : ""}`);
+      return;
+    }
+    if (run !== this.run) return;
+    this.log.info(`chat: restored to before turn ${id} (files ${files}, conversation ${conversation}${force ? ", forced" : ""})`);
+    if (conversation) {
+      const at = this.entries.indexOf(turn);
+      if (at >= 0) this.entries.splice(at);
+      this.post({ type: "chat", chat: this.current });
+      if (turn.prompt) this.post({ type: "chatDraft", text: turn.prompt.text, images: this.images.get(id) ?? [] });
+      return;
+    }
+    delete turn.restore;
+    this.dirtyHeads.add(turn.id);
+    this.yaNote(turn, "info", FILES_RESTORED);
+  }
+
+  /** yusAgent (ticket 43, PR 3b) : le panneau se ferme sans rien restaurer. */
+  restoreCancel(id: number): void {
+    const turn = this.entries.find((entry): entry is Turn => entry.kind === "turn" && entry.id === id);
+    if (!turn?.restore) return;
+    delete turn.restore;
+    this.dirtyHeads.add(turn.id);
+    this.changed();
+  }
+
   async yaOpenDiff(toolId: string, path: string): Promise<void> {
     if (!(await this.yaReverts.openDiff(toolId, path))) this.log.info(`chat: no diff to open for ${path} (${toolId})`);
   }

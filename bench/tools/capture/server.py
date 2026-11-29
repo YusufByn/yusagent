@@ -412,6 +412,13 @@ YA43_CONTROL_CELLS = {
         "and os.path.isdir(d) for f in sorted(os.listdir(d))]\n"
         "for p in paths[:5000]:\n    open(p, 'a').write('many\\n')\nprint('BENCH_MANY_DONE')"
     ),
+    # YA-18 (ticket 43, PR 3b) : contrôle de la 3b (`ya43_3b_control.py`, §P.18.5, étape 2) : un tour
+    # qui modifie trois fichiers et en crée un.
+    "CTRL-3B": (
+        "for p in ['d000/f000.txt', 'd001/f001.txt', 'src/main.py']:\n"
+        "    open(p, 'a').write('agent\\n')\n"
+        "open('nouveau.txt', 'w').write('agent\\n')\nprint('CTRL_3B_DONE')"
+    ),
 }
 
 

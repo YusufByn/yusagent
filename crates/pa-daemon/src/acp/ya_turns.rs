@@ -51,6 +51,10 @@ pub struct TurnStartMeta {
     /// Unharnessed's rewind point: the session's leaf before a prompt of this client (ticket 43).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rewind_to: Option<String>,
+    /// yusAgent (YA-18, ticket 43, PR 3b): `first` when this prompt waits for the first snapshot of
+    /// its workspace (no shadow repository yet, §P.18.2); absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<String>,
 }
 
 impl TurnStartMeta {
@@ -59,6 +63,7 @@ impl TurnStartMeta {
             origin: origin.to_string(),
             wake: wake.map(str::to_string),
             rewind_to: None,
+            snapshot: None,
         }
     }
 }
@@ -255,7 +260,8 @@ pub(crate) fn prompt_start() -> TurnStartMeta {
 /// `rewindTo`, the session's leaf before the prompt (Unharnessed's `prompt.rs:320-350`), read by
 /// the worker's action `leaf`. Without the leaf (a worker that does not serve it, a failed read),
 /// the turn starts without `rewindTo`: its message cannot be changed. Then (PR 3a) the snapshot of
-/// the workspace before the prompt, waited for.
+/// the workspace before the prompt, waited for; `snapshot: "first"` when it is the workspace's first
+/// (PR 3b).
 pub(crate) async fn publish_prompt_start(
     producer: &UpdateProducer,
     turn_id: u64,
@@ -274,6 +280,11 @@ pub(crate) async fn publish_prompt_start(
         None => None,
     };
     start.rewind_to = context.as_ref().and_then(|context| context.leaf_id.clone());
+    // yusAgent (YA-18, ticket 43, PR 3b, answer Q-3b-1): the first snapshot of a workspace takes
+    // seconds; the extension shows it until the turn's first update (answer Q-3b-2).
+    if context.as_ref().is_some_and(checkpoints::first) {
+        start.snapshot = Some("first".to_string());
+    }
     publish_turn_start(producer, turn_id, start).await;
     // yusAgent (YA-18, ticket 43, PR 3a): the workspace before the prompt, waited for: the prompt
     // goes to the worker after it, so its cells run after the snapshot.

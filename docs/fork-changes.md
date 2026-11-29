@@ -1833,6 +1833,24 @@ Constat, décisions et plan : `docs/tickets/43-retour-arriere.md` (§P à §P.13
 | `bench/tools/capture/ya43_restore_bench.py`, `server.py` | nouveau et modif. (outils du fork) | Bench des 2 s sur le binaire, enveloppe active : restaurations d'un tour de 80 fichiers et de 5 000 fichiers, workspace et dépôt de l'utilisateur vérifiés ; surcoût de l'instantané de début contre `main` (blocs alternés, `--pause`) ; cellules `BENCH-EDIT` et `BENCH-MANY` du scénario `ya43-control`. | YA-18 (ticket 43) |
 | `bench/tools/capture/ya43_3a_control.py` | nouveau (outil du fork) | Contrôle court de 3a avant merge, rejoué par ACP sur le binaire (§P.16) : projet git, deux prompts, dépôt shadow et ses refs, relevé git du projet inchangé. | YA-18 (ticket 43) |
 
+## Restauration dans l'extension, PR 3b (YA-18, ticket 43)
+
+Plan et réponses : `docs/tickets/43-retour-arriere.md` (§P.18, §P.18.8). « Revenir à ce message » dans l'extension : bouton sous un message envoyé, aperçu dans le fil (fichiers, diff par fichier, fichiers changés hors de l'agent, fichiers non couverts), choix fichiers et conversation, fichiers seuls ou conversation seule, boîte modale de VS Code avant d'écraser des changements faits hors de l'agent (instantané gardé 30 jours). Le pont signale le premier instantané d'un workspace (`turnStart.snapshot`). Push A : tests et squelette ; push B : implémentation. **Aucune ligne upstream.**
+
+| Fichier | Statut | Changement | Ticket |
+|---|---|---|---|
+| `crates/pa-daemon/src/acp/ya_turns.rs` | modif. (fichier du fork) | `TurnStartMeta.snapshot` (`"first"`, absent sinon) ; `publish_prompt_start` le remplit avant de publier le `turnStart` (réponse Q-3b-1). | YA-18 (ticket 43) |
+| `crates/pa-daemon/src/acp/ya_turns/checkpoints.rs` | modif. (fichier du fork) | `first(context)` : git présent, noms valides pour une ref, et pas encore de dépôt shadow pour le workspace (`HEAD` absent). | YA-18 (ticket 43) |
+| `crates/pa-cli/tests/ya_acp_checkpoints_e2e.rs` | modif. (test du fork) | T36 : `snapshot: "first"` au premier prompt d'un workspace neuf seulement (ni au suivant, ni à une seconde session). | YA-18 (ticket 43) |
+| `extensions/vscode/src/ya/methods.ts` | modif. (fichier du fork) | `_yus/session/restore` et `_yus/session/restore_preview` servies ; `features().restore`. | YA-18, YA-10 (ticket 43) |
+| `extensions/vscode/src/ya/restore.ts` | nouveau | Noms des méthodes, textes, aperçu complété (`previewOf`), confirmation derrière une interface (`setRestoreAsk`, comme `setDiffFiles`). | YA-18, YA-10 (ticket 43) |
+| `extensions/vscode/src/protocol.ts`, `src/chat.ts`, `src/view.ts`, `src/extension.ts` | modif. (code repris d'Unharnessed, adaptations marquées « yusAgent ») | `Features.restore` ; `TurnHead.snapshotting` (posé par `turnStart.snapshot`, retiré à la première mise à jour du tour, réponse Q-3b-2) et `TurnHead.restore` (aperçu ouvert sous le message, réponse Q-3b-4) ; messages `restorePreview`, `restoreDiff`, `restore`, `restoreCancel` vers l'hôte et `chatDraft` vers la webview (texte du message revenu dans la boîte, réponse Q-3b-3) ; `Chat.restorePreview`, `restoreDiff`, `restore`, `restoreCancel` ; boîte modale `showWarningMessage({ modal: true })` branchée à l'activation ; commandes de test `yusagent._test.restoreAnswer` et `restoreAsks` (tests e2e seulement). | YA-18, YA-10 (ticket 43) |
+| `extensions/vscode/webview/ya-restore.tsx`, `webview/ya-restore.css` | nouveaux | Bouton « Restore to before this message » et panneau de l'aperçu. | YA-18, YA-10 (ticket 43) |
+| `extensions/vscode/webview/Chat.tsx`, `webview/App.tsx`, `webview/main.tsx`, `webview/ya-features.tsx` | modif. (code repris d'Unharnessed, et fichier du fork) | Bouton et panneau sous le message ; « Taking the first snapshot of this folder… » à la place de « Working » ; `chatDraft` ; feuille de style ; `restore` dans `NO_FEATURES`. | YA-18, YA-10 (ticket 43) |
+| `extensions/vscode/test/unit/agent.test.ts`, `test/fake-agent/fake-agent.mjs`, `test/e2e/suite-real.ts` | modif. (tests du fork) | X1, X2, X2b, X2c, X2d (agent factice : aperçu et restauration de la forme du pont, prompt « premier instantané ») ; X3 (vrai binaire, modèle local qui garde les corps). | YA-18, YA-10 (ticket 43) |
+| `bench/tools/capture/ya43_3b_control.py`, `server.py` | nouveau et modif. (outils du fork) | Contrôle de la 3b rejoué par ACP sur le binaire (§P.18.5, règle 13) ; cellule `CTRL-3B` du scénario `ya43-control`. | YA-18 (ticket 43) |
+| `.changes/ya-43-instantanes-extension.md` | nouveau | Fragment de changelog. | YA-18 (ticket 43) |
+
 Limites (§I.9) : pas de `rewindTo` au rejeu de `session/load` (ticket à part) : après « Relancer » ou une reprise depuis l'historique, seuls les nouveaux messages sont modifiables ; feuille non inscrite avant le prompt suivant (comme Unharnessed, à rouvrir avec les instantanés du workspace).
 
 ## Code repris d'Unharnessed
