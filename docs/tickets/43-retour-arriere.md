@@ -2175,3 +2175,27 @@ stash@{0}: WIP on main: 5a17896 un
    10002
 identique
 ```
+
+### P.21 Contrôle manuel de Yusuf, merge de la PR #99, build de `main` (29/11/2026)
+
+**Contrôle manuel de la 3b (§P.20.1), fait par Yusuf : conforme.** Binaire `4b59edba5` (run `ya-build-macos-arm64` 46157660150) et `.vsix` du run `ya-extension` 46157665963, projet `/tmp/ya43-3b` de 10 000 fichiers :
+1. « Taking the first snapshot of this folder… » affiché au premier message, puis réponse normale.
+2. Message qui modifie 3 fichiers et en crée un : « Working », +4 −0.
+3. `d50/f50.txt` modifié à la main.
+4. Panneau : `M d00/f00.txt`, `M d01/f01.txt`, `M d50/f50.txt`, `D nouveau.txt`, `M src/main.py` ; « Changed outside the agent » : `d50/f50.txt`.
+5. « Files and conversation » : boîte de confirmation avant la restauration, puis « Restore ».
+6. Relevé git avant/après identique, `src/main.py` = `print('bonjour, utilisateur')`, `nouveau.txt` absent ; message retiré du fil, texte revenu dans la boîte de saisie.
+7. Diff vérifié sur un tour suivant : clic sur `d00/f00.txt` dans le panneau, onglet « d00/f00.txt (before this message ↔ now) » avec la ligne ajoutée, puis « Cancel ».
+
+Compte rendu en commentaire de la PR : https://github.com/YusufByn/yusagent/pull/99#issuecomment-7256848300.
+
+**Merge** :
+- `gh pr checks 99 --required` sur `fd5865b24` (dernier commit de la PR) : 17 checks requis en succès, aucun sauté ;
+- PR #99 mergée le 29/11/2026 à 13:50:49 UTC avec `--match-head-commit fd5865b2490a5e6cfc7a2fafc8dd7b358a5ec528` (`git rev-parse origin/ya-43-restauration-3b`) ;
+- **`main` = `0489a6699e7dba79bc9125248d7ac1ce4276f123`.**
+
+**Build macOS de `main`** : run `ya-build-macos-arm64` **46269630317**, lancé à la main (`workflow_dispatch`) sur `0489a6699` : **success**.
+
+**Branche de doc à reporter** : `ya-43-doc-a-reporter-3b`, locale, non poussée, depuis `main` à `0489a6699`. Elle porte ce §P.21. À reporter par cherry-pick au premier commit de doc de la PR 4 (panneau du kernel).
+
+**Branches à supprimer à la main** (locales et distantes) : `ya-43-restauration-3b` (tous ses commits sont dans `main`), `ya-43-doc-a-reporter-3a` (locale, reportée par cherry-pick en `1e1e07cb5`), et celles du §P.17 (`ya-43-instantanes`, `ya-43-instantanes-3a`).
