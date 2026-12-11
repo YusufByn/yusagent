@@ -2345,7 +2345,7 @@ Les avis `[bash-done]` d'un agent au repos sont retenus puis groupés (YA-09, jo
 - `prime-agent-runtime/src/rlm/ya_kernel_rows.py` (C-2 seulement) ;
 - les tests (§Q.8) et `bench/tools/capture/ya43_4_control.py`.
 
-**Extension** : `src/ya/methods.ts` (`tail` et `kill` au lot 1, `preview` au lot 2) ; le test `agent.test.ts:87-90` est inversé. Après le §Q.12 : notification `_yus/kernel/watch` (`src/kernel.ts`, `webview/Kernel.tsx`, message de la vue à l'hôte) et journal sans le texte de la commande (`kernel.ts:128`).
+**Extension** : `src/ya/methods.ts` (`tail` et `kill` au lot 1, `preview` au lot 2) ; le test `agent.test.ts:87-90` est inversé. Après le §Q.12 : notification `_yus/kernel/watch` envoyée par l'hôte selon la visibilité de la vue (`src/kernel.ts`, `src/view.ts`) et journal sans le texte de la commande (`kernel.ts:128`).
 
 ### Q.5 Comportement prévu
 
@@ -2358,7 +2358,7 @@ Les avis `[bash-done]` d'un agent au repos sont retenus puis groupés (YA-09, jo
 - **Minuteries, panneau ouvert seulement** (réponse 3, §Q.12) :
   - sonde toutes les 2 s pendant 60 s pour une commande jeune sans port (comme Unharnessed) ;
   - battement de 5 s tant qu'une commande tourne ;
-  - `_yus/kernel/watch { sessionId, open }` les arme et les arrête ; lecture à l'ouverture.
+  - `_yus/kernel/watch { sessionId, open }` (vue yusAgent visible) les arme et les arrête ; lecture quand la vue redevient visible.
 - **Lecture des commandes** :
   - `list_kernel_bash`, filtre `background` ;
   - `lsof` lancé par `ya_guard::tokio` (`crates/pa-types/src/platform/ya_guard.rs:110`) sur les pids des commandes en cours, délai de 1,5 s ;
@@ -2532,13 +2532,13 @@ Recommandation : **une seule PR**. Elle fait 13 lignes upstream au total, et cha
 8. **T41 accepté comme garde-fou**, avec un contrôle positif au push B : le même comparateur, appliqué à deux sessions dont le préfixe diffère, doit signaler l'écart.
 
 **Changements au plan qu'entraîne la réponse 3, signalés** (§Q.5 corrigé ci-dessous) :
-- **Nouvelle notification du client vers le pont** : `_yus/kernel/watch { sessionId, open }`. Elle n'existe pas chez Unharnessed : écart, et une petite modification de la vue (`webview/Kernel.tsx`, état `open`) et de l'hôte (`src/kernel.ts`).
-  - « Panneau ouvert » : une liste du plateau du kernel dépliée (`open !== null`, `Kernel.tsx`) dans une vue visible. La vue envoie le changement à l'hôte, qui l'envoie au pont.
-  - Au changement de processus de l'agent, l'état repart à « fermé ».
-- **Minuteries seulement panneau ouvert** : sonde des ports (2 s pendant 60 s pour une commande jeune sans port) et battement de 5 s. Panneau fermé : aucune minuterie.
-- **Lectures sur événement, toujours** : fin de `python_repl`, avis `[bash-done]`, `agent_end` et `ipython_state_restored`. Sans elles, le plateau ne pourrait pas montrer sa pastille, puisqu'il est fermé tant qu'il n'a rien à montrer. Une lecture supplémentaire est faite à l'ouverture.
-- **Conséquence** : un serveur qui ouvre son port après la fin de sa cellule apparaît d'abord sans port, panneau fermé. Son port apparaît à l'ouverture du panneau.
-- **Variables** : lues à la fin de chaque `python_repl` et à l'ouverture du panneau, jamais par une minuterie.
+- **Nouvelle notification du client vers le pont** : `_yus/kernel/watch { sessionId, open }`. Elle n'existe pas chez Unharnessed : c'est un écart. Elle est envoyée par l'hôte de l'extension (`src/kernel.ts`, `src/view.ts`) ; la vue (`webview/Kernel.tsx`) ne change pas.
+  - **« Panneau ouvert » = la vue yusAgent est visible dans VS Code** (`WebviewView.visible`), décision de Yusuf du 11/12/2026, prise au début du push A.
+  - **Écart à ma première lecture, signalé** : le premier texte de ce §Q.12 disait « une liste du plateau dépliée ». C'était impraticable : le plateau ne liste qu'une commande qui a déjà un port (`webview/Kernel.tsx:162-163`, « Not serving (yet) ») et il reste caché tant qu'il n'a rien à montrer. Un serveur qui ouvre son port après la fin de sa cellule n'aurait donc jamais été vu.
+  - L'hôte envoie l'état à l'ouverture de la session, puis à chaque changement de visibilité. Au changement de processus de l'agent, l'état est envoyé de nouveau.
+- **Minuteries seulement vue visible** : sonde des ports (2 s pendant 60 s pour une commande jeune sans port) et battement de 5 s. Vue masquée ou fermée : aucune minuterie.
+- **Lectures sur événement, toujours** : fin de `python_repl`, avis `[bash-done]`, `agent_end` et `ipython_state_restored`. Une lecture supplémentaire est faite quand la vue redevient visible.
+- **Variables** : lues à la fin de chaque `python_repl` et quand la vue redevient visible, jamais par une minuterie.
 
 **Comment la lecture des variables reste hors de la file des cellules** :
 - **Runtime** : une requête `variables` ou `variable_preview` est reconnue dans `_handle_request_line`, sur le thread de lecture de stdin (`repl.py:1605`, lancé `:1772`). Elle est traitée par un thread à part, avant `queue.put_nowait` (`:1602`), seule entrée de la file que sert `_serve` (`:1404`). Elle ne passe donc jamais par la file.
