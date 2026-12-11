@@ -1,5 +1,5 @@
 """yusAgent (YA-18, ticket 43, PR 4): the REPL's variables on the kernel panel, from Unharnessed's
-``unharnessed-runtime/src/rlm/variables.py`` (MIT) and its routing (``repl.py:1461-1484``,
+runtime, ``src/rlm/variables.py`` (MIT) and its routing (``repl.py:1461-1484``,
 ``:1583-1588``); ``docs/tickets/43-retour-arriere.md``, §Q.5, §Q.12.
 
 - ``variables``: one line per name the agent made (name, type, ``rev``; a short value, a signature or

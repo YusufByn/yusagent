@@ -1,6 +1,6 @@
 """yusAgent (YA-18, ticket 43, PR 4): the kernel panel's fields on the rows of the ``list`` action
-of ``activity_request`` (``rlm/bash.py``), as Unharnessed lists them
-(``unharnessed-runtime/src/rlm/bash.py:1001-1008``, ``:1361-1362``; ``docs/tickets/43-retour-arriere.md``,
+of ``activity_request`` (``rlm/bash.py``), as Unharnessed's runtime lists them
+(``src/rlm/bash.py:1001-1008``, ``:1361-1362``; ``docs/tickets/43-retour-arriere.md``,
 §Q.4, option C-2):
 
 - ``background``: a command the agent left running. Its handle API was used before any await, or the
