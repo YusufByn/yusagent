@@ -11,9 +11,11 @@ moteur, vrai kernel, enveloppe active (`lsof` lancé sous elle), et pour modèle
    répond ; délai de la fin du prompt au port ;
 2. suite du serveur (`tail`) ;
 3. variables `x` et `data`, aperçus ;
-4. prompt `CTRL-4-SLOW` (cellule de 4 s) : pendant la cellule, aperçu refusé `busy`, et la vue
-   remontrée relit les variables en moins d'une seconde ;
-5. prompt `CTRL-4-MANY` (200 variables) : durée d'une lecture des variables (vue remontrée) ;
+4. prompt `CTRL-4-SLOW` (cellule de 4 s qui fait `slow` puis attend) : pendant la cellule, aperçu
+   refusé `busy`, et une lecture des variables (action `kernel_variables` du worker, par la socket du
+   démon, comme le pont) répond en moins d'une seconde avec `slow` ;
+5. prompt `CTRL-4-MANY` (200 variables) : le pont envoie la liste plafonnée à 200 noms ; durée d'une
+   lecture (même action) ;
 6. arrêt du serveur par le panneau : `{ killed: true }`, puis la ligne finie `killed` ;
 7. une fausse clé de fournisseur dans l'environnement du pont : absente de toute trame reçue.
 
@@ -108,14 +110,16 @@ def connects(port: int) -> bool:
         return False
 
 
-def reshow(bridge, sid: str) -> tuple[list, int]:
-    """La vue masquée puis remontrée : la liste des variables relue, et le délai en ms."""
-    notify(bridge, "_yus/kernel/watch", {"sessionId": sid, "open": False})
-    at = len(bridge.frames)
+def read_variables(sock: Path) -> tuple[list, float]:
+    """Une lecture des variables par l'action du worker que le pont appelle (`kernel_variables`,
+    `crates/pa-daemon/src/ya_permissions/kernel.rs`) : la liste et la durée de l'aller-retour en ms."""
+    listed = control.daemon_command(sock, {"type": "list"})
+    daemon_sid = listed["data"]["sessions"][0]["sessionId"]
     t0 = time.monotonic()
-    notify(bridge, "_yus/kernel/watch", {"sessionId": sid, "open": True})
-    frame = wait_from(bridge, at, lambda f: variables(f) is not None, "variables relues", 10)
-    return variables(frame), round((time.monotonic() - t0) * 1000)
+    answer = control.daemon_command(sock, {"type": "ya_permissions", "activeSessionId": daemon_sid,
+                                           "action": "kernel_variables"})
+    waited = round((time.monotonic() - t0) * 1000, 1)
+    return (answer.get("data") or {}).get("variables") or [], waited
 
 
 def main() -> None:
@@ -168,7 +172,7 @@ def main() -> None:
         data = bridge.request("_yus/kernel/preview", {"sessionId": sid, "name": "data"}).get("result")
         print(f"3. variables {names} ; aperçu x {x} ; aperçu data {len(data['preview'])} caractères, "
               f"truncated {data['truncated']}")
-        checks["variables_et_apercus"] = names == ["x", "data"] and x == {
+        checks["variables_et_apercus"] = names == ["h", "r", "x", "data"] and x == {
             "preview": "41", "style": "code", "truncated": False} and data["truncated"] is True
         started = project / "ctrl4-started"
         req = bridge.send("session/prompt", {"sessionId": sid, "prompt": [
@@ -177,20 +181,26 @@ def main() -> None:
         while not started.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
         busy = bridge.request("_yus/kernel/preview", {"sessionId": sid, "name": "x"})
-        during, waited = reshow(bridge, sid)
+        during, waited = read_variables(sock)
         answered = wait_from(bridge, 0, lambda f: f.get("id") == req and "method" not in f,
                              "réponse de CTRL-4-SLOW")
         details = ((busy.get("error") or {}).get("data") or {}).get("details")
         print(f"4. pendant la cellule : aperçu {busy.get('error', {}).get('code')} {details!r} ; "
-              f"variables relues en {waited} ms ({len(during)} noms) ; "
+              f"variables lues en {waited} ms ({len(during)} noms, slow présent "
+              f"{any(v['name'] == 'slow' for v in during)}) ; "
               f"fin du prompt {answered.get('result')}")
         checks["apercu_busy_pendant_la_cellule"] = details == "busy"
         checks["variables_hors_file_moins_d_une_seconde"] = waited < 1000 and \
+            any(v["name"] == "slow" for v in during) and \
             answered.get("result", {}).get("stopReason") == "end_turn"
+        at = len(bridge.frames)
         bridge.prompt(sid, "CTRL-4-MANY : 200 variables")
-        many, read_ms = reshow(bridge, sid)
-        print(f"5. {len(many)} variables lues en {read_ms} ms (vue remontrée, aller-retour du pont)")
-        checks["deux_cents_variables"] = len(many) == 200
+        sent = variables(wait_from(bridge, at, lambda f: len(variables(f) or []) >= 200,
+                                   "liste des 200 variables"))
+        many, read_ms = read_variables(sock)
+        print(f"5. liste envoyée par le pont : {len(sent)} noms ; une lecture : {len(many)} noms en "
+              f"{read_ms} ms")
+        checks["deux_cents_variables"] = len(sent) == 200 and len(many) == 200
         at = len(bridge.frames)
         stopped = bridge.request("_yus/kernel/kill", {"sessionId": sid, "id": row["id"]})
         ended = server(commands(wait_from(bridge, at, lambda f: (server(commands(f)) or {}).get(
