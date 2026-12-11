@@ -5,7 +5,7 @@
 //!
 //! To the client:
 //! - `_yus/kernel/changed { sessionId, commands? , variables? }`: each list alone, only when it
-//!   changed. `commands`: the `bash()` commands the agent left running (`background`, from the
+//!   changed (an empty list first is no change: the client starts empty). `commands`: the `bash()` commands the agent left running (`background`, from the
 //!   runtime, `rlm/ya_kernel_rows.py`), with their ports while they run and their duration once
 //!   finished; `variables`: the names the agent made (`rlm/ya_variables.py`), read off the cell
 //!   queue;
@@ -453,7 +453,7 @@ impl Watcher {
         self.first_seen.retain(|id, _| live.contains(id));
         self.running = !live.is_empty();
         let shown = Value::Array(shown);
-        if self.commands.as_ref() != Some(&shown) {
+        if changed(self.commands.as_ref(), &shown) {
             self.send(&session, "commands", &shown);
             self.commands = Some(shown);
         }
@@ -477,7 +477,7 @@ impl Watcher {
             .get("variables")
             .cloned()
             .unwrap_or_else(|| Value::Array(Vec::new()));
-        if self.variables.as_ref() != Some(&variables) {
+        if changed(self.variables.as_ref(), &variables) {
             self.send(&session, "variables", &variables);
             self.variables = Some(variables);
         }
@@ -494,6 +494,15 @@ impl Watcher {
         if let Some(tx) = self.tx.upgrade() {
             let _ = tx.send(frame);
         }
+    }
+}
+
+/// Whether `list` is news to the client: an empty list when nothing was sent yet is not (the client
+/// starts empty), so a session without a kernel sends nothing, not even during a cancelled prompt.
+fn changed(sent: Option<&Value>, list: &Value) -> bool {
+    match sent {
+        Some(sent) => sent != list,
+        None => list.as_array().is_none_or(|items| !items.is_empty()),
     }
 }
 
@@ -783,6 +792,14 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn an_empty_list_is_sent_only_to_empty_a_shown_one() {
+        assert!(!changed(None, &json!([])));
+        assert!(changed(None, &json!([{ "id": "a" }])));
+        assert!(changed(Some(&json!([{ "id": "a" }])), &json!([])));
+        assert!(!changed(Some(&json!([])), &json!([])));
     }
 
     #[test]
