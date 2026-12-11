@@ -355,6 +355,8 @@ pub async fn run_daemon_attached_acp_mode(options: DaemonAcpOptions) -> anyhow::
         let link = Arc::clone(&link);
         let state = Arc::clone(&state);
         let ya_permissions = Arc::clone(&ya_permissions);
+        // yusAgent (YA-18, ticket 43, PR 4): the kernel panel (`ya_turns::kernel`).
+        let ya_kernel = super::ya_turns::kernel::Watch::new(&tx, &link, &state);
         tokio::spawn(async move {
             let mut frames = link.frames.lock().await;
             while let Some(frame) = frames.recv().await {
@@ -418,6 +420,12 @@ pub async fn run_daemon_attached_acp_mode(options: DaemonAcpOptions) -> anyhow::
                             }
                             // yusAgent (YA-11, ticket 20): after its tool call is published.
                             ya_permissions.after_publish(
+                                &event,
+                                &current.acp_session_id,
+                                &current.daemon_active_session_id,
+                            );
+                            // yusAgent (YA-18, ticket 43, PR 4): the kernel panel reads after it.
+                            ya_kernel.event(
                                 &event,
                                 &current.acp_session_id,
                                 &current.daemon_active_session_id,
