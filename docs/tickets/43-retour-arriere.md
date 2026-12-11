@@ -2654,3 +2654,69 @@ Panne d'infrastructure sur B4, aucun runner macOS attribué (« The job was not 
 Relance notée sur la PR (commentaire 7632851686).
 
 Le contrôle sur le binaire et la fin de ce relevé suivront au commit qui retire T43.
+
+**Push B5 (`a2792b71e`), relevé** :
+
+T43 et `_yus/kernel/restored` sont retirés (commits `ee2e4edac`, `a4b2fedff`) ; les décisions et corrections ci-dessus sont dans `a2792b71e`.
+
+**CI** (`gh pr checks 100`) :
+- run `ci` 48867394232 :
+  - shards 1 à 8 et `test summary` : verts, y compris le shard 6, sans T43, et le shard 4, `tui_two_back_to_back_submits_reach_the_daemon_in_order` compris ;
+  - verts aussi : `check + clippy`, `fmt`, la vérification croisée Windows, `runtime suite`, `historical upgrade packaging`, `trust gate audit` ;
+  - `deny` rouge : ticket 44, branche `ya-44-deny`.
+- `ya-extension` 48867394253 vert : `extension` et `e2e vrai binaire`.
+- `ya-secret-guard-macos` 48867394081 vert.
+- `Changelog fragment` vert.
+- Build macOS 48867380911 vert, au premier essai (runner attribué).
+- Sautés, et non requis par `protect-main` : `bench`, `build release binaries`, `report + regression gate`, `windows battery (on-demand)`.
+
+**Contrôle sur le binaire** (règle 13). Binaire de la CI, run 48867380911, `0.10.2-continuous.a2792b71e3d6a937fb7c60d75ec60f2a8c31e0c7`, SHA256 vérifié (`shasum -a 256 -c SHA256SUMS`). Commande :
+`DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya43_4_control.py --binary <yusagent> --out <dossier neuf>`
+Sortie :
+
+```
+binaire 0.10.2-continuous.a2792b71e3d6a937fb7c60d75ec60f2a8c31e0c7 ; enveloppe active ; projet /private/tmp/ya43-control/projet
+1. commandes listées 1 ; serveur running, ports [54741] ; port 49 ms après la fin du prompt ; il répond True
+2. suite : ['Serving HTTP on 127.0.0.1 port 54741 (http://127.0.0.1:54741/) ...']
+3. variables ['h', 'r', 'x', 'data'] ; aperçu x {'preview': '41', 'style': 'code', 'truncated': False} ; aperçu data 1934 caractères, truncated True
+4. pendant la cellule : aperçu -32603 'busy' ; variables lues en 0.4 ms (5 noms, slow présent True) ; fin du prompt {'stopReason': 'end_turn'}
+5. liste envoyée par le pont : 200 noms ; une lecture : 200 noms en 0.7 ms
+6. arrêt : {'killed': True} ; ligne finished, killed True, durationMs 4506 ; port libre True
+7. fausse clé de fournisseur dans les trames : False (41 trames)
+serveur_seul_liste_avec_son_port : oui
+suite_du_serveur : oui
+variables_et_apercus : oui
+apercu_busy_pendant_la_cellule : oui
+variables_hors_file_moins_d_une_seconde : oui
+deux_cents_variables : oui
+arret_par_le_panneau : oui
+aucune_cle_de_fournisseur : oui
+CONFORME
+```
+
+Durées des étapes 4 et 5 : aller-retour de l'action `kernel_variables` du worker par la socket du démon, une seule mesure chacune (pas une moyenne).
+
+Sortie à EOF du processus ACP, session résidente :
+
+| Binaire | Sortie à EOF |
+|---|---|
+| A2 `02a496a4d` | 0,0 s |
+| B2 `116bae370` | aucune en 20 s |
+| B3 `3c871174f` | 0,0 s |
+| B5 `a2792b71e` | 0,0 s, code 0 |
+
+Script de cette mesure : copie du script de contrôle réduite à une ouverture de session, un prompt puis la fermeture de stdin, lancée sur chacun de ces quatre binaires.
+
+**Lignes upstream finales** (`git diff --numstat main...HEAD`) :
+- `crates/pa-daemon/src/acp/daemon.rs` : +8 ;
+- `crates/pa-core/src/kernel/manager/mod.rs` : +2 ;
+- `prime-agent-runtime/src/rlm/bash.py` : +4 / −1 ;
+- `prime-agent-runtime/src/rlm/repl.py` : +5.
+
+Aucune ligne dans `engine.rs`.
+
+**Préfixe de prompt** : inchangé. Aucun fichier du prompt système ni des définitions de tools n'est touché. T41 et son contrôle positif sont verts.
+
+**Reste avant le merge** :
+- le ticket 44 (`deny`), un check requis ;
+- le contrôle manuel de Yusuf dans l'extension.
