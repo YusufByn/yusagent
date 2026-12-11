@@ -2610,3 +2610,47 @@ Squelette : `ya_kernel_rows.background` et `killed` toujours faux ; `ya_variable
 - e2e : 21/22 avec l'agent factice (X5) et 21/22 sur le vrai binaire (X6).
 
 `deny` et `Changelog fragment` restent en échec, pour les mêmes raisons qu'au push A.
+
+### Q.14 PR 4 (PR #100) : push B, décisions et relevé (11/12/2026)
+
+**Décisions de Yusuf (11/12/2026)**
+
+1. **T43 et `_yus/kernel/restored` sont retirés de la PR 4** et deviennent un ticket à part. Aucune ligne n'est ajoutée dans `engine.rs`.
+   - Constat sur le binaire `ee9305def`, scénario `ya43-control` avec reprise par `--resume` : l'avis `[python-state-restored]` arrive bien au modèle, aux requêtes « use x » puis « again ».
+   - Il passe par les lignes du tour suivant du moteur : `crates/pa-core/src/session_engine/admission.rs:48,149`, `take_next_turn_rows`. Ces lignes ne produisent aucun `message_start` du worker et ne sont pas écrites dans le fichier de session. Le pont ne peut donc pas les voir.
+   - Le plan du §Q.5 supposait une ligne custom `ipython_state_restored` publiée par le worker. Ce n'est vrai que pour les lignes de `core.pending_next_turn` (`crates/pa-daemon/src/worker/turn.rs:1036-1047`), pas pour la boîte du moteur.
+   - Le dire au client demande 1 ou 2 lignes dans la fermeture `on_restore` de `crates/pa-core/src/session_engine/engine.rs` (~l. 544-556).
+   - L'extension garde son traitement de `_yus/kernel/restored` (code repris d'Unharnessed, ticket 32) ; le pont ne l'envoie jamais.
+2. **Build macOS** : pas de relance sur `84f86d473`. Le build part sur le commit qui retire T43, dès que les runners macOS répondent (un essai toutes les 30 min environ). Le script de contrôle et ce relevé suivent.
+3. **Écarts de B2 à B4 validés** :
+   - fin de cellule reconnue par l'id de son `tool_execution_start` ;
+   - file de stdout et lien tenus en `Weak` par le veilleur ;
+   - pas de liste vide au premier envoi ;
+   - mesures directes de l'action `kernel_variables` dans le script de contrôle.
+4. **Test instable à noter** : `tui_two_back_to_back_submits_reach_the_daemon_in_order` (`crates/pa-cli/tests/interactive_daemon_e2e.rs:5160`).
+   - Échec une fois, run `ci` 48857546132 de B3 (`3c871174f`), shard 4/8, job 150239874006 : « the queued second turn rendered » sans « second scripted reply ».
+   - Vert au run suivant, 48860704456 de B4 (`84f86d473`).
+   - La PR ne touche pas la TUI. S'il échoue de nouveau, faire un constat.
+
+**Corrections après le push B** (chaque cause relevée dans la CI ou sur le binaire de la CI) :
+
+| Push | Commit | Défaut | Preuve | Correction |
+|---|---|---|---|---|
+| B2 | `d76aceab2` | Variables jamais listées | `tool_execution_end` du worker sans `toolName` (`worker/turn.rs:831-836`) ; T40 et T42 rouges (shard 6, run 48844729047) ; contrôle sur `ee9305def` : aucune trame `variables` | Id de la cellule noté à son `tool_execution_start` |
+| B2 | `d76aceab2` | ACP qui ne sort pas à EOF (shard 3 annulé après 41 min, `acp_daemon_attached_default_session_persists_and_resumes`) | `drop(tx); writer.await` (`daemon.rs:654-655`) ; veilleur jamais fini | Entrée partagée en `Weak` (insuffisant, voir B3) |
+| B2 | `eb381e706` | e2e de l'extension, 5 échecs | Panneau replié dans le DOM : « Running servers » dans `innerText` (`webview/ya-probe.ts:58`) | « Panneau vide » lu sur l'état de test ; « pas de Running » sans le titre |
+| B3 | `e807e50e9` | EOF toujours bloqué | `dbgeof` : A2 `02a496a4d` sort en 0,0 s, B2 `116bae370` ne sort pas en 20 s | File de stdout tenue faible (`WeakUnboundedSender`, comme `AcpPermissions`, `acp/ya_permissions.rs:105-106`) ; B3 `3c871174f` sort en 0,0 s |
+| B4 | `84f86d473` | `acp_daemon_attached_cancels_mid_turn` rouge (shard 3, run 48857546132) | `_yus/kernel/changed { commands: [] }` publié pendant un prompt annulé, sans kernel | Liste vide envoyée seulement pour vider une liste montrée |
+
+**CI de B4 (`84f86d473`, run `ci` 48860704456)** :
+- verts : les shards 1 à 5, 7 et 8, clippy, fmt, la vérification croisée Windows, la suite runtime, les deux jobs de l'extension (run 48860704380) ;
+- shard 6 : seul T43 échoue (retiré ici) ;
+- `deny` rouge : ticket 44.
+
+Panne d'infrastructure sur B4, aucun runner macOS attribué (« The job was not acquired by Runner of type hosted even after multiple attempts ») :
+- `secret guard (macos-15)` : relancé une fois, vert ;
+- `build-aarch64-apple-darwin` : relancé une fois, échec identique, donc arrêt et décision ci-dessus.
+
+Relance notée sur la PR (commentaire 7632851686).
+
+Le contrôle sur le binaire et la fin de ce relevé suivront au commit qui retire T43.
