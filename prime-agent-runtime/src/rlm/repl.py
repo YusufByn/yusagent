@@ -1534,6 +1534,11 @@ def _handle_request_line(raw: bytes, queue: asyncio.Queue[dict[str, Any]]) -> No
         else:
             _protocol_error("host_reply request needs string id and dict data")
         return
+    # yusAgent (YA-18, ticket 43, PR 4): the kernel panel's variables, off the cell queue (`ya_variables`).
+    if rtype in ("variables", "variable_preview"):
+        from .ya_variables import request
+        request(req)
+        return
     if not isinstance(rtype, str) or rtype not in _REQUIRED_FIELDS:
         _protocol_error(f"unknown request type: {rtype!r}")
         return
