@@ -21,8 +21,8 @@
 //! T40. The variables a cell made, listed at its end, and previewed.
 //! T40b. The variables are read off the cell queue, while a cell runs (answered in under a
 //!       second); a preview is refused with `busy` until the cell ends.
-//! T41. What the model receives is the same with and without the panel's reads (a guard: it fails
-//!      today on the first read, not on its equality).
+//! T41. What the model receives is the same with and without the panel's reads (a guard); its
+//!      positive control: the same comparator sees a changed prompt, system prompt or tool.
 //! T42. Neither a provider key in the daemon's environment nor a key stored in `auth.json` reaches
 //!      the panel; a variable named in `kernel.envAllowlist` does (answer 5, S-a).
 //! T43. A session resumed on a new kernel says once that its variables came back.
@@ -366,6 +366,41 @@ fn without_cache_marks(value: &Value) -> Value {
         Value::Array(items) => Value::Array(items.iter().map(without_cache_marks).collect()),
         other => other.clone(),
     }
+}
+
+/// T41's comparator: the indexes of the requests whose system prompt, tools or messages differ
+/// between two runs (the cache marks aside), and any request one run has and the other lacks.
+fn differences(left: &[Value], right: &[Value]) -> Vec<usize> {
+    (0..left.len().max(right.len()))
+        .filter(|&index| match (left.get(index), right.get(index)) {
+            (Some(left), Some(right)) => prefix(left) != prefix(right),
+            _ => true,
+        })
+        .collect()
+}
+
+/// Changes the first `cache_control` mark found in `value`; `false` when there is none.
+fn change_a_cache_mark(value: &mut Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            if let Some(mark) = map.get_mut("cache_control") {
+                *mark = json!({ "type": "ephemeral", "ttl": "1h", "ya43": "moved" });
+                return true;
+            }
+            map.values_mut().any(change_a_cache_mark)
+        }
+        Value::Array(items) => items.iter_mut().any(change_a_cache_mark),
+        _ => false,
+    }
+}
+
+/// Two prompts in a new session on `model`'s home: what the model received, in order.
+fn two_prompts(model: &ModelServer, client: &mut Client, second: &str) -> Vec<Value> {
+    let before = model.requests().len();
+    let (session_id, _) = client.open_session();
+    client.ask(&session_id, "start");
+    client.ask(&session_id, second);
+    model.requests()[before..].to_vec()
 }
 
 /// What the model is sent: the system prompt, the tools and the messages.
@@ -951,16 +986,13 @@ fn the_variables_are_read_while_a_cell_runs_and_a_preview_waits_for_it() {
 
 /// T41 (guard, accepted as such, §Q.12): the same two prompts in two sessions of one workspace,
 /// one of them read by the panel between its prompts (view shown, variables, a preview, a
-/// tail): the model receives the same system prompt, tools and messages.
+/// tail): the model receives the same system prompt, tools and messages ([`differences`]).
 #[test]
 fn the_panel_changes_nothing_the_model_receives() {
     let model = ModelServer::start();
     let mut first = Client::spawn_model(&model);
-    let (plain, _) = first.open_session();
-    first.ask(&plain, "start");
-    first.ask(&plain, "next");
+    let sent_plain = two_prompts(&model, &mut first, "next");
     first.close();
-    let sent_plain = model.requests();
     assert_eq!(
         sent_plain.len(),
         3,
@@ -987,14 +1019,55 @@ fn the_panel_changes_nothing_the_model_receives() {
     let _ = result_of(&tail, "the tail");
     second.ask(&read, "next");
     let sent_read: Vec<Value> = model.requests()[sent_plain.len()..].to_vec();
-    assert_eq!(sent_read.len(), sent_plain.len(), "{sent_read:?}");
-    for (index, (plain, read)) in sent_plain.iter().zip(&sent_read).enumerate() {
-        assert_eq!(
-            prefix(plain),
-            prefix(read),
-            "request {index}: the panel's reads changed what the model receives"
-        );
-    }
+    assert_eq!(
+        differences(&sent_plain, &sent_read),
+        Vec::<usize>::new(),
+        "the panel's reads changed what the model receives"
+    );
+}
+
+/// T41's positive control (answer 8, §Q.12): the same comparator sees a difference where there is
+/// one. Two real sessions whose second prompt differs: request 2 only. On copies of the first
+/// run's requests: a system prompt or a tool changed in one request is that request; a cache mark
+/// moved is no difference (the only thing the comparator leaves out).
+#[test]
+fn t41_comparator_sees_a_changed_prefix() {
+    let model = ModelServer::start();
+    let mut first = Client::spawn_model(&model);
+    let plain = two_prompts(&model, &mut first, "next");
+    first.close();
+    let mut second = first.again(&[]);
+    let other = two_prompts(&model, &mut second, "later");
+    assert_eq!(differences(&plain, &plain), Vec::<usize>::new());
+    assert_eq!(
+        differences(&plain, &other),
+        vec![2],
+        "only the request of the second prompt differs"
+    );
+    let mut system = plain.clone();
+    system[1]["system"] = json!([{ "type": "text", "text": "another system prompt" }]);
+    assert_eq!(
+        differences(&plain, &system),
+        vec![1],
+        "a system prompt changed"
+    );
+    let mut tools = plain.clone();
+    tools[0]["tools"][0]["description"] = json!("another description");
+    assert_eq!(differences(&plain, &tools), vec![0], "a tool changed");
+    let mut fewer = plain.clone();
+    fewer.pop();
+    assert_eq!(differences(&plain, &fewer), vec![2], "a request missing");
+    let mut marks = plain.clone();
+    assert!(
+        change_a_cache_mark(&mut marks[2]),
+        "a cache mark in request 2: {}",
+        marks[2]
+    );
+    assert_eq!(
+        differences(&plain, &marks),
+        Vec::<usize>::new(),
+        "a cache mark is no difference"
+    );
 }
 
 /// T42. Neither a provider key in the daemon's environment nor a key stored in `auth.json` reaches
