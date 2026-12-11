@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-import type { AgentState, ChatState, Probe, ProbeInput, SessionState, WebviewMessage } from "../../src/protocol";
+import type { AgentState, ChatState, KernelState, Probe, ProbeInput, SessionState, WebviewMessage } from "../../src/protocol";
 import { fixtureFrames, noticesOf, normalize, permissionsOf, received, setScenario, starts, waitFor } from "../helpers";
 
 interface State {
@@ -16,6 +16,7 @@ interface State {
   html: string;
   rendered: boolean;
   badge?: number;
+  kernel: KernelState; // Ticket 43 (PR 4)
 }
 
 const control = process.env.FAKE_ACP_DIR as string;
@@ -222,9 +223,10 @@ const tests: [string, () => Promise<void>][] = [
       assert.ok(shown.includes("bonjour"), "message de l'utilisateur affiché");
       assert.ok(!shown.includes(AUTO_BADGE) && !shown.includes(OLD_BANNER), "ni étiquette ni bandeau en manuel");
       // PR 3, défauts 1 et 2 : aucun « Unharnessed » visible. Ticket 43 (PR 4) : panneau du kernel servi,
-      // mais vide tant que l'agent n'a ni commande ni variable.
+      // vide tant que l'agent n'a ni commande ni variable : aucune pastille (ses titres, repliés, restent
+      // dans `innerText`).
       assert.doesNotMatch(shown, /unharnessed/i);
-      assert.ok(!shown.includes("Running servers") && !shown.includes("REPL variables"), "panneau du kernel vide");
+      assert.deepEqual((await state()).kernel, { commands: [], variables: [] }, "panneau du kernel vide");
       assert.equal((await probe())?.input, "Ask yusAgent");
     },
   ],
@@ -235,7 +237,8 @@ const tests: [string, () => Promise<void>][] = [
       await shows(BOX, "boîte de permission");
       // PR 3, défaut 3 : la carte attend l'accord, elle ne tourne pas.
       const waiting = await shows("Awaiting permission", "carte en attente d'accord");
-      assert.ok(!waiting.includes("Running"), "pas de « Running » avant l'accord");
+      // Ticket 43 (PR 4) : sans le titre du panneau du kernel replié (« Running servers », `Kernel.tsx`).
+      assert.ok(!waiting.replaceAll("Running servers", "").includes("Running"), "pas de « Running » avant l'accord");
       await post({ type: "cancel" });
       await idle();
       const frames = received(control, lastPid());
