@@ -2546,3 +2546,58 @@ Recommandation : **une seule PR**. Elle fait 13 lignes upstream au total, et cha
 - **Worker** : chaque commande d'un client tourne dans sa propre tâche (`crates/pa-daemon/src/worker/connection.rs:504-512`, `:537-556`). Le pont traite aussi chaque requête dans sa tâche.
 - **Limite** : la lecture prend le GIL. Une cellule qui garde le GIL dans du code C sans le rendre (un calcul natif long) retarde la lecture jusqu'à ce qu'elle le rende. En Python pur, l'interpréteur passe d'un thread à l'autre toutes les 5 ms (`sys.getswitchinterval()`).
 - **Preuve, test T40b** : `variables` demandé pendant une cellule qui dort 3 s doit répondre en moins de 1 s, et la cellule doit rendre le même résultat.
+
+### Q.13 PR 4 (PR #100) : relevé du push A (11/12/2026)
+
+Branche `ya-43-panneau-kernel`, depuis `main` à `2b333a2ee`. Doc : `495808ba2` (§Q), `4f79ff72a` (§Q.12), `dfa102047` (« panneau ouvert » = vue visible). Push A : `545c800ab` (runtime), `bbd1c476e` (e2e ACP), `96776790e` (extension), `6e80bb346` (fork-changes). PR #100 ouverte prête (compte gh actif passé sur YusufByn, accord de Yusuf).
+
+**Lignes upstream réelles** (`git diff origin/main..6e80bb346`, fichiers présents dans `upstream/main` d'après `git cat-file -e upstream/main:<fichier>`) :
+
+| Fichier | Lignes | Prévu au §Q.4 |
+|---|---|---|
+| `prime-agent-runtime/src/rlm/bash.py` | +3 / −1 : import de `ya_kernel_rows` (−1 +1), deux champs avec leur commentaire (+2 +1) | +2 et 1 modifiée ; écart : la ligne de commentaire |
+| `prime-agent-runtime/src/rlm/repl.py` | +5 | +5 |
+| `crates/pa-daemon/src/acp/daemon.rs` | 0 (push B) | +4 |
+| `crates/pa-core/src/kernel/manager/mod.rs` | 0 (push B) | +2 |
+
+Les autres fichiers du diff sont du fork (absents d'upstream) : `ya_kernel_rows.py`, `ya_variables.py`, leurs tests, `ya_acp_kernel_e2e.rs`, l'extension, la doc.
+
+Squelette : `ya_kernel_rows.background` et `killed` toujours faux ; `ya_variables.request` répond `not served yet` ; `describe` vide, `preview` vide ; `Kernel.setVisible` et `ChatViewProvider.watchKernel` en place, la notification `_yus/kernel/watch` refusée sur place (`methods.ts` inchangé, `agent.ts:104-108`). Aucun code Rust produit (le pont et le worker arrivent au push B).
+
+| Run | Résultat |
+|---|---|
+| `ci` 48833771795 | `fmt`, `check + clippy (workspace)`, `windows cross-check + clippy`, shards 1 à 5, 7 et 8 verts. **Shard 6/8** : `ya_acp_kernel_e2e`, 8 en échec. **`runtime suite`** : 832 tests, 9 en échec. **`deny`** : en échec, sans lien avec la PR (plus bas) |
+| `ya-extension` 48833771777 | unitaires : 98 tests, 91 réussis, 7 en échec (X4, X5 ×2, X7 ×2, X8, et le test d'identité, plus bas) ; e2e agent factice : 21/22 (X5) ; e2e vrai binaire : 21/22 (X6) |
+| `ya-build-macos-arm64` 48833460734, `ya-secret-guard-macos` 48833771778 | verts |
+| `codebase-health`, `windows-runtime-triage` | verts |
+| `Changelog fragment` 48833771704 | en échec, attendu : le fragment arrive au push B |
+| `Contribution gate` 48833771698 | `startup_failure` (« This run likely failed because of a workflow file issue ») ; vert sur les quatre PR précédentes (`ya-42-jeton-session-vivante`, `ya-43-retour-arriere-pr1`, `ya-43-instantanes-3a`, `ya-43-restauration-3b`) ; aucun fichier de `.github/` touché par la PR ; pas dans les contrôles requis de `protect-main` |
+
+**Rouges, chacun sur son assertion** :
+
+| Test | Ligne | Assertion |
+|---|---|---|
+| T37 | `ya_acp_kernel_e2e.rs:567` (`wait_within`) | « timed out waiting for the server listed with its port » : aucun `_yus/kernel/changed` |
+| T37b | `:567` | « timed out waiting for the server listed » |
+| T38, T39 | `:567` | « the server listed with its port » |
+| T40 | `:567` | « the variable f » |
+| T40b | `:917` | aperçu pendant la cellule : `-32601` (« Method not found: _yus/kernel/preview ») au lieu de `-32603` `busy` |
+| T41 | `:567` | « the variable x » : la garde échoue à la première lecture du panneau, comme prévu (§Q.12) |
+| T42 | `:567` | « the variable token » |
+| T43 | `:393` | **pas sur son assertion** : « the daemon did not stop » dans `shutdown_daemon` (défaut du harnais, plus bas) |
+| `test_ya_kernel_rows` ×2 | runtime | `background` faux pour `sleep 30` laissé tourner ; `killed` faux après la limite (`exitCode -15`) |
+| `test_ya_variables` ×7 | runtime | listes vides (`[] != ['x', …]`, `0 != 200`), `preview` vide, `TimeoutError not raised`, `'error' != 'ok'` pour `variables` pendant la cellule |
+| X4 | `agent.test.ts` | `features().kernel` : `false` |
+| X5, X5 busy | `agent.test.ts` | « méthode pas encore servie par yusAgent » au lieu de la réponse du faux agent |
+| X7 ×2 | `agent.test.ts` | « délai dépassé : trois watch », « watch à l'ouverture » : aucune trame `watch` |
+| X8 | `agent.test.ts` | le journal porte `python3 -m http.server 8000 --token ya43-command-text` (`kernel.ts`, `describe`) |
+| X5 (e2e) | `suite.ts` | « délai dépassé : watch open:true (vue visible) » |
+| X6 (e2e) | `suite-real.ts` | « délai dépassé : serveur listé avec son port (vue visible) » |
+
+**Deux défauts du push A, corrigés au push A2** (un push, sans code produit) :
+- **T43** : `shutdown_daemon` fermait sa connexion juste après la commande `shutdown` ; le démon répondait encore. Repris de `ya_acp_rewind_e2e.rs:242-270` : la connexion reste ouverte jusqu'à la réponse. T43 doit échouer ensuite sur `_yus/kernel/restored` absent ; résultat au relevé du push B.
+- **Test d'identité** (`identity.test.ts:127`, ticket 32) : `unharnessed-runtime/src/rlm/…` dans les docstrings de `ya_kernel_rows.py:3` et `ya_variables.py:2` ; remplacé par « Unharnessed's runtime, `src/rlm/…` ». En local, le test passait : il ne lit que les fichiers suivis par git, et les deux fichiers ne l'étaient pas encore.
+
+**`deny` (hors périmètre, à décider par Yusuf)** : `advisories FAILED, licenses ok`. Avis publiés après le dernier run vert de `main` (46269611915, 29/11) : RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659 (serde_json, serde), et crates retirées (`pin-project-lite`, `serde`, `serde_core`, `serde_derive`). La PR ne touche ni `Cargo.lock` ni `deny.toml`. `deny` est requis par `protect-main` : il bloquera le merge du push B tant qu'il échoue.
+
+**Écarts au plan, acceptés par Yusuf** : `YA43_SERVICE_TOKEN` pour S-a dans T42 (`GITHUB_TOKEN` est la clé de github-copilot, `env_api_keys.rs:8`, jamais passée au kernel, `env_allowlist.rs:218-223`) ; T42b abandonné, témoin `auth.json` dans T42 ; code Rust au push B ; variante kill de T41 retirée ; test « méthode non servie » sur `_yus/providers/local_list`. À reprendre au push B : `suite.ts:211` (trames à l'ouverture) et `:219` (panneau masqué), quand `watch` partira. Autres : `kernel` ajouté à la commande de test `yusagent._test.state` ; X8 lit le journal dès que le serveur est affiché.
