@@ -2345,7 +2345,7 @@ Les avis `[bash-done]` d'un agent au repos sont retenus puis groupés (YA-09, jo
 - `prime-agent-runtime/src/rlm/ya_kernel_rows.py` (C-2 seulement) ;
 - les tests (§Q.8) et `bench/tools/capture/ya43_4_control.py`.
 
-**Extension** : `src/ya/methods.ts` (`tail` et `kill` au lot 1, `preview` au lot 2) ; le test `agent.test.ts:87-90` est inversé. La vue et le client ne changent pas.
+**Extension** : `src/ya/methods.ts` (`tail` et `kill` au lot 1, `preview` au lot 2) ; le test `agent.test.ts:87-90` est inversé. Après le §Q.12 : notification `_yus/kernel/watch` (`src/kernel.ts`, `webview/Kernel.tsx`, message de la vue à l'hôte) et journal sans le texte de la commande (`kernel.ts:128`).
 
 ### Q.5 Comportement prévu
 
@@ -2355,9 +2355,10 @@ Les avis `[bash-done]` d'un agent au repos sont retenus puis groupés (YA-09, jo
   - fin de `python_repl` : commandes et variables ;
   - `message_start` d'un `async_bash_completion` et `agent_end` : commandes ;
   - `message_start` d'un `ipython_state_restored` : `kernel/restored`.
-- **Minuteries** :
+- **Minuteries, panneau ouvert seulement** (réponse 3, §Q.12) :
   - sonde toutes les 2 s pendant 60 s pour une commande jeune sans port (comme Unharnessed) ;
-  - battement tant qu'une commande tourne : 20 s chez Unharnessed, **5 s proposé** ici, faute d'événement de fin (Q-4-3).
+  - battement de 5 s tant qu'une commande tourne ;
+  - `_yus/kernel/watch { sessionId, open }` les arme et les arrête ; lecture à l'ouverture.
 - **Lecture des commandes** :
   - `list_kernel_bash`, filtre `background` ;
   - `lsof` lancé par `ya_guard::tokio` (`crates/pa-types/src/platform/ya_guard.rs:110`) sur les pids des commandes en cours, délai de 1,5 s ;
@@ -2518,3 +2519,30 @@ Recommandation : **une seule PR**. Elle fait 13 lignes upstream au total, et cha
 5. **Q-4-5** : clés autorisées dans `kernel.envAllowlist` : S-a (comme Unharnessed) ou S-b (masquées dans la liste et l'aperçu des variables) ?
 6. **Q-4-6** : `kernel/restored` dans cette PR ? Il coûte 0 ligne upstream, mais apparaît au premier prompt après la reprise, pas à la reprise elle-même.
 7. **Q-4-7** : retirer le texte de la commande du journal de l'extension (`kernel.ts:128`), écart à Unharnessed ?
+
+### Q.12 Réponses de Yusuf au §Q.11 (11/12/2026)
+
+1. **Q-4-1 : C-2.** `background` et `killed` viennent du runtime (`bash.py` +2 et 1 modifiée).
+2. **Q-4-2 : une seule PR.**
+3. **Q-4-3 : battement de 5 s, seulement quand le panneau est ouvert ; aucun quand il est fermé.** Exigence ajoutée : la lecture des variables n'attend jamais une cellule en cours et ne s'insère jamais dans la file des cellules.
+4. **Q-4-4 : avis `[bash-done]` tel quel**, comme Unharnessed.
+5. **Q-4-5 : S-a**, rien de masqué. Limite notée au §Q.7 : une variable d'allure secrète nommée exactement dans `kernel.envAllowlist` peut apparaître dans la liste (valeur de 40 caractères au plus) et dans l'aperçu d'une variable, comme dans la suite d'une commande.
+6. **Q-4-6 : `kernel/restored` dans cette PR.** Limite d'affichage notée : la ligne « Python kernel restored » apparaît au premier prompt après la reprise, quand la ligne custom `ipython_state_restored` part avec ce prompt (`state_restore_notice.rs:52-53`), et pas au moment de la reprise.
+7. **Q-4-7 : le texte de la commande sort du journal de l'extension** (`kernel.ts:128` : id et état seulement). Écart à Unharnessed, justifié par la sécurité : une commande peut porter un secret écrit en clair.
+8. **T41 accepté comme garde-fou**, avec un contrôle positif au push B : le même comparateur, appliqué à deux sessions dont le préfixe diffère, doit signaler l'écart.
+
+**Changements au plan qu'entraîne la réponse 3, signalés** (§Q.5 corrigé ci-dessous) :
+- **Nouvelle notification du client vers le pont** : `_yus/kernel/watch { sessionId, open }`. Elle n'existe pas chez Unharnessed : écart, et une petite modification de la vue (`webview/Kernel.tsx`, état `open`) et de l'hôte (`src/kernel.ts`).
+  - « Panneau ouvert » : une liste du plateau du kernel dépliée (`open !== null`, `Kernel.tsx`) dans une vue visible. La vue envoie le changement à l'hôte, qui l'envoie au pont.
+  - Au changement de processus de l'agent, l'état repart à « fermé ».
+- **Minuteries seulement panneau ouvert** : sonde des ports (2 s pendant 60 s pour une commande jeune sans port) et battement de 5 s. Panneau fermé : aucune minuterie.
+- **Lectures sur événement, toujours** : fin de `python_repl`, avis `[bash-done]`, `agent_end` et `ipython_state_restored`. Sans elles, le plateau ne pourrait pas montrer sa pastille, puisqu'il est fermé tant qu'il n'a rien à montrer. Une lecture supplémentaire est faite à l'ouverture.
+- **Conséquence** : un serveur qui ouvre son port après la fin de sa cellule apparaît d'abord sans port, panneau fermé. Son port apparaît à l'ouverture du panneau.
+- **Variables** : lues à la fin de chaque `python_repl` et à l'ouverture du panneau, jamais par une minuterie.
+
+**Comment la lecture des variables reste hors de la file des cellules** :
+- **Runtime** : une requête `variables` ou `variable_preview` est reconnue dans `_handle_request_line`, sur le thread de lecture de stdin (`repl.py:1605`, lancé `:1772`). Elle est traitée par un thread à part, avant `queue.put_nowait` (`:1602`), seule entrée de la file que sert `_serve` (`:1404`). Elle ne passe donc jamais par la file.
+- **Cœur** : `variables()` écrit sa trame par `write_line`, qui ne tient le verrou de stdin que le temps d'écrire une ligne (`crates/pa-core/src/kernel/manager/execution.rs:15-31`, la voie de l'interruption pendant une cellule). Elle attend sa réponse dans `bash_activity_waiters`, jamais par `enqueue_request` (`requests.rs:174`), qui est la voie des cellules.
+- **Worker** : chaque commande d'un client tourne dans sa propre tâche (`crates/pa-daemon/src/worker/connection.rs:504-512`, `:537-556`). Le pont traite aussi chaque requête dans sa tâche.
+- **Limite** : la lecture prend le GIL. Une cellule qui garde le GIL dans du code C sans le rendre (un calcul natif long) retarde la lecture jusqu'à ce qu'elle le rende. En Python pur, l'interpréteur passe d'un thread à l'autre toutes les 5 ms (`sys.getswitchinterval()`).
+- **Preuve, test T40b** : `variables` demandé pendant une cellule qui dort 3 s doit répondre en moins de 1 s, et la cellule doit rendre le même résultat.
