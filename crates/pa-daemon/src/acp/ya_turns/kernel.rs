@@ -5,12 +5,14 @@
 //!
 //! To the client:
 //! - `_yus/kernel/changed { sessionId, commands? , variables? }`: each list alone, only when it
-//!   changed (an empty list first is no change: the client starts empty). `commands`: the `bash()` commands the agent left running (`background`, from the
-//!   runtime, `rlm/ya_kernel_rows.py`), with their ports while they run and their duration once
-//!   finished; `variables`: the names the agent made (`rlm/ya_variables.py`), read off the cell
-//!   queue;
-//! - `_yus/kernel/restored { sessionId, restored }`: the session's namespace came back on a new
-//!   kernel (the custom row `ipython_state_restored`, sent with the first prompt after a resume).
+//!   changed (an empty list first is no change: the client starts empty). `commands`: the
+//!   `bash()` commands the agent left running (`background`, from the runtime,
+//!   `rlm/ya_kernel_rows.py`), with their ports while they run and their duration once finished;
+//!   `variables`: the names the agent made (`rlm/ya_variables.py`), read off the cell queue.
+//!
+//! Not served (§Q.14, a ticket of its own): `_yus/kernel/restored`. The resume notice reaches the
+//! model through the engine's next-turn rows (`session_engine/admission.rs`), with no worker event
+//! the bridge could read; telling the client needs a line in `engine.rs`.
 //!
 //! From the client:
 //! - `_yus/kernel/watch { sessionId, open }` (notification): whether the yusAgent view is visible.
@@ -33,7 +35,6 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use pa_core::session_engine::state_restore_notice::IPYTHON_STATE_RESTORED_CUSTOM_TYPE;
 use pa_types::daemon::DaemonCommand;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc::WeakUnboundedSender;
@@ -46,8 +47,6 @@ use super::super::producer::FrameSink;
 
 /// The lists, when they changed.
 pub(crate) const CHANGED: &str = "_yus/kernel/changed";
-/// The namespace came back on a new kernel.
-pub(crate) const RESTORED: &str = "_yus/kernel/restored";
 /// Whether the client's view is visible (a notification).
 pub(crate) const WATCH: &str = "_yus/kernel/watch";
 const TAIL: &str = "_yus/kernel/tail";
@@ -94,10 +93,6 @@ enum Input {
         session: Session,
         commands: bool,
         variables: bool,
-    },
-    Restored {
-        acp: String,
-        restored: bool,
     },
     Watch {
         acp: String,
@@ -210,14 +205,6 @@ fn input_of(event: &Value, session: &Session, cells: &mut HashSet<String>) -> Op
             }
             match message.get("customType").and_then(Value::as_str) {
                 Some("async_bash_completion") => wake(true, false),
-                Some(IPYTHON_STATE_RESTORED_CUSTOM_TYPE) => Some(Input::Restored {
-                    acp: session.acp.clone(),
-                    restored: message
-                        .get("details")
-                        .and_then(|details| details.get("restored"))
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                }),
                 _ => None,
             }
         }
@@ -320,7 +307,7 @@ impl Watcher {
         }
     }
 
-    /// One input into `wanted`; a restore is told at once.
+    /// One input into `wanted`.
     async fn take(&mut self, input: Input, wanted: &mut Wanted) {
         match input {
             Input::Wake {
@@ -331,12 +318,6 @@ impl Watcher {
                 self.follow(session);
                 wanted.commands |= commands;
                 wanted.variables |= variables;
-            }
-            Input::Restored { acp, restored } => {
-                self.publish(jsonrpc::notification(
-                    RESTORED,
-                    &json!({ "sessionId": acp, "restored": restored }),
-                ));
             }
             Input::Watch { acp, open } => {
                 if open {
@@ -777,12 +758,10 @@ mod tests {
                 ..
             })
         ));
+        // `_yus/kernel/restored` is not served (§Q.14): the resume notice wakes nothing.
         let restored = json!({ "type": "message_start", "message": { "role": "custom",
-            "customType": IPYTHON_STATE_RESTORED_CUSTOM_TYPE, "details": { "restored": true } } });
-        assert!(matches!(
-            input_of(&restored, &session(), &mut cells),
-            Some(Input::Restored { restored: true, .. })
-        ));
+            "customType": "ipython_state_restored", "details": { "restored": true } } });
+        assert!(input_of(&restored, &session(), &mut cells).is_none());
         let end = json!({ "type": "agent_end" });
         assert!(matches!(
             input_of(&end, &session(), &mut cells),

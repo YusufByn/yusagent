@@ -9,8 +9,7 @@
 //! is checked there (ticket 43, §L).
 //!
 //! What the client gets: `_yus/kernel/changed { sessionId, commands? , variables? }` (each list
-//! alone, when it changed), `_yus/kernel/restored { sessionId, restored }`, and the answers to
-//! `_yus/kernel/tail`, `kill` and `preview`. The client says whether its view is visible with
+//! alone, when it changed) and the answers to `_yus/kernel/tail`, `kill` and `preview`. The client says whether its view is visible with
 //! `_yus/kernel/watch { sessionId, open }`: the port probe and the heartbeat run only then (answer
 //! 3, §Q.12); the reads at a cell's end, a `[bash-done]` notice and the turn's end always run.
 //!
@@ -25,7 +24,7 @@
 //!      positive control: the same comparator sees a changed prompt, system prompt or tool.
 //! T42. Neither a provider key in the daemon's environment nor a key stored in `auth.json` reaches
 //!      the panel; a variable named in `kernel.envAllowlist` does (answer 5, S-a).
-//! T43. A session resumed on a new kernel says once that its variables came back.
+//! T43 left PR 4 (§Q.14): `_yus/kernel/restored` needs a line in `engine.rs`, a ticket of its own.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -46,7 +45,6 @@ const TIMEOUT: Duration = Duration::from_mins(2);
 const KERNEL_WAIT: Duration = Duration::from_secs(30);
 const META: &str = "ai.primeintellect.prime-agent";
 const CHANGED: &str = "_yus/kernel/changed";
-const RESTORED: &str = "_yus/kernel/restored";
 const WATCH: &str = "_yus/kernel/watch";
 const TAIL: &str = "_yus/kernel/tail";
 const KILL: &str = "_yus/kernel/kill";
@@ -412,37 +410,6 @@ fn prefix(body: &Value) -> Value {
     }))
 }
 
-/// One daemon command on the test's socket: its response frame (as `ya_acp_rewind_e2e.rs`).
-fn daemon_request(socket: &Path, id: &str, command: &Value) -> Value {
-    let mut writer =
-        pa_types::platform::transport::connect_blocking(socket).expect("daemon socket");
-    let reader = writer.try_clone_box().expect("daemon socket clone");
-    let _ = reader.set_read_timeout(TIMEOUT);
-    let protocol = json!({ "name": "prime-agent.daemon", "version": pa_types::daemon::DAEMON_PROTOCOL_VERSION });
-    let frame = json!({ "type": "command", "id": id, "protocol": protocol, "command": command });
-    writeln!(writer, "{frame}").expect("daemon frame");
-    writer.flush().expect("daemon flush");
-    BufReader::new(reader)
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(&line.expect("daemon line")).expect("JSON"))
-        .find(|frame| frame["id"] == json!(id))
-        .unwrap_or_else(|| panic!("the daemon closed without answering {id}"))
-}
-
-/// Stops the test's daemon and waits until its socket no longer answers. The connection stays
-/// open until the shutdown's response (the supervisor exits after it, as `ya_acp_rewind_e2e.rs`).
-fn shutdown_daemon(socket: &Path) {
-    let answer = daemon_request(socket, "shutdown-t43", &json!({ "type": "shutdown" }));
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while pa_types::platform::transport::connect_blocking(socket).is_ok() {
-        assert!(
-            Instant::now() < deadline,
-            "the daemon did not stop: {answer}"
-        );
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
 /// The ACP child on its own home (the workspace) and daemon socket; every frame it wrote is kept.
 struct Client {
     child: Child,
@@ -722,24 +689,6 @@ impl Client {
 
     fn path(&self, name: &str) -> PathBuf {
         self.home.path().join(name)
-    }
-
-    /// `saved` of the last `session/new` answer: the session file's id and its path.
-    fn saved(&self) -> (String, PathBuf) {
-        let saved = self
-            .seen
-            .iter()
-            .rev()
-            .map(|frame| &frame["result"]["_meta"][META]["saved"])
-            .find(|saved| saved.is_object())
-            .expect("a session/new answer with saved");
-        (
-            saved["sessionId"]
-                .as_str()
-                .expect("saved.sessionId")
-                .to_string(),
-            PathBuf::from(saved["path"].as_str().expect("saved.path")),
-        )
     }
 }
 
@@ -1149,58 +1098,4 @@ fn the_panel_shows_no_provider_key() {
         !frames.contains(STORED_KEY),
         "a frame to the client holds the key stored in auth.json"
     );
-}
-
-/// T43 (answer 6). A session resumed on a new kernel: its saved variables come back, and the
-/// client is told once, with the first prompt after the resume (the display limit of §Q.12).
-#[test]
-fn a_resumed_session_says_once_that_its_variables_came_back() {
-    let mut first = Client::spawn(
-        &json!({ "engine": "faux", "responses": [
-            cell("call-1", "x = 41\nprint(x + 1)"),
-            { "text": "first done" },
-        ] }),
-        &[],
-        |_| {},
-    );
-    let (session_id, _) = first.open_session();
-    let (file_id, path) = first.saved();
-    first.ask(&session_id, "make x");
-    // The namespace is saved 1.5 s after a cell that ran well, and when the kernel goes.
-    std::thread::sleep(Duration::from_secs(3));
-    first.close();
-    // A new daemon: the session's kernel goes. The next worker reads the script from its start.
-    shutdown_daemon(&first.socket);
-    std::fs::write(
-        first.path("worker-script.json"),
-        json!({ "engine": "faux", "responses": [{ "text": "resumed" }, { "text": "again" }] })
-            .to_string(),
-    )
-    .unwrap();
-    let mut second = first.again(&["--resume", path.to_str().expect("a path")]);
-    second.initialize();
-    let loaded = second.call(
-        "session/load",
-        &json!({ "sessionId": file_id, "mcpServers": [] }),
-    );
-    assert_eq!(
-        result_of(&loaded, "the load")["sessionId"],
-        json!(file_id),
-        "{loaded}"
-    );
-    let from = second.seen.len();
-    second.ask(&file_id, "use x");
-    let at = second.wait_within(from, KERNEL_WAIT, "the kernel restored", |frame| {
-        frame["method"] == RESTORED
-    });
-    assert_eq!(
-        second.seen[at]["params"],
-        json!({ "sessionId": file_id, "restored": true })
-    );
-    second.ask(&file_id, "again");
-    let told = second.seen[from..]
-        .iter()
-        .filter(|frame| frame["method"] == RESTORED)
-        .count();
-    assert_eq!(told, 1, "once: {:?}", &second.seen[from..]);
 }
