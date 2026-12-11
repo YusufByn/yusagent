@@ -1858,10 +1858,11 @@ Limites (§I.9) : pas de `rewindTo` au rejeu de `session/load` (ticket à part) 
 
 Constat, plan et réponses : `docs/tickets/43-retour-arriere.md` (§Q, §Q.12, relevés §Q.13 et §Q.14). Le panneau du kernel de l'extension servi par le pont, comme Unharnessed :
 - commandes laissées tourner en arrière-plan (ports, lignes, arrêt) ;
-- variables du REPL, lues hors de la file des cellules ;
-- `_yus/kernel/restored` à la reprise.
+- variables du REPL, lues hors de la file des cellules.
 
-La sonde des ports et le battement de 5 s ne tournent que si la vue yusAgent est visible (`_yus/kernel/watch`, écart à Unharnessed). Rien n'est envoyé au modèle. Push A : tests et squelette ; push B : implémentation.
+La sonde des ports et le battement de 5 s ne tournent que si la vue yusAgent est visible (`_yus/kernel/watch`, écart à Unharnessed). Rien n'est envoyé au modèle. Push A : tests et squelette ; push B : implémentation ; pushs B2 à B5 : corrections relevées par la CI et le contrôle (§Q.14).
+
+`_yus/kernel/restored` (et T43) est retiré de la PR 4, décision de Yusuf du 11/12/2026 (§Q.14) : à la reprise, l'avis `ipython_state_restored` va au modèle par les lignes du tour suivant du moteur (`crates/pa-core/src/session_engine/admission.rs:48,149`, `take_next_turn_rows`), sans événement du worker ni ligne du fichier de session ; le pont ne le voit pas. Le dire au client demande une ou deux lignes dans `engine.rs` (fermeture `on_restore`) : ticket à part. L'extension garde son traitement de `_yus/kernel/restored` (code repris d'Unharnessed, ticket 32), jamais envoyé.
 
 | Fichier | Statut | Changement | Ticket |
 |---|---|---|---|
@@ -1869,18 +1870,18 @@ La sonde des ports et le battement de 5 s ne tournent que si la vue yusAgent est
 | `crates/pa-core/src/kernel/manager/mod.rs` | modif. (fichier upstream, +2) | `mod ya_variables;` et son commentaire, après `mod teardown;`. | YA-18 (ticket 43) |
 | `prime-agent-runtime/src/rlm/bash.py` | modif. (fichier upstream, +4 / −1) | Import de `ya_kernel_rows` (−1 +1) ; deux champs des lignes `list` de `activity_request`, `background` et `killed`, avec leur commentaire (+3). | YA-18 (ticket 43) |
 | `prime-agent-runtime/src/rlm/repl.py` | modif. (fichier upstream, +5) | `_handle_request_line` : les requêtes `variables` et `variable_preview` vont à `ya_variables.request`, sur le fil de lecture, hors de la file des cellules. | YA-18 (ticket 43) |
-| `crates/pa-daemon/src/acp/ya_turns/kernel.rs` | nouveau | Veilleur par connexion (événements du worker, rafale de 40 ms ; minuteries vue visible seulement), `lsof` par `ya_guard::tokio`, méthodes `tail`, `kill`, `preview`, notification `watch` ; tests unitaires (sortie `lsof -Fgn`, événements, lignes). | YA-18 (ticket 43) |
+| `crates/pa-daemon/src/acp/ya_turns/kernel.rs` | nouveau | Veilleur par connexion (événements du worker, rafale de 40 ms ; minuteries vue visible seulement), `lsof` par `ya_guard::tokio`, méthodes `tail`, `kill`, `preview`, notification `watch` ; tests unitaires (sortie `lsof -Fgn`, événements, lignes, liste vide). Fin d'une cellule reconnue par l'id de son `tool_execution_start` (le `tool_execution_end` du worker n'a pas de `toolName`, `worker/turn.rs`) ; lien, entrée partagée et file de stdout tenus faibles (`Weak`, comme `AcpPermissions`) : l'EOF n'attend pas le veilleur ; une liste vide n'est envoyée que pour vider une liste montrée. | YA-18 (ticket 43) |
 | `crates/pa-daemon/src/acp/ya_turns.rs`, `ya_turns/rewind.rs`, `acp/daemon/ya_providers.rs` | modif. (fichiers du fork) | `mod kernel;` ; `serves` et `serve` y renvoient les méthodes du kernel ; `notified` passe `_yus/kernel/watch` au veilleur. | YA-18 (ticket 43) |
 | `crates/pa-daemon/src/ya_permissions.rs`, `ya_permissions/kernel.rs` | modif. et nouveau (fork) | Actions `kernel_variables` et `kernel_preview` du worker ; jamais un kernel démarré. | YA-18 (ticket 43) |
 | `crates/pa-core/src/kernel/manager/ya_variables.rs` | nouveau | `ya_variables()` (3 s) et `ya_variable_preview(name)` (5 s, 256 caractères), voie de `bash_activity_waiters`, jamais `enqueue_request`. | YA-18 (ticket 43) |
 | `prime-agent-runtime/src/rlm/ya_kernel_rows.py` | nouveau | `background(handle)` : la cellule qui a créé la commande est finie sans l'attendre (mémorisé) ; `killed(handle)` : arrêtée à son délai (`_ya_timed_out`). | YA-18 (ticket 43) |
 | `prime-agent-runtime/src/rlm/ya_variables.py` | nouveau | Repris de `variables.py` d'Unharnessed (MIT) : liste (200 noms), aperçu (40 lignes, 6 000 caractères, 2 s), `busy` pendant une cellule, trame sous 16 Kio ; thread à part. | YA-18 (ticket 43) |
 | `prime-agent-runtime/test/test_ya_kernel_rows.py`, `test/test_ya_variables.py` | nouveaux | Champs `background` et `killed` ; `describe`, `preview` ; variables lues pendant une cellule en moins d'une seconde, aperçu refusé `busy`. | YA-18 (ticket 43) |
-| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | nouveau | T37, T37b, T38, T39, T40, T40b, T41 et son contrôle positif, T42, T43. | YA-18 (ticket 43) |
+| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | nouveau | T37, T37b, T38, T39, T40, T40b, T41 et son contrôle positif, T42 (T43 retiré avec `_yus/kernel/restored`). | YA-18 (ticket 43) |
 | `extensions/vscode/src/ya/methods.ts` | modif. (fichier du fork) | `_yus/kernel/tail`, `kill`, `preview` servies, `_yus/kernel/watch` notification servie ; `features().kernel` vrai. | YA-18, YA-10 (ticket 43) |
 | `extensions/vscode/src/kernel.ts`, `src/view.ts`, `src/extension.ts` | modif. (code repris d'Unharnessed, adaptations marquées « yusAgent ») | `_yus/kernel/watch` : `Kernel.setVisible`, une notification par changement et par session ; la vue le suit (`onDidChangeVisibility`, conversation montrée) ; journal sans le texte des commandes (réponse 7) ; `kernel` dans la commande de test `yusagent._test.state`. | YA-18, YA-10 (ticket 43) |
-| `extensions/vscode/test/unit/agent.test.ts`, `test/fake-agent/fake-agent.mjs`, `test/e2e/suite.ts`, `test/e2e/suite-real.ts` | modif. (tests du fork) | X4, X5, X7, X8 ; agent factice : méthodes du kernel, prompt « serveur » ; X5 dans VS Code (trames de l'ouverture et fixture sans `watch`) ; X6 sur le vrai binaire. | YA-18, YA-10 (ticket 43) |
-| `bench/tools/capture/ya43_4_control.py` | nouveau | Contrôle de la PR 4 sur le binaire par ACP (règle 13). | YA-18 (ticket 43) |
+| `extensions/vscode/test/unit/agent.test.ts`, `test/fake-agent/fake-agent.mjs`, `test/e2e/suite.ts`, `test/e2e/suite-real.ts` | modif. (tests du fork) | X4, X5, X7, X8 ; agent factice : méthodes du kernel, prompt « serveur » ; X5 dans VS Code (trames de l'ouverture et fixture sans `watch`) ; X6 sur le vrai binaire ; panneau replié présent dans le DOM (titres dans `innerText`) : « panneau vide » lu sur l'état de test, « pas de Running » sans le titre « Running servers ». | YA-18, YA-10 (ticket 43) |
+| `bench/tools/capture/ya43_4_control.py`, `bench/tools/capture/server.py` | nouveau ; modif. (outil du fork) | Contrôle de la PR 4 sur le binaire par ACP (règle 13) ; cellules `CTRL-4`, `CTRL-4-SLOW`, `CTRL-4-MANY` du scénario `ya43-control`. Les durées de lecture des variables sont prises sur l'action `kernel_variables` du worker, par la socket du démon. | YA-18 (ticket 43) |
 | `.changes/ya-43-panneau-kernel.md` | nouveau | Fragment de changelog. | YA-18 (ticket 43) |
 
 **Limites** :
@@ -1888,7 +1889,7 @@ La sonde des ports et le battement de 5 s ne tournent que si la vue yusAgent est
 - **`killed`** : vrai pour une commande arrêtée à son délai ou par le panneau. `h.kill()` de l'agent donne « ended » avec son code.
 - **Exécution différée** (classe du ticket 41, §J) : un aperçu exécute le `__repr__` d'un objet du modèle, au clic de l'utilisateur, hors d'un tour, avec les droits du kernel et rien de plus.
 - **Secrets (S-a)** : une variable d'allure secrète nommée exactement dans `kernel.envAllowlist` (pas une clé de fournisseur, jamais passée au kernel) peut apparaître dans la liste des variables (40 caractères au plus), dans un aperçu ou dans la suite d'une commande.
-- **`_yus/kernel/restored`** : la ligne arrive au premier prompt après la reprise, pas à la reprise elle-même.
+- **`_yus/kernel/restored`** : non servi (voir plus haut), ticket à part.
 
 ## Code repris d'Unharnessed
 
