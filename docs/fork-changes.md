@@ -1854,6 +1854,21 @@ Plan et réponses : `docs/tickets/43-retour-arriere.md` (§P.18, §P.18.8). « R
 
 Limites (§I.9) : pas de `rewindTo` au rejeu de `session/load` (ticket à part) : après « Relancer » ou une reprise depuis l'historique, seuls les nouveaux messages sont modifiables ; feuille non inscrite avant le prompt suivant (comme Unharnessed, à rouvrir avec les instantanés du workspace).
 
+## Panneau du kernel, PR 4 (YA-18, ticket 43)
+
+Constat, plan et réponses : `docs/tickets/43-retour-arriere.md` (§Q, §Q.12). Le panneau du kernel de l'extension servi par le pont, comme Unharnessed : commandes laissées tournant en arrière-plan (ports, lignes, arrêt), variables du REPL (lues hors de la file des cellules), `_yus/kernel/restored` à la reprise ; sonde des ports et battement seulement quand la vue yusAgent est visible (`_yus/kernel/watch`). Push A : tests et squelette ; push B : implémentation (le code Rust du pont et du worker arrive au push B). Rien n'est envoyé au modèle.
+
+| Fichier | Statut | Changement | Ticket |
+|---|---|---|---|
+| `prime-agent-runtime/src/rlm/bash.py` | modif. (fichier upstream, +3 / −1) | Import de `ya_kernel_rows` (−1 +1) ; deux champs des lignes `list` de `activity_request`, `background` et `killed`, avec leur commentaire (+3). | YA-18 (ticket 43) |
+| `prime-agent-runtime/src/rlm/repl.py` | modif. (fichier upstream, +5) | `_handle_request_line` : les requêtes `variables` et `variable_preview` vont à `ya_variables.request`, dans le fil de lecture, hors de la file des cellules. | YA-18 (ticket 43) |
+| `prime-agent-runtime/src/rlm/ya_kernel_rows.py` | nouveau | `background(handle)` (commande laissée tourner par sa cellule, C-2) et `killed(handle)` ; squelette au push A (toujours faux). | YA-18 (ticket 43) |
+| `prime-agent-runtime/src/rlm/ya_variables.py` | nouveau | Variables du REPL, repris de `variables.py` d'Unharnessed (MIT) ; réponse hors file ; squelette au push A (`not served yet`). | YA-18 (ticket 43) |
+| `prime-agent-runtime/test/test_ya_kernel_rows.py`, `test/test_ya_variables.py` | nouveaux | Champs `background` et `killed` sur un vrai `rlm.repl` ; `describe`, `preview` (borné, `__repr__` lent abandonné) ; variables lues pendant une cellule en moins d'une seconde, aperçu refusé `busy`. | YA-18 (ticket 43) |
+| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | nouveau | T37, T37b (vue masquée : aucune sonde), T38, T39, T40, T40b (hors file), T41 (garde du préfixe), T42 (ni clé de fournisseur ni `auth.json` ; variable nommée dans `kernel.envAllowlist` visible, S-a), T43 (`restored` une fois). | YA-18 (ticket 43) |
+| `extensions/vscode/src/kernel.ts`, `src/view.ts`, `src/extension.ts` | modif. (code repris d'Unharnessed, adaptations marquées « yusAgent ») | `_yus/kernel/watch` : `Kernel.setVisible`, une notification par changement et par session ; la vue le suit (`onDidChangeVisibility`, conversation montrée) ; `kernel` dans la commande de test `yusagent._test.state`. | YA-18, YA-10 (ticket 43) |
+| `extensions/vscode/test/unit/agent.test.ts`, `test/fake-agent/fake-agent.mjs`, `test/e2e/suite.ts`, `test/e2e/suite-real.ts` | modif. (tests du fork) | X4, X5, X7, X8 (journal sans le texte des commandes, réponse 7) ; agent factice : méthodes du kernel de la forme du pont, prompt « serveur » ; X5 dans VS Code ; X6 sur le vrai binaire (modèle local qui demande une cellule). | YA-18, YA-10 (ticket 43) |
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :
