@@ -207,6 +207,8 @@ def main() -> None:
         report.update({"port_ms": to_port, "variables_during_cell_ms": waited,
                        "variables_200_ms": read_ms, "tail": tail[-400:]})
     finally:
+        # Les trames du pont, pour un écart (aucune clé : la fausse clé n'y est jamais, étape 7).
+        (out / "frames.json").write_text(json.dumps(bridge.frames, indent=1, ensure_ascii=False))
         bridge.close()
         control.stop_daemon(sock)
         capture.stop()
