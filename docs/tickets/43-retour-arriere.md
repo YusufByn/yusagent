@@ -2601,3 +2601,12 @@ Squelette : `ya_kernel_rows.background` et `killed` toujours faux ; `ya_variable
 **`deny` (hors périmètre, à décider par Yusuf)** : `advisories FAILED, licenses ok`. Avis publiés après le dernier run vert de `main` (46269611915, 29/11) : RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659 (serde_json, serde), et crates retirées (`pin-project-lite`, `serde`, `serde_core`, `serde_derive`). La PR ne touche ni `Cargo.lock` ni `deny.toml`. `deny` est requis par `protect-main` : il bloquera le merge du push B tant qu'il échoue.
 
 **Écarts au plan, acceptés par Yusuf** : `YA43_SERVICE_TOKEN` pour S-a dans T42 (`GITHUB_TOKEN` est la clé de github-copilot, `env_api_keys.rs:8`, jamais passée au kernel, `env_allowlist.rs:218-223`) ; T42b abandonné, témoin `auth.json` dans T42 ; code Rust au push B ; variante kill de T41 retirée ; test « méthode non servie » sur `_yus/providers/local_list`. À reprendre au push B : `suite.ts:211` (trames à l'ouverture) et `:219` (panneau masqué), quand `watch` partira. Autres : `kernel` ajouté à la commande de test `yusagent._test.state` ; X8 lit le journal dès que le serveur est affiché.
+
+**Push A2 (`02a496a4d`)** : `ci` 48837315485, `ya-extension` 48837315291. Chaque test rouge échoue maintenant sur son assertion :
+- T43 : « timed out waiting for the kernel restored » (`ya_acp_kernel_e2e.rs:580`, `wait_within`) ;
+- les sept autres tests de `ya_acp_kernel_e2e` : mêmes messages qu'au push A ;
+- runtime : 9 en échec sur 832 ;
+- unitaires de l'extension : 98 tests, 92 réussis, 6 en échec (X4, X5 ×2, X7 ×2, X8), le test d'identité passe ;
+- e2e : 21/22 avec l'agent factice (X5) et 21/22 sur le vrai binaire (X6).
+
+`deny` et `Changelog fragment` restent en échec, pour les mêmes raisons qu'au push A.
