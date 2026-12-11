@@ -377,20 +377,33 @@ fn prefix(body: &Value) -> Value {
     }))
 }
 
-/// Stops the test's daemon on `socket` and waits until it no longer answers.
+/// One daemon command on the test's socket: its response frame (as `ya_acp_rewind_e2e.rs`).
+fn daemon_request(socket: &Path, id: &str, command: &Value) -> Value {
+    let mut writer =
+        pa_types::platform::transport::connect_blocking(socket).expect("daemon socket");
+    let reader = writer.try_clone_box().expect("daemon socket clone");
+    let _ = reader.set_read_timeout(TIMEOUT);
+    let protocol = json!({ "name": "prime-agent.daemon", "version": pa_types::daemon::DAEMON_PROTOCOL_VERSION });
+    let frame = json!({ "type": "command", "id": id, "protocol": protocol, "command": command });
+    writeln!(writer, "{frame}").expect("daemon frame");
+    writer.flush().expect("daemon flush");
+    BufReader::new(reader)
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(&line.expect("daemon line")).expect("JSON"))
+        .find(|frame| frame["id"] == json!(id))
+        .unwrap_or_else(|| panic!("the daemon closed without answering {id}"))
+}
+
+/// Stops the test's daemon and waits until its socket no longer answers. The connection stays
+/// open until the shutdown's response (the supervisor exits after it, as `ya_acp_rewind_e2e.rs`).
 fn shutdown_daemon(socket: &Path) {
-    if let Ok(mut stream) = pa_types::platform::transport::connect_blocking(socket) {
-        let frame = json!({
-            "type": "command", "id": "shutdown-test",
-            "protocol": { "name": "prime-agent.daemon", "version": pa_types::daemon::DAEMON_PROTOCOL_VERSION },
-            "command": { "type": "shutdown" },
-        });
-        let _ = writeln!(stream, "{frame}");
-        let _ = stream.flush();
-    }
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let answer = daemon_request(socket, "shutdown-t43", &json!({ "type": "shutdown" }));
+    let deadline = Instant::now() + Duration::from_secs(30);
     while pa_types::platform::transport::connect_blocking(socket).is_ok() {
-        assert!(Instant::now() < deadline, "the daemon did not stop");
+        assert!(
+            Instant::now() < deadline,
+            "the daemon did not stop: {answer}"
+        );
         std::thread::sleep(Duration::from_millis(100));
     }
 }
