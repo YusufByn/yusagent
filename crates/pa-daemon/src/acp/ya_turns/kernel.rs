@@ -36,6 +36,7 @@ use std::time::Duration;
 use pa_core::session_engine::state_restore_notice::IPYTHON_STATE_RESTORED_CUSTOM_TYPE;
 use pa_types::daemon::DaemonCommand;
 use serde_json::{json, Map, Value};
+use tokio::sync::mpsc::WeakUnboundedSender;
 use tokio::sync::{mpsc, Mutex};
 use tokio::time::Instant;
 
@@ -113,9 +114,9 @@ struct Shared {
     killed: Arc<StdMutex<HashSet<String>>>,
 }
 
-/// The watcher of the one connection an ACP process serves. Weak, as the watcher's link: only
-/// [`Watch`] keeps the watcher's input open, so that the watcher ends with the bridge's frames
-/// task and lets go of its `FrameSink` (EOF waits for every sink, `daemon.rs`).
+/// The watcher of the one connection an ACP process serves. Weak, as the watcher's link and
+/// stdout queue: only [`Watch`] keeps the watcher's input open, and the watcher never holds a
+/// `FrameSink` (EOF waits for every sink, `daemon.rs`).
 static CURRENT: StdMutex<Option<Weak<Shared>>> = StdMutex::new(None);
 
 fn current() -> Option<Arc<Shared>> {
@@ -145,7 +146,7 @@ impl Watch {
         });
         *lock(&CURRENT) = Some(Arc::downgrade(&shared));
         let watcher = Watcher {
-            tx: tx.clone(),
+            tx: tx.downgrade(),
             link: Arc::downgrade(link),
             state: Arc::clone(state),
             killed,
@@ -255,7 +256,9 @@ pub(crate) fn notified(incoming: &jsonrpc::Incoming) {
 
 /// The watcher's state, on its own task.
 struct Watcher {
-    tx: FrameSink,
+    /// The client's stdout queue. Weak, as `AcpPermissions`'s: the writer ends when the bridge
+    /// drops its senders, the frames task (and so this watcher) may outlive EOF.
+    tx: WeakUnboundedSender<Value>,
     link: Weak<DaemonLink>,
     state: Arc<Mutex<DaemonAcpState>>,
     killed: Arc<StdMutex<HashSet<String>>>,
@@ -330,7 +333,7 @@ impl Watcher {
                 wanted.variables |= variables;
             }
             Input::Restored { acp, restored } => {
-                let _ = self.tx.send(jsonrpc::notification(
+                self.publish(jsonrpc::notification(
                     RESTORED,
                     &json!({ "sessionId": acp, "restored": restored }),
                 ));
@@ -484,9 +487,13 @@ impl Watcher {
         let mut params = Map::new();
         params.insert("sessionId".to_string(), json!(session.acp));
         params.insert(key.to_string(), list.clone());
-        let _ = self
-            .tx
-            .send(jsonrpc::notification(CHANGED, &Value::Object(params)));
+        self.publish(jsonrpc::notification(CHANGED, &Value::Object(params)));
+    }
+
+    fn publish(&self, frame: Value) {
+        if let Some(tx) = self.tx.upgrade() {
+            let _ = tx.send(frame);
+        }
     }
 }
 
