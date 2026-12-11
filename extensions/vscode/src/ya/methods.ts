@@ -23,6 +23,10 @@ const REQUESTS = new Set([
   // Ticket 43 (PR 3b, `crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`) : instantanés du workspace.
   "_yus/session/restore",
   "_yus/session/restore_preview",
+  // Ticket 43 (PR 4, `crates/pa-daemon/src/acp/ya_turns/kernel.rs`) : le panneau du kernel.
+  "_yus/kernel/tail",
+  "_yus/kernel/kill",
+  "_yus/kernel/preview",
   // Ticket 31 (X3, `crates/pa-daemon/src/acp/ya_resources.rs`) : écrans skills, MCP et réglages.
   "_yus/settings/get",
   "_yus/settings/set",
@@ -44,7 +48,8 @@ const REQUESTS = new Set([
   "_yus/providers/login_answer",
   "_yus/providers/login_open",
 ]);
-const NOTIFICATIONS = new Set(["session/cancel", "_yus/providers/login_cancel"]);
+// Ticket 43 (PR 4) : `_yus/kernel/watch`, la vue yusAgent visible ou non.
+const NOTIFICATIONS = new Set(["session/cancel", "_yus/providers/login_cancel", "_yus/kernel/watch"]);
 
 export function served(method: string): boolean {
   return REQUESTS.has(method) || NOTIFICATIONS.has(method);

@@ -207,17 +207,24 @@ const tests: [string, () => Promise<void>][] = [
       console.log(`CSP : ${csp.replace(/'nonce-[^']+'/, "'nonce-…'")}`);
       assert.equal(starts(control).at(-1)!.cwd, workspace, "processus lancé dans le workspace");
       // Réglages, historique : rien ne part à l'ouverture. Ticket 40 (X5) : la liste des fournisseurs, oui.
-      await waitFor(() => received(control, lastPid()).length >= 3, "trames de l'ouverture");
-      assert.deepEqual(received(control, lastPid()).map((frame) => frame.method), ["initialize", "session/new", "_yus/providers/list"]);
+      // Ticket 43 (PR 4) : `_yus/kernel/watch` aussi (vue visible), notification sans réponse, ordre libre.
+      await waitFor(() => received(control, lastPid()).length >= 4, "trames de l'ouverture");
+      assert.deepEqual(
+        received(control, lastPid()).map((frame) => frame.method).sort(),
+        ["_yus/kernel/watch", "_yus/providers/list", "initialize", "session/new"],
+      );
       await post({ type: "send", text: "bonjour", images: [] });
       await idle();
-      assert.deepEqual(normalize(received(control, lastPid()), { cwd: workspace, sessionId: "fake-session-1", prompt: "bonjour" }), fixtureFrames());
+      // Ticket 43 (PR 4) : la notification `_yus/kernel/watch` de la vue n'est pas dans le fixture du protocole.
+      const acpFrames = received(control, lastPid()).filter((frame) => frame.method !== "_yus/kernel/watch");
+      assert.deepEqual(normalize(acpFrames, { cwd: workspace, sessionId: "fake-session-1", prompt: "bonjour" }), fixtureFrames());
       const shown = await shows("Bonjour", "texte streamé affiché");
       assert.ok(shown.includes("bonjour"), "message de l'utilisateur affiché");
       assert.ok(!shown.includes(AUTO_BADGE) && !shown.includes(OLD_BANNER), "ni étiquette ni bandeau en manuel");
-      // PR 3, défauts 1 et 2 : aucun « Unharnessed » visible ; panneau du kernel masqué (non servi).
+      // PR 3, défauts 1 et 2 : aucun « Unharnessed » visible. Ticket 43 (PR 4) : panneau du kernel servi,
+      // mais vide tant que l'agent n'a ni commande ni variable.
       assert.doesNotMatch(shown, /unharnessed/i);
-      assert.ok(!shown.includes("Running servers") && !shown.includes("REPL variables"), "panneau du kernel masqué");
+      assert.ok(!shown.includes("Running servers") && !shown.includes("REPL variables"), "panneau du kernel vide");
       assert.equal((await probe())?.input, "Ask yusAgent");
     },
   ],

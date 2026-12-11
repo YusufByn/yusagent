@@ -3,8 +3,8 @@ import { errorText, type Agent } from "./agent";
 import type { KernelCommand, KernelState, KernelVariable, VariablePreview } from "./protocol";
 import type { Session } from "./session";
 
-// The agent's `_yus/kernel/*`, not served yet: Unharnessed's methods (crates/uh-daemon/src/acp/kernel.rs)
-// under the yusAgent prefix (ticket 32).
+// The agent's `_yus/kernel/*`: Unharnessed's methods (crates/uh-daemon/src/acp/kernel.rs) under the
+// yusAgent prefix (ticket 32), served by the bridge since ticket 43, PR 4 (`ya_turns/kernel.rs`).
 const CHANGED = "_yus/kernel/changed";
 const TAIL = "_yus/kernel/tail";
 const KILL = "_yus/kernel/kill";
@@ -140,7 +140,9 @@ export class Kernel {
   private describe(commands: KernelCommand[]): void {
     for (const command of commands) {
       const before = this.commands.find((known) => known.id === command.id);
-      if (!before) this.log.info(`kernel: command ${command.id} ${command.status}: ${command.command}`);
+      // yusAgent (ticket 43, PR 4, answer 7): the id and the state, never the command's text (it may
+      // carry a secret written in clear).
+      if (!before) this.log.info(`kernel: command ${command.id} ${command.status}`);
       if (command.ports.join() !== (before?.ports.join() ?? "") && command.ports.length) {
         this.log.info(`kernel: command ${command.id} listens on ${command.ports.map((port) => `:${port}`).join(" ")}`);
       }
