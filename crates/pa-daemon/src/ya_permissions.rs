@@ -55,6 +55,9 @@ pub use pa_types::daemon::ya_permissions::{
 // permissions, so that they cost no upstream line: `holds` (ticket 29), `rewind` and `leaf`
 // (`_yus/session/rewind`, submodule `rewind`).
 pub(crate) mod rewind;
+// yusAgent (YA-18, ticket 43, PR 4): the kernel panel's variables (`kernel_variables`,
+// `kernel_preview`, submodule `kernel`).
+mod kernel;
 
 /// Sends one session event to the attached clients.
 type Emit = Arc<dyn Fn(Value) + Send + Sync>;
@@ -357,6 +360,9 @@ impl Worker {
             Some("leaf") => return self.ya_leaf(),
             // yusAgent (YA-18, ticket 43, PR 3a): after a restore of the workspace files only.
             Some("restored") => return self.ya_restored().await,
+            // yusAgent (YA-18, ticket 43, PR 4): the kernel panel's variables, off the cell queue.
+            Some("kernel_variables") => return self.ya_kernel_variables().await,
+            Some("kernel_preview") => return self.ya_kernel_preview(payload).await,
             _ => {}
         }
         let Some(engine) = self.agent_engine.as_ref() else {
