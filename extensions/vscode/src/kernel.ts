@@ -9,6 +9,9 @@ const CHANGED = "_yus/kernel/changed";
 const TAIL = "_yus/kernel/tail";
 const KILL = "_yus/kernel/kill";
 const PREVIEW = "_yus/kernel/preview";
+// yusAgent (YA-18, ticket 43, PR 4, answer 3): whether the yusAgent view is visible. The agent probes
+// the ports and sends its heartbeat only while it is (docs/tickets/43-retour-arriere.md, §Q.12).
+const WATCH = "_yus/kernel/watch";
 /** A command's lines the panel shows. */
 const TAIL_LINES = 7;
 
@@ -24,6 +27,10 @@ export class Kernel {
   /** Finished commands the panel let go. */
   private readonly dismissed = new Set<string>();
   private readonly listeners = new Set<() => void>();
+  /** yusAgent (ticket 43, PR 4): whether the view showing this conversation is visible. */
+  private visible = false;
+  /** yusAgent (ticket 43, PR 4): what the agent was last told, for which session. */
+  private watched: { sessionId: string; open: boolean } | undefined;
 
   constructor(
     private readonly agent: Agent,
@@ -35,8 +42,16 @@ export class Kernel {
       this.commands = [];
       this.variables = [];
       this.dismissed.clear();
+      this.watched = undefined; // yusAgent (ticket 43, PR 4): a new agent process was told nothing
       this.changed();
     });
+    session.onChange(() => this.watch()); // yusAgent (ticket 43, PR 4)
+  }
+
+  /** yusAgent (ticket 43, PR 4): the view showing this conversation became visible, or not. */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.watch();
   }
 
   get current(): KernelState {
@@ -134,6 +149,19 @@ export class Kernel {
         this.log.info(`kernel: command ${command.id} ended (${how})`);
       }
     }
+  }
+
+  /**
+   * yusAgent (ticket 43, PR 4): tells the agent whether the view is visible, once per change and per
+   * session; a session it was never told about is taken as hidden.
+   */
+  private watch(): void {
+    const sessionId = this.session.sessionId;
+    if (!sessionId || this.agent.current.kind !== "ready") return;
+    const told = this.watched?.sessionId === sessionId ? this.watched.open : false;
+    if (told === this.visible) return;
+    this.watched = { sessionId, open: this.visible };
+    this.agent.notify(WATCH, { sessionId, open: this.visible });
   }
 
   private changed(): void {

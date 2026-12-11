@@ -78,6 +78,7 @@ export function activate(context: vscode.ExtensionContext): void {
           html: view.html,
           rendered: view.rendered,
           badge: view.badgeValue, // yusAgent (PR 3)
+          kernel: all.shown.kernel.current, // yusAgent (ticket 43, PR 4)
         };
       }),
       vscode.commands.registerCommand("yusagent._test.probe", () => view.probe()),

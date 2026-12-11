@@ -692,6 +692,38 @@ const tests: [string, () => Promise<void>][] = [
       }
     },
   ],
+  [
+    "panneau du kernel (ticket 43, PR 4, X5) : vue visible, watch ouvert ; serveur au panneau, tail et kill partent",
+    async () => {
+      const kernelFrames = () => received(control, lastPid()).filter((frame) => String(frame.method).startsWith("_yus/kernel/"));
+      await waitFor(
+        () => kernelFrames().some((frame) => frame.method === "_yus/kernel/watch" && (frame.params as { open?: boolean }).open === true),
+        "watch open:true (vue visible)",
+      );
+      await post({ type: "send", text: "serveur", images: [] });
+      await idle();
+      // Les deux pastilles (`Kernel.tsx`) : la commande et la variable, chacune avec son compte.
+      await waitFor(
+        async () => ((await probe())?.toggles.filter((toggle) => toggle.visible && toggle.text === "1").length ?? 0) >= 2,
+        "pastilles du kernel affichées",
+      );
+      await post({ type: "kernelTail", id: "cmd-1" });
+      await post({ type: "kernelKill", id: "cmd-1" });
+      await waitFor(
+        () => kernelFrames().filter((frame) => frame.method === "_yus/kernel/tail" || frame.method === "_yus/kernel/kill").length === 2,
+        "tail et kill envoyés",
+      );
+      assert.deepEqual(
+        kernelFrames()
+          .filter((frame) => frame.method !== "_yus/kernel/watch")
+          .map((frame) => [frame.method, frame.params]),
+        [
+          ["_yus/kernel/tail", { sessionId: "fake-session-1", id: "cmd-1", lines: 7 }],
+          ["_yus/kernel/kill", { sessionId: "fake-session-1", id: "cmd-1" }],
+        ],
+      );
+    },
+  ],
 ];
 
 export async function run(): Promise<void> {
