@@ -20,7 +20,8 @@
 //!   `preview { sessionId, name }`: `-32603` for an unknown session; a refusal carries the
 //!   kernel's text in `data.details` (`busy`, `Unknown variable`).
 //!
-//! Reads on events, view visible or not: a `python_repl` call's end (both lists), a `[bash-done]`
+//! Reads on events, view visible or not: a `python_repl` call's end (both lists, the call known by
+//! its start's `toolName`), a `[bash-done]`
 //! notice and the agent's end (the commands). A list read while the kernel is not running empties
 //! the commands and keeps the variables, as Unharnessed.
 //!
@@ -29,7 +30,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use pa_core::session_engine::state_restore_notice::IPYTHON_STATE_RESTORED_CUSTOM_TYPE;
@@ -109,19 +110,24 @@ enum Input {
 struct Shared {
     input: mpsc::UnboundedSender<Input>,
     /// The commands the panel stopped: `killed` on their rows.
-    killed: StdMutex<HashSet<String>>,
+    killed: Arc<StdMutex<HashSet<String>>>,
 }
 
-/// The watcher of the one connection an ACP process serves.
-static CURRENT: StdMutex<Option<Arc<Shared>>> = StdMutex::new(None);
+/// The watcher of the one connection an ACP process serves. Weak, as the watcher's link: only
+/// [`Watch`] keeps the watcher's input open, so that the watcher ends with the bridge's frames
+/// task and lets go of its `FrameSink` (EOF waits for every sink, `daemon.rs`).
+static CURRENT: StdMutex<Option<Weak<Shared>>> = StdMutex::new(None);
 
 fn current() -> Option<Arc<Shared>> {
-    lock(&CURRENT).clone()
+    lock(&CURRENT).as_ref().and_then(Weak::upgrade)
 }
 
 /// The watcher of a connection: [`Watch::event`] hands it the worker's events.
 pub(crate) struct Watch {
     shared: Arc<Shared>,
+    /// The `python_repl` calls started and not ended: the worker's `tool_execution_end` carries
+    /// no tool name (`worker/turn.rs`), its start does.
+    cells: StdMutex<HashSet<String>>,
 }
 
 impl Watch {
@@ -132,16 +138,17 @@ impl Watch {
         state: &Arc<Mutex<DaemonAcpState>>,
     ) -> Self {
         let (input, inputs) = mpsc::unbounded_channel();
+        let killed = Arc::new(StdMutex::new(HashSet::new()));
         let shared = Arc::new(Shared {
             input,
-            killed: StdMutex::new(HashSet::new()),
+            killed: Arc::clone(&killed),
         });
-        *lock(&CURRENT) = Some(Arc::clone(&shared));
+        *lock(&CURRENT) = Some(Arc::downgrade(&shared));
         let watcher = Watcher {
             tx: tx.clone(),
-            link: Arc::clone(link),
+            link: Arc::downgrade(link),
             state: Arc::clone(state),
-            shared: Arc::clone(&shared),
+            killed,
             session: None,
             open: None,
             commands: None,
@@ -152,7 +159,10 @@ impl Watch {
             after_kill: None,
         };
         tokio::spawn(watcher.run(inputs));
-        Self { shared }
+        Self {
+            shared,
+            cells: StdMutex::new(HashSet::new()),
+        }
     }
 
     /// One worker event; returns at once (called under the bridge's state lock).
@@ -161,14 +171,15 @@ impl Watch {
             acp: acp_session_id.to_string(),
             daemon: daemon_session_id.to_string(),
         };
-        if let Some(input) = input_of(event, &session) {
+        let input = input_of(event, &session, &mut lock(&self.cells));
+        if let Some(input) = input {
             let _ = self.shared.input.send(input);
         }
     }
 }
 
-/// What an event asks of the watcher.
-fn input_of(event: &Value, session: &Session) -> Option<Input> {
+/// What an event asks of the watcher; `cells`: the `python_repl` calls running.
+fn input_of(event: &Value, session: &Session, cells: &mut HashSet<String>) -> Option<Input> {
     let wake = |commands, variables| {
         Some(Input::Wake {
             session: session.clone(),
@@ -177,10 +188,18 @@ fn input_of(event: &Value, session: &Session) -> Option<Input> {
         })
     };
     match event.get("type").and_then(Value::as_str) {
-        Some("tool_execution_end")
+        Some("tool_execution_start")
             if event.get("toolName").and_then(Value::as_str) == Some("python_repl") =>
         {
-            wake(true, true)
+            cells.insert(call_id(event)?);
+            None
+        }
+        Some("tool_execution_end") => {
+            if cells.remove(&call_id(event)?) {
+                wake(true, true)
+            } else {
+                None
+            }
         }
         Some("agent_end") => wake(true, false),
         Some("message_start") => {
@@ -203,6 +222,13 @@ fn input_of(event: &Value, session: &Session) -> Option<Input> {
         }
         _ => None,
     }
+}
+
+fn call_id(event: &Value) -> Option<String> {
+    event
+        .get("toolCallId")
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
 }
 
 /// The client's notifications: `_yus/kernel/watch`.
@@ -230,9 +256,9 @@ pub(crate) fn notified(incoming: &jsonrpc::Incoming) {
 /// The watcher's state, on its own task.
 struct Watcher {
     tx: FrameSink,
-    link: Arc<DaemonLink>,
+    link: Weak<DaemonLink>,
     state: Arc<Mutex<DaemonAcpState>>,
-    shared: Arc<Shared>,
+    killed: Arc<StdMutex<HashSet<String>>>,
     session: Option<Session>,
     /// The ACP session the visible view shows, if any.
     open: Option<String>,
@@ -388,7 +414,10 @@ impl Watcher {
         let Some(session) = self.session.clone() else {
             return;
         };
-        let rows = match list(&self.link, &session.daemon).await {
+        let Some(link) = self.link.upgrade() else {
+            return;
+        };
+        let rows = match list(&link, &session.daemon).await {
             Ok(rows) => rows,
             Err(error) if error.contains(NOT_RUNNING) => Vec::new(),
             Err(_) => return,
@@ -399,7 +428,7 @@ impl Watcher {
             .filter_map(|row| row.get("pid").and_then(Value::as_i64))
             .collect();
         let ports = listening_ports(&running).await;
-        let killed = lock(&self.shared.killed).clone();
+        let killed = lock(&self.killed).clone();
         let now = Instant::now();
         let mut shown = Vec::with_capacity(rows.len());
         let mut live = HashSet::new();
@@ -431,13 +460,12 @@ impl Watcher {
         let Some(session) = self.session.clone() else {
             return;
         };
-        let Ok(data) = super::rewind::worker_action(
-            &self.link,
-            &session.daemon,
-            "kernel_variables",
-            Map::new(),
-        )
-        .await
+        let Some(link) = self.link.upgrade() else {
+            return;
+        };
+        let Ok(data) =
+            super::rewind::worker_action(&link, &session.daemon, "kernel_variables", Map::new())
+                .await
         else {
             // Not running, or the kernel did not answer: the variables last sent stay.
             return;
@@ -533,7 +561,15 @@ async fn listening_ports(groups: &[i64]) -> HashMap<i64, Vec<u16>> {
         .join(",");
     let mut command = pa_types::platform::ya_guard::tokio("lsof");
     command
-        .args(["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-g", groups.as_str(), "-Fgn"])
+        .args([
+            "-nP",
+            "-a",
+            "-iTCP",
+            "-sTCP:LISTEN",
+            "-g",
+            groups.as_str(),
+            "-Fgn",
+        ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
@@ -693,21 +729,32 @@ mod tests {
 
     #[test]
     fn the_events_that_wake_the_panel() {
-        let cell = json!({ "type": "tool_execution_end", "toolName": "python_repl" });
+        let mut cells = HashSet::new();
+        // As the worker sends them (`worker/turn.rs`): the tool's name on the start only.
+        let start = json!({ "type": "tool_execution_start", "toolCallId": "c1",
+            "toolName": "python_repl", "args": {} });
+        assert!(input_of(&start, &session(), &mut cells).is_none());
+        let other = json!({ "type": "tool_execution_start", "toolCallId": "c2",
+            "toolName": "web_search", "args": {} });
+        assert!(input_of(&other, &session(), &mut cells).is_none());
+        let cell = json!({ "type": "tool_execution_end", "toolCallId": "c1", "result": {},
+            "isError": false });
         assert!(matches!(
-            input_of(&cell, &session()),
+            input_of(&cell, &session(), &mut cells),
             Some(Input::Wake {
                 commands: true,
                 variables: true,
                 ..
             })
         ));
-        let other = json!({ "type": "tool_execution_end", "toolName": "web_search" });
-        assert!(input_of(&other, &session()).is_none());
+        let other = json!({ "type": "tool_execution_end", "toolCallId": "c2", "result": {},
+            "isError": false });
+        assert!(input_of(&other, &session(), &mut cells).is_none());
+        assert!(cells.is_empty());
         let done = json!({ "type": "message_start", "message":
             { "role": "custom", "customType": "async_bash_completion", "content": "[bash-done]" } });
         assert!(matches!(
-            input_of(&done, &session()),
+            input_of(&done, &session(), &mut cells),
             Some(Input::Wake {
                 commands: true,
                 variables: false,
@@ -717,12 +764,12 @@ mod tests {
         let restored = json!({ "type": "message_start", "message": { "role": "custom",
             "customType": IPYTHON_STATE_RESTORED_CUSTOM_TYPE, "details": { "restored": true } } });
         assert!(matches!(
-            input_of(&restored, &session()),
+            input_of(&restored, &session(), &mut cells),
             Some(Input::Restored { restored: true, .. })
         ));
         let end = json!({ "type": "agent_end" });
         assert!(matches!(
-            input_of(&end, &session()),
+            input_of(&end, &session(), &mut cells),
             Some(Input::Wake {
                 commands: true,
                 variables: false,
