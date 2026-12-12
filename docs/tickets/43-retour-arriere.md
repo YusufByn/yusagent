@@ -2842,3 +2842,45 @@ Sur le même binaire :
    
    Dans le canal de sortie yusAgent, chaque clic donne une ligne « kernel: preview of slow asked » avec son heure, suivie de « kernel: no preview of slow: busy ».
 6. **Défaut 5** : dans le canal de sortie, les lignes « chat: turn N cell: … » donnent le genre de la cellule (`shell`, `python`…), les fichiers et les lignes changées, jamais le texte d'une commande. Chercher `8765` dans le canal : aucune ligne ne doit le contenir.
+
+#### Q.15.2 Contrôle de Yusuf des défauts 1 à 5, défaut 6 (12/12/2026)
+
+**Contrôle de Yusuf** (binaire `d87237fd1`, `.vsix` du run 48972009520, dossier `/tmp/ya43-4b`) : défauts 1 à 5 conformes.
+- Défaut 1 : le modèle (`gpt-6-luna`) a d'abord refusé deux fois de bloquer le tour (`time.sleep`, règle du prompt v2) et lancé le travail en arrière-plan. L'essai a réussi avec « N'utilise pas bash(). Calcule directement dans le kernel… ».
+- Défaut 5 : les lignes « preview of <nom> asked » sont présentes.
+
+**Défaut 6** : quand le panneau du kernel est affiché, il recouvre la fin de la conversation. La dernière réponse passe dessous, et on ne peut pas défiler assez pour la lire.
+
+**Cause.** `ya-kernel.css` a repris les règles du panneau d'Unharnessed, mais pas sa règle « The kernel's pills over its end » (`uh:vscode/webview/styles.css:2967-2971`, commit `93b4baf62`). Elle garde de la place au bas de la conversation tant que les pastilles sont affichées. `Chat.tsx`, repris d'Unharnessed, suit déjà ce changement de place (« Its own room at the end changing (the kernel's pills coming over it) too »).
+
+**Test rouge, puis correctif** :
+
+| Test | Échec sur le code non corrigé (run `ya-extension` 48980550138, commit `3d3865a63`) | Correctif (`35e070510`) |
+|---|---|---|
+| e2e « défaut 6 » : panneau affiché, listes fermées, réponse plus haute que la vue, conversation défilée au bout (`ProbeInput.toEnd`). Le bas du dernier élément doit être au-dessus du haut du fondu du panneau (`.dock::before`) (`Probe.kernel.end`) | « dernier message au-dessus du panneau et de son fondu : bas 590 px, fondu dès 553.5 px » (e2e 26/27) | `webview/ya-kernel.css` : `.screen:has(> .dock > .kernel-collapse.is-shown) .transcript { padding-bottom: calc(22px + 27px + 16px); }`, la règle d'Unharnessed telle quelle, sans sa transition (sa courbe est posée sur `body` chez Unharnessed, ici sur `.dock`) |
+
+**Comportement repris tel quel d'Unharnessed** : la place gardée est celle de la bande des pastilles. Une liste ouverte (commandes ou variables, jusqu'à 300 px) se pose encore par-dessus la fin de la conversation, comme chez Unharnessed. La refermer rend la fin lisible.
+
+**CI de `35e070510`, verte** (`gh pr checks 100` : les 17 checks requis en succès, aucun sauté) :
+- `ya-extension` 48980851829 : unitaires 100/100, e2e agent factice 27/27, dont « défaut 6 » ;
+- `ci` 48980851812 et `ya-secret-guard-macos` 48980851901 : verts.
+
+**Binaire inchangé** : aucun commit sur `crates/`, `prime-agent-runtime/` ou `Cargo.*` depuis `d87237fd1`. Le binaire du run 48972421242 et son contrôle (§Q.15) restent valables. Seul le `.vsix` change.
+
+**Lignes upstream** : aucune de plus. **Préfixe** : inchangé.
+
+#### Q.15.3 Contrôle manuel pour Yusuf (défaut 6)
+
+0. **Extension** (binaire inchangé, celui du §Q.15.1) :
+   ```
+   D=$(mktemp -d) && gh run download 48980851829 --repo YusufByn/yusagent --name yusagent-vsix-6ff95fb5bae9ec0054102bcda6b6e4159935a862 --dir "$D" \
+     && code --install-extension "$D"/yusagent.vsix --force
+   ```
+   Puis « Developer: Reload Window ».
+1. **Préparation** : une conversation où le panneau du kernel est affiché (au moins une variable, par exemple « Crée `x = 41` dans le kernel. »). Les deux listes sont fermées.
+2. **Réponse longue** : envoyer « Écris les nombres de 1 à 80, un par ligne, sans code, puis la ligne « dernière ligne ». »
+3. **Attendu** :
+   - à la fin de la réponse, la conversation suit jusqu'en bas ;
+   - « dernière ligne » se lit en entier, au-dessus des pastilles et de leur fondu, avec un peu d'espace ;
+   - remonter puis redescendre à la molette : le défilement va jusqu'à « dernière ligne ».
+4. **Liste ouverte**, comportement d'Unharnessed, pour information : avec la liste des variables ouverte, elle se pose par-dessus la fin de la conversation. Une fois refermée, « dernière ligne » se lit de nouveau.
