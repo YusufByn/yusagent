@@ -1437,6 +1437,99 @@ const tests: [string, () => Promise<void>][] = [
       await look({ selector: ".dock > .kernel-collapse.is-shown .kernel-pill" });
     },
   ],
+  [
+    "ticket 48 (PR C, C1) : la ligne des étapes en Simple pendant le tour (MixedWorking) : symboles, titres, détails, segment en pointillés jusqu'à l'étape en cours, texte de l'agent sans symbole, réflexion masquée ; Details garde l'ancien rendu",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro", images: [] });
+      try {
+        const steps = await look({ selector: ".turn ol.ya-steps > li.ya-step", style: ["padding-left"] }, 5);
+        assert.equal(steps.length, 5, "4 cellules et 1 texte sur la ligne");
+        for (const step of steps) assert.equal(step.style["padding-left"], "34px", "étape en retrait de 34 px");
+        const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
+        assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Running pytest"], "titres (Q3), programme seul");
+        const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
+        assert.equal(details[0].content, "Lines 30 to 60", "plage lue dans la sortie de read()");
+        assert.equal(details[1].content, "Ended with an error · 2 s | Show output", "commande sortie en erreur, durée de son bash()");
+        assert.equal(details[2].content, "+2 −1 lines | See changes", "modification, sans Undo pendant le tour (Q-C3)");
+        assert.match(details[3].content, /^0:\d\d so far$/, `étape en cours : ${details[3].content}`);
+        const [text] = await look({ selector: ".ya-step.is-text" });
+        assert.equal(text.content, "Le test échoue sur les lignes vides.", "texte de l'agent sur la ligne (Q-C1)");
+        assert.equal((await lookNow({ selector: ".ya-step.is-text .ya-step-node" })).length, 0, "texte sans symbole");
+        assert.equal((await lookNow({ selector: ".turn .thought" })).length, 0, "réflexion masquée en Simple (Q-C1)");
+        assert.equal((await lookNow({ selector: ".turn .call-head" })).length, 0, "plus de cartes « Ran N Python cells » en Simple");
+        // Symboles : finie (disque d'encre de 18 px), erreur (anneau de 2 px), en cours (carré de 26 px).
+        const nodes = await look({ selector: ".ya-step .ya-step-node", style: ["background-color", "border-top-width", "border-top-color", "border-top-left-radius"], colors: ["--ya-ink", "--ya-error"] }, 4);
+        assert.deepEqual(
+          nodes.map((node) => node.rect.width.toFixed(0)),
+          ["18", "18", "18", "26"],
+          "symboles de 18 px, carré en cours de 26 px",
+        );
+        assert.equal(nodes[0].style["background-color"], nodes[0].colors["--ya-ink"], "étape finie : disque d'encre");
+        assert.equal(nodes[1].style["border-top-width"], "2px", "erreur : anneau de 2 px");
+        assert.equal(nodes[1].style["border-top-color"], nodes[1].colors["--ya-error"], "erreur : anneau rouge-orangé");
+        assert.equal(nodes[3].style["border-top-left-radius"], "8px", "en cours : carré à coins de 8 px");
+        const classes = await probeInput({ look: [{ selector: ".ya-step .ya-step-node.is-done" }, { selector: ".ya-step .ya-step-node.is-error" }, { selector: ".ya-step .ya-step-node.is-running" }] });
+        assert.deepEqual(classes?.looks?.map((found) => found.items.length), [2, 1, 1], "deux finies, une en erreur, une en cours");
+        const [error] = await look({ selector: ".ya-step .ya-step-error", colors: ["--ya-error-text"], style: ["color", "font-weight"] });
+        assert.equal(error.content, "Ended with an error");
+        assert.equal(error.style.color, error.colors["--ya-error-text"], "« Ended with an error » en rouge-orangé");
+        // Segments : pleins entre étapes finies, en pointillés vers l'étape en cours ; aucun sous la dernière.
+        const segs = await look({ selector: ".ya-step .ya-step-seg", style: ["width", "left"] }, 4);
+        assert.equal(segs.length, 4, "un segment sous chaque étape sauf la dernière");
+        for (const seg of segs) {
+          assert.equal(seg.style.width, "2px", "segment de 2 px");
+          assert.equal(seg.style.left, "8px", "segment à 8 px du bord");
+        }
+        const live = await lookNow({ selector: ".ya-step .ya-step-seg.is-live" });
+        assert.equal(live.length, 1, "un seul segment en pointillés");
+        assert.ok(Math.abs(live[0].rect.top - segs[3].rect.top) < 1, "le segment en pointillés mène à l'étape en cours");
+        // Show output : la sortie de la commande, sous l'étape.
+        await userClicks("Show output");
+        const [output] = await look({ selector: ".ya-step .ya-step-output", style: ["font-family"] });
+        assert.match(output.content, /FAILED tests\/test_parser\.py::test_blank_lines/, "sortie de la commande");
+        assert.match(output.style["font-family"], /^"?JetBrains Mono"?(,|$)/, "sortie en mono");
+        // Details : l'ancien rendu jusqu'à C3, la ligne masquée.
+        await userClicks("Details");
+        await look({ selector: ".turn .call-head" });
+        assert.equal((await lookNow({ selector: ".turn ol.ya-steps" })).length, 0, "ligne masquée en Details");
+        await userClicks("Simple");
+        await look({ selector: ".turn ol.ya-steps" });
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR C, C1) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), segments pleins, Undo une fois le tour fini, réponse hors de la ligne",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
+      assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Ran pytest"]);
+      const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
+      assert.equal(details[3].content, "32 s | Show output", "commande réussie : sa durée seule (Q-C2)");
+      assert.equal((await lookNow({ selector: ".ya-step .ya-step-seg.is-live" })).length, 0, "aucun segment en pointillés");
+      assert.equal((await lookNow({ selector: ".ya-step .ya-step-node.is-running" })).length, 0, "aucune étape en cours");
+      const [answer] = await look({ selector: ".turn .md", text: "les 8 tests passent" });
+      assert.equal((await lookNow({ selector: ".ya-steps .md", text: "les 8 tests passent" })).length, 0, "la réponse est hors de la ligne");
+      const [list] = await look({ selector: ".turn ol.ya-steps" });
+      assert.ok(answer.rect.top >= list.rect.bottom - 0.5, "la réponse vient après la ligne");
+      // Undo, le tour fini : « Rejeter » de la cellule, fichier remis.
+      const file = join(workspace, "src", "parser.py");
+      await waitFor(async () => (await lookNow({ selector: ".ya-step .ya-step-detail", text: "Undo" })).length === 1, "Undo une fois le tour fini");
+      const [edit] = await look({ selector: ".ya-step .ya-step-detail", text: "See changes" });
+      assert.equal(edit.content, "+2 −1 lines | See changes Undo");
+      await userClicks("Undo");
+      await waitFor(() => readFileSync(file, "utf8") === "for line in text.splitlines():\n    items.append(line)\n", "fichier remis par Undo");
+    },
+  ],
 ];
 
 export async function run(): Promise<void> {
