@@ -386,3 +386,13 @@ export function IconPlay(props: IconProps) {
     </Icon>
   );
 }
+
+/** yusAgent (ticket 48, PR B) : un écusson, ce qui protège ; barré (`open`), rien ne demande avant d'agir. */
+export function IconShield({ open, ...props }: IconProps & { open?: boolean }) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3l7 3v6c0 4.2-3 7.6-7 9-4-1.4-7-4.8-7-9V6z" />
+      {open && <path d="M4 4l16 16" />}
+    </Icon>
+  );
+}

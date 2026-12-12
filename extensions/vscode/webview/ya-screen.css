@@ -1,0 +1,633 @@
+/*
+ * yusAgent (YA-10, ticket 48, PR B) : l'écran de la passe de design, d'après les maquettes
+ * (`docs/design/design-mixed/` : `MixedWorking`, `MixedPermission`, `MixedDone`, `History`), aux
+ * jetons de `ya-tokens.css`. Chargée après les autres feuilles : elle l'emporte sur la feuille
+ * provisoire (`styles.css`) pour l'en-tête, le bloc d'état, la bulle, la saisie, la carte de
+ * permission, l'historique et les pastilles du kernel.
+ */
+
+/* La couleur d'état de l'écran (`data-tone` de `.screen`, `webview/ya-state.tsx`). Arrêté, ou aucun
+   tour : les filets du thème. Seul l'écran du chat porte `data-tone`. */
+.screen[data-tone] {
+  position: relative;
+  overflow: hidden;
+  --ya-st: var(--ya-line-strong);
+  --ya-st-text: var(--ya-muted);
+}
+
+.screen[data-tone="work"] {
+  --ya-st: var(--ya-work);
+  --ya-st-text: var(--ya-work-text);
+}
+
+.screen[data-tone="wait"] {
+  --ya-st: var(--ya-wait);
+  --ya-st-text: var(--ya-wait-text);
+}
+
+.screen[data-tone="done"] {
+  --ya-st: var(--ya-done);
+  --ya-st-text: var(--ya-done-text);
+}
+
+.screen[data-tone="error"] {
+  --ya-st: var(--ya-error);
+  --ya-st-text: var(--ya-error-text);
+}
+
+/* Tout l'écran au-dessus de la lueur, qui vient en premier : chaque bloc positionné, sans z-index
+   (les menus gardent le leur). */
+.screen[data-tone] > * {
+  position: relative;
+}
+
+/* La lueur : un disque de 400 px dont le centre déborde en haut à droite, à la couleur d'état. */
+.screen[data-tone] > .ya-glow {
+  position: absolute;
+  top: -170px;
+  right: -170px;
+  z-index: 0;
+  width: 400px;
+  height: 400px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ya-st) var(--ya-glow-alpha), transparent) 0%, transparent 65%);
+}
+
+.screen[data-tone="idle"] > .ya-glow {
+  display: none;
+}
+
+/* En-tête de 48 px : orbe, nom, bascule, puis les icônes (Q2). */
+.topbar {
+  box-sizing: border-box;
+  flex: none;
+  gap: 10px;
+  justify-content: flex-start;
+  height: 48px;
+  padding: 0 10px 0 16px;
+  border-bottom: 0;
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.topbar .wordmark {
+  font-family: var(--ya-head);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.topbar-actions {
+  gap: 2px;
+}
+
+.topbar .icon-button {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+  color: var(--ya-muted);
+}
+
+.topbar .icon-button:hover:not(:disabled),
+.topbar .icon-button.is-open {
+  color: var(--ya-text);
+  background: var(--ya-tint);
+}
+
+/* Le menu de l'historique part juste sous les icônes (PR A : aligné à droite, dans le panneau). */
+.topbar .history-menu {
+  top: calc(100% - 4px);
+}
+
+/* Panneau étroit (Q2 ajoute trois icônes aux maquettes, dessinées à 420 px) : sous 381 px, le nom
+   s'efface (l'orbe reste ; la barre de titre de VS Code dit déjà « yusAgent ») et l'en-tête se resserre ;
+   sous 301 px, les icônes passent à 28 px. Rien ne sort du panneau. */
+@media (max-width: 380px) {
+  .topbar {
+    gap: 6px;
+    padding: 0 6px 0 12px;
+  }
+  .topbar .wordmark {
+    display: none;
+  }
+  .topbar-actions {
+    gap: 0;
+  }
+  .ya-view {
+    gap: 10px;
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 300px) {
+  .topbar .icon-button {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* L'orbe : deux sphères de 15 px dans 22 px, l'encre et la couleur du travail ; elles bougent tant
+   que l'agent travaille (3,2 s). */
+.ya-head-orb {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.ya-head-orb::before,
+.ya-head-orb::after {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  content: "";
+}
+
+.ya-head-orb::before {
+  top: 0;
+  left: 0;
+  background: radial-gradient(circle at 35% 30%, var(--ya-text), color-mix(in srgb, var(--ya-text) 55%, transparent));
+}
+
+.ya-head-orb::after {
+  right: 0;
+  bottom: 0;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ya-work) 70%, white), var(--ya-work));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ya-work) 45%, transparent);
+}
+
+.ya-head-orb.is-live::before {
+  animation: ya-orb-a 3.2s ease-in-out infinite;
+}
+
+.ya-head-orb.is-live::after {
+  animation: ya-orb-b 3.2s ease-in-out infinite;
+}
+
+@keyframes ya-orb-a {
+  50% {
+    transform: translate(2px, 2px);
+  }
+}
+
+@keyframes ya-orb-b {
+  50% {
+    transform: translate(-3px, -2px);
+  }
+}
+
+/* La bascule : deux onglets soulignés de 12,5 px. */
+.ya-view {
+  display: inline-flex;
+  flex: none;
+  gap: 14px;
+  margin-right: 4px;
+}
+
+.ya-view button {
+  padding: 6px 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ya-faint);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ya-view button[aria-pressed="true"] {
+  color: var(--ya-text);
+  border-bottom-color: var(--ya-text);
+}
+
+.ya-view button:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+/* Le bloc d'état : surtitre, grand titre, détail. */
+.ya-state {
+  flex: none;
+  padding: 8px 18px 16px;
+}
+
+.ya-state p {
+  margin: 0;
+}
+
+.ya-state-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ya-st-text);
+}
+
+/* Le reflet qui passe sur « Working » (2,4 s). */
+.ya-shimmer {
+  color: transparent;
+  background: linear-gradient(90deg, var(--ya-st-text) 0%, var(--ya-st-text) 35%, var(--ya-text) 50%, var(--ya-st-text) 65%, var(--ya-st-text) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ya-shimmer 2.4s linear infinite;
+}
+
+@keyframes ya-shimmer {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -110% 0;
+  }
+}
+
+.ya-state .ya-state-title {
+  display: -webkit-box;
+  margin-top: 6px;
+  overflow: hidden;
+  font-family: var(--ya-head);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: var(--ya-text);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ya-state .ya-state-detail {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--ya-muted);
+}
+
+/* Le trait de 2 px : un segment de 38 % qui court (1,6 s) pendant le travail, plein sinon. */
+.screen[data-tone] > .ya-state-bar {
+  position: relative;
+  flex: none;
+  height: 2px;
+  background: var(--ya-hair);
+}
+
+.ya-state-bar > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: var(--ya-st);
+}
+
+.ya-state-bar.is-running > i {
+  width: 38%;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ya-st) 70%, transparent);
+  animation: ya-run 1.6s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+
+@keyframes ya-run {
+  from {
+    left: -38%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ya-head-orb.is-live::before,
+  .ya-head-orb.is-live::after {
+    animation: none;
+  }
+  .ya-shimmer {
+    color: var(--ya-st-text);
+    background: none;
+    animation: none;
+  }
+  .ya-state-bar.is-running > i {
+    width: 100%;
+    animation: none;
+  }
+}
+
+/* La bulle de l'utilisateur : à droite, à la largeur de son texte, coins 14 / 14 / 4 / 14 px. */
+.user-message {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 86%;
+  margin-left: auto;
+  padding: 9px 12px;
+  border: 1px solid var(--ya-line);
+  border-radius: 14px 14px 4px 14px;
+  color: var(--ya-text);
+  background: var(--ya-tint);
+}
+
+.user-message .user-text {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Un tour sans cellule n'a pas de réponse à part (`answerAt`, `Chat.tsx`) : à plat, son texte reste
+   au bord, comme la réponse d'un tour avec cellules (note de Yusuf, ticket 48 §9.5). */
+.work-group.is-flat .work-list {
+  padding-left: 0;
+}
+
+/* La saisie en verre : coins de 18 px, flou ; puces de 26 px ; bouton rond de 32 px. */
+.composer-shell {
+  padding: 0 12px 10px;
+}
+
+.composer {
+  padding: 10px 10px 8px 14px;
+  border: 1px solid var(--ya-line);
+  border-radius: 18px;
+  background: var(--ya-glass);
+  box-shadow: var(--ya-glass-shadow);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.composer-input,
+.composer-mirror {
+  padding: 2px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.composer-input {
+  border: 0;
+  color: var(--ya-text);
+  background: transparent;
+  font-family: inherit;
+}
+
+.composer-input:focus {
+  outline: none;
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.composer-spacer {
+  flex: 1;
+}
+
+.composer-bar .chip {
+  box-sizing: border-box;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--ya-line);
+  border-radius: 999px;
+  color: var(--ya-text);
+  background: var(--ya-tint);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.composer-bar .chip:hover:not(:disabled),
+.composer-bar .chip.is-open {
+  background: var(--ya-tint-strong, var(--ya-raised-2));
+}
+
+.composer-bar .chip svg {
+  width: 11px;
+  height: 11px;
+}
+
+.composer .send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--ya-on-ink);
+  background: var(--ya-ink);
+  cursor: pointer;
+}
+
+.composer .send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.composer .send:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+/* La ligne de 10,5 px sous la saisie : le mode de permissions (Q5), puis contexte et cache (PR D). */
+.ya-under {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  color: var(--ya-faint);
+  white-space: nowrap;
+}
+
+.ya-under .picker {
+  position: relative;
+  min-width: 0;
+}
+
+.ya-permissions-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.ya-permissions-label svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.ya-permissions-label:hover,
+.ya-permissions-label[aria-expanded="true"] {
+  color: var(--ya-text);
+}
+
+.ya-permissions-label:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+/* La carte de permission en verre, au-dessus de la saisie, bordée de la couleur d'attente. */
+.screen[data-tone] > .ya-permission {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 12px 8px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--ya-wait) 45%, transparent);
+  border-radius: 16px;
+  background: var(--ya-glass);
+  box-shadow: var(--ya-glass-shadow);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.ya-permission:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+.ya-permission-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ya-permission .ya-permission-title {
+  margin: 0;
+  font-family: var(--ya-head);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.ya-permission .ya-permission-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ya-muted);
+}
+
+.ya-permission .ya-permission-code {
+  max-height: 200px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--ya-line);
+  border-radius: 10px;
+  color: var(--ya-text);
+  background: var(--ya-well);
+  font-family: var(--ya-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ya-permission-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ya-permission-actions .button {
+  flex: 1;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 13.5px;
+}
+
+.ya-permission .ya-permission-keys {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--ya-faint);
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--ya-line);
+  border-radius: 5px;
+  color: var(--ya-muted);
+  background: var(--ya-tint);
+  font-family: inherit;
+  font-size: 10.5px;
+}
+
+/* La saisie s'efface sous une demande ouverte : rien ne part avant la réponse. */
+.screen:has(> .ya-permission) .composer {
+  opacity: 0.6;
+}
+
+/* L'historique d'après `History.dc.html` : groupes, « current », touches. */
+.history-menu .history-group {
+  margin: 8px 16px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ya-faint);
+}
+
+.history-menu .history-when.is-current {
+  color: var(--ya-accent);
+}
+
+.history-menu .menu-row:focus-visible {
+  outline: none;
+  background: var(--ya-tint);
+}
+
+.history-menu .history-keys {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 16px 2px;
+  font-size: 11px;
+  color: var(--ya-faint);
+}
+
+/* Le panneau du kernel accordé : pastilles de 26 px bordées comme les puces, liste ouverte en verre. */
+.kernel-pill {
+  box-sizing: border-box;
+  height: 26px;
+  border: 1px solid var(--ya-line);
+}
+
+.kernel-stack {
+  border: 1px solid var(--ya-line);
+  border-radius: 16px;
+  background: var(--ya-glass);
+  box-shadow: var(--ya-glass-shadow);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}

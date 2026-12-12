@@ -523,15 +523,6 @@ export function Composer({
               />
             )}
             {pickers && pickers.fast !== null && <FastToggle on={pickers.fast} />}
-            {/* yusAgent (ticket 31, C5, C6) : l'étiquette des permissions et son menu. */}
-            {config?.permissions && (
-              <PermissionsMenu
-                permissions={config.permissions}
-                open={menu === "permissions"}
-                onToggle={() => toggle("permissions")}
-                onClose={close}
-              />
-            )}
             <span className="composer-spacer" />
             {config && chat.usage && <UsageRing usage={chat.usage} empty={chat.entries.length === 0} />}
             {chat.goal && phase && <GoalPill goal={chat.goal} phase={phase} lit={lit} />}
@@ -569,6 +560,18 @@ export function Composer({
             )}
           </div>
         </div>
+        {/* yusAgent (ticket 48, PR B) : la ligne de 10,5 px sous la saisie : le mode de permissions
+            et son menu (ticket 31, C5, C6) ; contexte et cache avec `_meta.usage` (PR D). */}
+        {config?.permissions && (
+          <div className="ya-under">
+            <PermissionsMenu
+              permissions={config.permissions}
+              open={menu === "permissions"}
+              onToggle={() => toggle("permissions")}
+              onClose={close}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

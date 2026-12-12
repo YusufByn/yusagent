@@ -8,7 +8,10 @@
 // - Boutons inactifs et grisés pendant 1 s après l'ouverture, sans relance par les frappes.
 // - Elle se ferme quand l'hôte retire la demande : réponse, « Stop », `$/cancel_request`, sortie de
 //   `pending`.
-// Visuel provisoire (passe de design plus tard).
+// Ticket 48 (PR B) : carte en verre des maquettes (`MixedPermission.dc.html`) : « Allow yusAgent to run
+// this command? » (ou « this Python cell? »), la note sur l'absence de sandbox, le code en mono,
+// Allow / Decline de 40 px (« Decline » pour `reject_once`, tiré du genre de l'option, sans toucher
+// au pont), et les touches de la boîte affichées (y, n, Esc ; jamais Entrée, contrairement à la maquette).
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import type { ChatState, PermissionAsk, TurnItem } from "../src/protocol";
@@ -18,6 +21,9 @@ import { onHostMessage, post } from "./vscode";
 
 /** Lignes du code montrées avant « Show all ». */
 const FOLDED_LINES = 8;
+
+/** Ticket 48 : le libellé d'une option, tiré de son genre ; un genre inconnu garde le nom du pont. */
+const LABELS: Record<string, string> = { allow_once: "Allow", reject_once: "Decline" };
 
 let asks: PermissionAsk[] = [];
 const listeners = new Set<() => void>();
@@ -52,7 +58,7 @@ export function PermissionBox({ chat }: { chat: ChatState }) {
 function Box({ ask, count, tool }: { ask: PermissionAsk; count: number; tool: Tool }) {
   // Une fenêtre de calme par demande : `key` du composant = l'appel visé.
   const keys = useRef(new QuietKeys(Date.now()));
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
   // Ticket 31 : l'état lu par la sonde des tests e2e (`ya-box-state.ts`).
   const state = useRef<BoxState | null>(null);
   const [unfolded, setUnfolded] = useState(false);
@@ -80,7 +86,7 @@ function Box({ ask, count, tool }: { ask: PermissionAsk; count: number; tool: To
   const allow = ask.options.find((option) => option.kind === "allow_once");
   const deny = ask.options.find((option) => option.kind === "reject_once");
   const answer = (optionId: string | undefined) => optionId && post({ type: "permission", toolCallId: ask.toolCallId, optionId });
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const now = Date.now();
     const armed = keys.current.armed(now);
     const result = keys.current.key(event, now);
@@ -94,11 +100,12 @@ function Box({ ask, count, tool }: { ask: PermissionAsk; count: number; tool: To
   const lines = code.split("\n");
   const folded = !unfolded && lines.length > FOLDED_LINES;
   return (
-    <div ref={box} className="ya-permission" role="group" aria-label="Permission request" tabIndex={0} onKeyDown={onKeyDown}>
+    <section ref={box} className="ya-permission" aria-label="Permission request" tabIndex={0} onKeyDown={onKeyDown}>
       <div className="ya-permission-head">
-        <strong>Allow this {tool.title} to run?</strong>
+        <p className="ya-permission-title">Allow yusAgent to run this {tool.cell?.command ? "command" : tool.title}?</p>
         {count > 1 && <span className="call-meta">1 of {count}</span>}
       </div>
+      <p className="ya-permission-note">It runs on your computer, with your access. There is no sandbox.</p>
       <pre className="call-code ya-permission-code">{folded ? lines.slice(0, FOLDED_LINES).join("\n") : code}</pre>
       {lines.length > FOLDED_LINES && (
         <button className="ya-permission-fold" type="button" onClick={() => setUnfolded(!unfolded)}>
@@ -114,12 +121,14 @@ function Box({ ask, count, tool }: { ask: PermissionAsk; count: number; tool: To
             disabled={!ready}
             onClick={() => answer(option.optionId)}
           >
-            {option.name}
+            {LABELS[option.kind] ?? option.name}
           </button>
         ))}
-        <span className="note ya-permission-keys">y allows · n or Esc rejects, once this box has focus</span>
       </div>
-    </div>
+      <p className="ya-permission-keys" title="Once this card has focus">
+        <kbd>y</kbd> allow · <kbd>n</kbd> or <kbd>esc</kbd> decline
+      </p>
+    </section>
   );
 }
 

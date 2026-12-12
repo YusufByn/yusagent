@@ -95,19 +95,7 @@ pre {
   cursor: default;
 }
 
-/* yusAgent (ticket 30, C1 option B) : « auto » sans sandbox, étiquette discrète comme celle du TUI. */
-.ya-auto-badge,
-.ya-manual-badge {
-  padding: 1px 6px;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-  border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-foreground));
-  border-radius: 4px;
-  color: var(--vscode-editorWarning-foreground);
-  font-size: 0.9em;
-  white-space: nowrap;
-}
+/* Ticket 48 (PR B) : l'étiquette des permissions (ticket 30, C1 B) passe dans la ligne sous la saisie (`ya-screen.css`). */
 
 .transcript-shell {
   position: relative;
@@ -649,7 +637,7 @@ button.ya-run-head {
 
 /* Les pastilles du kernel au-dessus de la saisie : à cheval sur le haut de leur bande. */
 .screen:has(> .dock > .kernel-collapse.is-shown) .to-end {
-  bottom: calc(27px + 16px - 15px);
+  bottom: calc(26px + 16px - 15px); /* ticket 48 (PR B) : pastilles de 26 px */
 }
 
 /* Une liste de pastille ouverte par-dessus : il attend. */
