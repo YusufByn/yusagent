@@ -111,6 +111,16 @@ body.vscode-high-contrast-light .dock {
   position: relative;
 }
 
+/* yusAgent (contrôle de Yusuf, défaut 6) : la règle d'Unharnessed (styles.css, « The kernel's pills
+   over its end »), telle quelle, sans sa transition (sa courbe d'animation est posée sur `body` chez
+   Unharnessed, ici sur `.dock`, hors de `.transcript`). Sans elle, le panneau recouvre la fin de la
+   conversation. `Chat.tsx` suit déjà ce changement de place (« Its own room at the end changing »).
+   The kernel's pills over its end (.dock > .kernel-collapse): at the end,
+   it still stops over their band, as far from it as from the box. */
+.screen:has(> .dock > .kernel-collapse.is-shown) .transcript {
+  padding-bottom: calc(22px + 27px + 16px);
+}
+
 /* Laid over the conversation's end, at the top of the dock (.dock): the
    conversation runs on under it. As much room over the pills as between
    them and the message box. */
