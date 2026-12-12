@@ -597,3 +597,25 @@ Chaque PR suit le même ordre : tests rouges d'abord, puis le code, la CI verte,
     - `--line` → `--ya-line-strong`, `--border` → `--ya-line`, `--hair` → `--ya-hair` ;
     - `--red-ring` → `--ya-error`, `--red` → `--ya-error-text`, `--green` → `--ya-done-text` ;
     - couleur d'état → `--ya-st` / `--ya-st-text` de l'écran (PR B).
+
+### 11.8 C1 : tests rouges, puis le code
+
+- **§Q.16 du ticket 43** : déjà reporté. Le cherry-pick `4635f0358` (premier commit de la PR A, dans `main`) a le même patch-id que `9bfafc082` de `ya-43-doc-a-reporter-4` (`git patch-id --stable` : `0d23cd77…` pour les deux). La branche locale n'existe plus.
+- **Run rouge `ya-extension` 49029845292** (`fc075a275`) : e2e factice 47 sur 49. Les deux cas de C1 sont rouges sur leur assertion : « 5 « .turn ol.ya-steps > li.ya-step » à l'écran » et « 4 « .ya-step .ya-step-title » à l'écran ». e2e vrai binaire 22 sur 22.
+- **Scénarios de l'agent factice** `métro` et `métro fini`, le tour des maquettes :
+  - `read()` à sortie numérotée de 30 à 60 ;
+  - un texte de l'agent ;
+  - `pytest` sorti en 1 en 2,1 s ;
+  - une modification +2 −1 ;
+  - puis une commande en cours, ou `pytest -q` réussi en 31,8 s et la réponse.
+- **Code** :
+  - `src/ya/steps.ts` (modèle pur, `test/unit/steps.test.ts`) et `webview/ya-steps.tsx` (la ligne) ;
+  - `ViewContext` (`webview/ya-state.tsx`) : `TurnView` rend la ligne en Simple et l'ancien rendu en Details ;
+  - durée d'une cellule mesurée par l'hôte en direct seulement (`started`, `ms` de l'appel, `src/chat.ts`) ;
+  - CSS dans `ya-screen.css`.
+- **« See changes » n'apparaît qu'une fois l'avant de la cellule retrouvé**, comme le diff de la carte (`opensDiff`, `webview/ya-cells.tsx`). Le test e2e l'attend avant de lire les détails.
+  - « Undo » fait passe à « Undone ».
+  - « Show output » ouvre la sortie sous l'étape (chaque `bash()` puis l'impression de la cellule), puis devient « Hide output ».
+- **Anciens tests e2e en Details jusqu'à C3** (helper `inDetails`) : ils cliquaient sur « Worked », les cartes ou « Revert », qui n'existent plus en Simple.
+  - Factice : diffs (PR 3, étape 4) ; cartes (PR 3, étape 2) ; boîte de permission (PR 3, étape 3) ; en-têtes de la PR A.
+  - Vrai binaire : cellule avec `bash()` ; `edit()` et Revert ; suppression après un emoji.
