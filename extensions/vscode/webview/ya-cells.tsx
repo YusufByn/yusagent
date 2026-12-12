@@ -18,7 +18,7 @@ export const YaBusyContext = createContext(false);
  * Séparateur avec ses espaces, écrits ici : sans eux (feuille provisoire), `exit 0` puis `32 ms`
  * se lisaient « exit 0·32 ms » (contrôle de Yusuf).
  */
-const SEP = " · ";
+export const SEP = " · "; // yusAgent (ticket 48) : aussi dans les en-têtes de `Chat.tsx`
 
 /** Pour l'en-tête : `exit 1` du premier `bash()` sorti en erreur, sinon undefined. */
 export function exitMeta(runs: BashRun[] | undefined): string | undefined {

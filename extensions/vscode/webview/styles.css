@@ -542,8 +542,8 @@ button.ya-run-head {
   white-space: nowrap;
 }
 
+/* Le séparateur porte ses espaces (` · `, `SEP` de `ya-cells.tsx`) : pas de marge en plus. */
 .sep {
-  margin: 0 4px;
   color: var(--ya-faint);
 }
 
