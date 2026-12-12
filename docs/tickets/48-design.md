@@ -1,0 +1,290 @@
+# Ticket 48 : passe de design de l'extension VS Code (constat et plan)
+
+Demande de Yusuf du 12/12/2026. Le CLI fera l'objet d'un ticket à part, plus tard. Branche `ya-48-design`, depuis `main` à `0e920445a`. Premier commit : report de `ya-43-doc-a-reporter-4` (`9bfafc082`, §Q.16 du ticket 43) par cherry-pick, en `4635f0358`.
+
+Sections 0 à 8 : constat et plan du 12/12/2026, écrits avant tout code. Les décisions ci-dessous les remplacent quand elles diffèrent.
+
+## Décisions de Yusuf sur le constat (12/12/2026)
+
+- **Maquettes** : exportées dans `docs/design/design-mixed/` et commitées avec le ticket (§0.1).
+- **Q1, bloc d'état** : comme les maquettes. Même en-tête en Details.
+  - Working : surtitre « Working », titre = étape en cours, détail « Step N · m:ss ».
+  - Paused : « Waiting for your OK », « Nothing runs until you answer ».
+  - Done : « Finished in N seconds », « N steps · N file(s) changed ».
+- **Q2** : Providers, Settings et New conversation gardés, en icônes, à droite de l'historique.
+- **Q3, Q4** : titres Read / Ran / Changed / Created / Searched / Viewed. Symboles : `{ }` pour une autre cellule, loupe pour search, image pour view.
+- **Q5** : dans l'extension, « Acts without asking · no sandbox » / « Asks before each action », comme les maquettes. **Écart à C1 B du ticket 30** (étiquette courte comme celle du TUI), noté ici. Le CLI garde « auto · no sandbox ».
+- **Q6** : polices embarquées dans le `.vsix` : woff2 réduits au latin, licence OFL, notice de licence. CSP inchangée.
+- **Q7** : écrans pas dessinés dérivés directement dans le code, dans le style Mixed ; `History.dc.html` sert de base à l'historique.
+- **Q8** : PR D et E dans ce ticket, après A à C. E commence par un test rouge qui prouve la cause.
+- **Captures** sous xvfb en CI : d'accord.
+
+## 0. Sources et limites
+
+- **Direction validée le 23/11/2026**, résumée par Yusuf dans sa demande : vue Simple par défaut, Details à la demande ; en-tête, bloc d'état, trait d'état, fil en ligne de métro, saisie en verre, lueur ; couleurs d'état ; fonds par `--vscode-*` ; polices Inter, Geist, JetBrains Mono ; carte de permission en verre.
+- **Maquettes non lues** au moment du constat (lues depuis, §0.1). `https://claude.ai/artifact/PS41aWcM17KfpbqJ3rJGJj` (rangées « Thème design mixed » et « Thème design mixed · Details ») :
+  - `read_artifact` répond « not found » pour ce compte ;
+  - la page servie (`…frame.claudeusercontent.com/_f/current/`) répond HTTP 403.
+  - Ce constat repose donc sur le résumé seul. Tailles, textes exacts et contenu du bloc d'état sont à relire sur les maquettes (question Q0).
+- **Unharnessed** : clone jetable dans le scratchpad de la session, à `93b4baf62` (lecture seule, rien exécuté). Chemins préfixés `uh:`.
+
+### 0.1 Maquettes exportées (ajout du 12/12/2026)
+
+- **Fichiers** : `docs/design/design-mixed/`.
+  - Sources : `MixedWorking`, `MixedDone`, `MixedPermission`, chacune en Simple et en `…Details`, plus `History`.
+  - Variantes `…Light` : elles appellent le même écran avec `theme="light"` ; couleurs dans `.mx.light`.
+  - `canvas.json` liste aussi des planches non exportées (`Main`, `Permission`, `States`, `Ligne*`, `Cli*`).
+  - Le script `support.js` qu'elles chargent n'est pas fourni : elles ne s'affichent pas seules. Elles se lisent comme sources.
+- **Ce qu'elles fixent en plus du résumé** (valeurs de `MixedWorking.dc.html` sauf mention) :
+  - fond `#181818` / `#FFFFFF`. Selon la direction, il est remplacé par `--vscode-sideBar-background` ; textes, filets et verre en dérivent ;
+  - en-tête de 48 px : orbe de deux sphères de 15 px dans 22 px, qui bougent pendant le travail (3,2 s) ; « yusAgent » en Geist 14,5 px/600 ; bascule en onglets soulignés de 12,5 px ; boutons de 32 px ;
+  - surtitre de 11,5 px/600, capitales espacées, reflet animé en Working (2,4 s) ; titre en Geist 28 px/600 ; détail de 12,5 px ;
+  - trait de 2 px : segment de 38 % qui court (1,6 s) en Working, plein en Paused et Done ;
+  - lueur : disque de 400 px à `top/right: -170px`, couleur d'état à 16 % (sombre) / 10 % (clair) ;
+  - stations de 18 px. Faite : remplie couleur du texte, symbole de 11 px. Erreur : anneau de 2 px. Attente : anneau couleur d'état. En cours : carré de 26 px, rayon 8 px, grille 3×3 de points de 3 px dont 8 tournent (1,2 s), centre éteint. Rail de 2 px, tireté animé sous l'étape en cours ;
+  - titres d'étape de 14,5 px/500, détail de 12,5 px. Exemples : « Lines 30 to 60 », « The whole file », « Ended with an error · 2 s », « +2 −1 lines | See changes Undo », « 0:14 so far | Show output » ;
+  - Done (Simple) : pastille « See the N steps » avec mini-ligne, la réponse, puis une carte en verre par fichier changé (See / Undo) ;
+  - Details : appels en mono 12 px (`read("src/parser.py", 30, 60)`, `$ pytest … -q`), `exit 1` en badge, durée en mono 10,5 px, sortie et diff en bloc ; sortie en direct de la commande en cours ; reçu « 5 cells · 1 edit · 38.2s · 61k↑ 1.2k↓ · cache 99% » (`MixedDoneDetails.dc.html`) ;
+  - carte de permission : bord teinté par l'état ; « Allow yusAgent to run this command? » ; « It runs on your computer, with your access. There is no sandbox. » (Details : « `bash()` in cell 2 · your user rights · no sandbox ») ; commande en mono ; Allow / Decline de 40 px ; touches « ⏎ allow · esc decline » ; saisie à 60 % d'opacité dessous ;
+  - saisie en verre, rayon 18 px ; chips de 26 px (modèle avec point d'état, « high ») ; bouton rond de 32 px ;
+  - ligne de 10,5 px : icône de bouclier (barrée en auto) + texte du mode ; jauge de 40 × 3 px + « 37% · 370k/1M » ; « Cache 99% ». Le titre au survol dit « used by the last request » ;
+  - historique (`History.dc.html`) : menu en verre à `left/right: 12px` sous l'en-tête ; recherche ; groupes Today / Yesterday / Last week ; « current » ; corbeille ; touches ↑ ↓ ⏎ esc.
+- **Écarts relevés, à trancher à la PR concernée** :
+  - **touches de la carte de permission** : la maquette dit « ⏎ allow · esc decline ». Aujourd'hui, c'est `y` / `n` ou Esc, Entrée ne fait jamais rien (e2e « boîte de permission … jamais Entrée », `test/e2e/suite.ts:302`), et les touches attendent un délai de calme. Je garde le comportement actuel et j'affiche ses touches, sauf décision contraire (PR B) ;
+  - **reçu du tour** (jetons ↑↓, cache) et **ligne de 10,5 px** : il faut `_meta.usage` (PR D). Jusque-là, ils ne s'affichent pas ;
+  - **sortie en direct de la commande en cours** (Details) : rien ne montre que le pont l'envoie avant la fin de la cellule (§2). Montrée quand elle existe ;
+  - **état d'erreur et tour arrêté** : pas de planche. Dérivés (Q7) : surtitre « Failed » / « Stopped », couleurs d'erreur.
+
+## 1. Ce qui existe
+
+### 1.1 Feuilles
+
+| Feuille | Origine | Portée | Couleurs |
+|---|---|---|---|
+| `webview/styles.css` (447 lignes) | Feuille minimale provisoire du fork (ticket 24, PR I : `styles.css:1-5`) | Chat, saisie, menus, cartes de cellule, permission, historique | Variables `--vscode-*` |
+| `webview/ya-settings.css` (799) | Règles d'Unharnessed reprises telles quelles (ticket 31) | `.ya-settings` | Valeurs fixes : `--ya-bg: #1a1a1b`, `--ya-accent: #86defc`… (`ya-settings.css:37-67`), variantes claire et contraste élevé (`:72-93`) |
+| `webview/ya-providers.css` (196) | Unharnessed (ticket 40) | Providers, SignIn | Mêmes valeurs fixes |
+| `webview/ya-kernel.css` (570) | Unharnessed, `93b4baf62` (ticket 43, PR 4) | Panneau du kernel, `.dock` | Valeurs fixes (`ya-kernel.css:37-51`, claires `:56-62`) |
+| `webview/ya-restore.css` (69) | Fork (ticket 43, PR 3b) | « Revenir à ce message » | — |
+
+Chargement : `webview/main.tsx:5-9`. Aucune police chargée : `esbuild.mjs:3` (« sans … les polices »), et `.vscodeignore` n'embarque que `main.js` et `main.css`. La CSP permet déjà les polices du paquet (`font-src ${webview.cspSource}`, `src/view.ts:493`) : en ajouter ne la change pas.
+
+### 1.2 Classes sans règle
+
+Mesure : classes littérales des `.tsx` du chat, absentes de nos feuilles (script en annexe A). Le décompte comprend un peu de bruit (chaînes qui ne sont pas des classes).
+
+| Composant | Sans règle chez nous | Dont règle chez Unharnessed |
+|---|---|---|
+| `Chat.tsx` | 75 sur 96 | 67 (`work-head`, `call-head`, `call-verb`, `call-target`, `sep`, `thought-*`, `to-end`, `turn-end`, `user-message`…) |
+| `Composer.tsx` | 44 sur 56 | 39 (`composer-shell`, `composer-bar`, `send`, `queue*`, `usage`…) |
+| `Effort.tsx` | 29 sur 31 | 27 |
+| `Usage.tsx` | 18 sur 18 | 18 |
+| `Goal.tsx` | 18 sur 19 | 17 |
+| `History.tsx` | 8 sur 21 | 7 (`history-menu`, `history-when`, `menu-title`…) |
+| `Kernel.tsx` | 0 (vraies classes) | — |
+
+Ce trou explique les défauts connus : les en-têtes posent le verbe et la cible dans des `span` voisins, sans espace ni `gap`.
+
+### 1.3 Composants
+
+- **En-tête** (`Status.tsx:75-132`) : `Wordmark`, puis Providers, Settings, History et New conversation. Pas d'orbe, pas de bascule.
+- **Orbe** : `ya-orb.tsx:4-6` est un bouchon du paquet `thinking-orbs`, un point de 8 px (`styles.css:229-235`). `Chat.tsx:501-538` lit `--ya-accent-rgb`, qui n'est défini que dans `ya-kernel.css`/`ya-settings.css`.
+- **Fil** :
+  - `TurnView` (`Chat.tsx:236-316`) : bulle (`UserMessage`, `:319-355`), annonces, `WorkRun` (repli « Worked for 2m 14s · N cells », `:661-694`), `CallRun` (« Ran N Python cells », `:715-758`), `ToolCall` (carte d'une cellule, `:780-853`), `CallSheet` (code, `bash()`, diffs, sortie, `:861-911`) ;
+  - fin de tour : « Working » (`:303-309`), « Stopped » (`:310`), erreur (`:312-313`).
+- **Types de cellule** : `KINDS` (`Chat.tsx:761-769`), avec sept genres devinés du code (`src/cell.ts`) : `edit`, `write`, `view`, `read`, `search`, `shell`, `python`. Chacun a son icône et ses verbes (`Editing`/`Edited`, `Running`/`Ran`…).
+- **Saisie** (`Composer.tsx:383-575`) : `.dock` > `KernelTray` > `.composer-shell` > `.composer`. On y trouve :
+  - la barre : pièces jointes, `ModelButton`, `EffortPicker` (jauge en barres + libellé, `Effort.tsx:60-86`), `FastToggle`, `PermissionsMenu`, `UsageRing` ;
+  - Stop / Send (`send is-stop`, `send`).
+- **Contexte** : anneau `UsageRing` et carte au survol (`Usage.tsx:21-154`), « Cache N% » compris (`:146-151`). Affiché seulement si `chat.usage` existe (`Composer.tsx:536`).
+- **Permission** :
+  - boîte `PermissionBox` (`ya-permission.tsx:96-121`) : titre « Allow this Python cell to run? », code, Allow / Reject ;
+  - libellés venus du pont (`crates/pa-daemon/src/acp/ya_permissions.rs:270-271`).
+- **Mode de permissions** : étiquette `auto · no sandbox` / `manual` (`ya-permissions-menu.tsx:18`), dont le menu reprend les noms du pont (`ya_permissions.rs:347-348`).
+- **Historique** : `HistoryMenu` (`History.tsx:23-109`), un menu sous l'en-tête.
+- **Panneau du kernel** : `Kernel.tsx`, avec la feuille d'Unharnessed (§1.1).
+- **État gardé par la webview** : le brouillon seul (`vscode.ts:15-20`, `setState`).
+
+## 2. Point par point : ce qui manque, d'où viennent les données
+
+« Trame » : ce que l'extension reçoit déjà, du pont ou de son hôte.
+
+| Point | Existe | Manque | Données |
+|---|---|---|---|
+| Bascule Simple / Details | — | Bouton dans l'en-tête ; classe `is-simple` / `is-details` sur `.screen` ; mémoire dans `setState` de la webview (à côté du brouillon) | Aucune. **Jamais envoyée à l'hôte** : ni `WebviewMessage`, ni prompt, ni tools, ni `yaRequest` |
+| En-tête : orbe, « yusAgent », historique | Wordmark, History | Orbe dessinée (CSS, teintée par l'état), bascule ; place de Providers, Settings, New (Q2) | — |
+| Bloc d'état : surtitre WORKING / PAUSED / DONE, titre, détail | — | Composant neuf au-dessus du fil | `chat.busy`, `turn.state`, outil `pending` (attente), `turn.ms`, nombre d'étapes. Contenu du titre et du détail : Q1 |
+| Trait d'état de 2 px, lueur en haut à droite | `.composer-glow` masqué (`styles.css:155-157`) | CSS sur l'état courant | Même état que le bloc |
+| Bulle de l'utilisateur | `.user-text` (fond de saisie) | Forme de bulle | — |
+| Ligne de métro (stations, symboles) | Cartes `ToolCall`, icônes `IconEye`, `IconPencil`, `IconTerminal`, `IconPython` (`Chat.tsx:761-769`) | Rail, stations remplies, symbole `>_` pour bash, `{ }` pour une autre cellule (Q4) | `tool.status`, `tool.cell.kind`, `tool.declined` |
+| Étape en cours : carré arrondi de 26 px, 8 points de 3 px, 1,2 s par tour | — | CSS + 8 éléments ; immobile si `prefers-reduced-motion` (`webview/motion.ts`) | `status === "running"` |
+| Erreur rouge, attente ambre | États `is-failed`, `is-waiting` sur `.call` | Couleurs d'état | `failed`, `pending` |
+| Titres des étapes en Simple | Verbe + cible (`Chat.tsx:814-835`) | Une fonction pure `stepTitle(tool)` : « Read a.ts », « Ran npm test », « Changed a.ts » (Q3) | `cell.files`, `cell.command` (deviné), `runs[].command` (réel, à la fin) |
+| Fin de tour repliée en « See the N steps » | `WorkRun` replie en « Worked for… » (`Chat.tsx:661-694`) | Libellé et forme en Simple ; « Worked for… » gardé en Details ? (Q1) | `answerAt` (`:648-653`) |
+| « Show output » à côté du minuteur, sans encadré | Sortie dans `CallSheet` | Lien + minuteur par étape | Sortie : `tool.output`, posée par `tool_call_update` (`src/chat.ts:962-970`). Elle n'arrive peut-être qu'à la fin (à vérifier sur une capture). **Heure de début d'une étape : absente**, à poser par l'hôte à l'arrivée de `tool_call` (extension seule, rien en rejeu, comme les durées de réflexion `src/chat.ts:909`) |
+| Details : vrais appels, durée, exit N, sortie, diff | `CallSheet`, `BashRuns` (`ya-cells.tsx:29-80`), `FileEdits` | Mise en page ; durée de l'étape (même source que le minuteur) | `tool.input`, `runs` (`durationMs`, `exitCode`), `edits`, `output` |
+| Reçu du tour (Details) | « Worked for · N cells +a −b » | Contenu à fixer : durée, étapes, lignes, coût et cache du tour ? | Durée, étapes, lignes : déjà là. Coût et jetons : voir `usage`, qui manque (§4) |
+| Saisie en verre : modèle, effort « high », bouton rond | Chips, Stop/Send | Verre (`backdrop-filter`), effort en libellé seul sans jauge (lecture de « high seul » à confirmer), bouton rond | `session.config` |
+| Ligne de 10,5 px : mode, « N% · Xk/1M », « Cache N% » | Étiquette de mode ; anneau et carte (`Usage.tsx`) | Ligne neuve sous la saisie ; textes du mode (Q5) | Fenêtre : `ModelChoice.contextWindow`, déjà là. **Contexte utilisé et cache : aucune trame** (§4) |
+| Carte de permission en verre, Allow / Decline, commande en mono | Boîte provisoire | Verre ; « Decline » ; commande en mono | Libellé tiré de `option.kind` (`reject_once` → « Decline ») côté webview, sans toucher au pont ; commande : `tool.cell.command` sinon le code |
+| Couleurs d'état sombre / clair | — | Jetons `--ya-state-*` sur `body.vscode-light` / sombre ; contraste élevé non spécifié, je propose les valeurs du thème de même luminosité | — |
+| Fonds, textes, bordures par `--vscode-*` | `styles.css` oui ; les trois feuilles reprises non | Une feuille de jetons (`ya-tokens.css`) : `--ya-bg` = `--vscode-sideBar-background`, etc. ; palettes fixes retirées de `ya-settings.css`, `ya-providers.css` et `ya-kernel.css` | — |
+| Polices Inter, Geist, JetBrains Mono | — | Embarquer les fichiers (Q6) | — |
+| Panneau du kernel accordé au reste | Feuille d'Unharnessed | Jetons, verre, couleurs d'état ; règles gardées | — |
+
+## 3. Défauts connus, cause et correction
+
+| Défaut | Cause | Correction prévue |
+|---|---|---|
+| « Workedfor » | `Chat.tsx:670-671` : deux `span` sans espace ; `.work-head` sans règle | `gap` sur les en-têtes (la règle d'Unharnessed sert de base) |
+| « Ranls » | `Chat.tsx:815-819` puis `:834` : `call-verb` et `call-target` voisins | Idem |
+| « Ran2 Python cells » | `Chat.tsx:728-731` | Idem |
+| Menu de l'historique plus large que le chat (ticket 28, `:553`), titres illisibles (ticket 39, `:1090`) | `.menu` : `min-width: 200px`, `position: absolute` ; en-tête : `right: 0` (`styles.css:207-227`). Aucune largeur bornée par le panneau | Largeur du panneau moins ses marges (`left` et `right` fixés), titre sur deux lignes au plus, titre complet au survol. Ou bien un écran d'historique (Q7) |
+| Étiquette des permissions resserrée | `.ya-auto-badge` : `padding: 1px 6px` (`styles.css:94-105`) | Repris dans la ligne de 10,5 px (§2) |
+| Bouton « Latest » sans style | `.to-end` (`Chat.tsx:195`) sans règle ; `uh:vscode/webview/styles.css:2982-3014` non repris | Bouton rond flottant au-dessus de la saisie, d'après ces règles, aux jetons |
+| Tour arrêté sans trace au rejeu (ticket 39, `:1091`) | **Pont, hypothèse non prouvée.** Au rejeu, un message `user` qui arrive pendant que `run_open` est vrai ferme le tour comme un message envoyé pendant un tour (steer), donc « done » (`crates/pa-daemon/src/acp/ya_history.rs:303-308`). Un Stop pendant une cellule laisse `run_open` vrai : la réponse s'arrête sur `toolUse` (`:512-516`) et aucun `aborted` n'est écrit ensuite. Le tour suivant le ferme alors en « done », d'où « Worked·1 cell ». Les tests de `ya_history_tests.rs:165-187` couvrent `aborted` et le tour coupé en fin de fichier, pas ce cas | D'abord un test rouge qui rejoue « Stop pendant une cellule, puis un nouveau prompt » ; puis le correctif dans le pont (§4). L'extension affiche déjà « Stopped » pour `cancelled` (`Chat.tsx:310`) |
+| Couleurs de `ya-settings.css` (ticket 31, `:925-938`) | Palette fixe (`ya-settings.css:37-93`) | Jetons (§2) |
+| « New skill » au style provisoire (ticket 31, `:601`, `:721`) | `.button` (`SettingsSkills.tsx:46`, `styles.css:140-153`) | Bouton aux jetons, commun au chat et aux réglages |
+| Base d'Unharnessed (ticket 32, `:214-222`) | Onglet Instructions retiré ; base relisible à `085d06962` | Rien à faire : l'onglet ne revient pas (il toucherait au préfixe) |
+
+Hors périmètre, à noter :
+- texte « The turn is over » pendant un réveil (ticket 39, `:1088`) : texte du pont, journal seulement ;
+- sens du ✓ (ticket 47) : à revoir à l'écran une fois le panneau du kernel restylé.
+
+## 4. Trames ACP et pont
+
+**Ce qui suffit sans toucher au pont** :
+- bascule ;
+- bloc et couleurs d'état ;
+- ligne de métro et titres des étapes ;
+- « See the N steps » et Details (appels, `bash()`, diffs, sorties) ;
+- carte de permission (« Decline » posé par la webview selon `kind`) ;
+- tous les défauts sauf le rejeu du tour arrêté.
+
+**Extension seule, hors webview** : heure de début d'une étape, posée par l'hôte (`src/chat.ts`, `tool_call`). Le type `tool` de `src/protocol.ts:300` gagne un champ `started?`, comme `thought.started`. Rien en rejeu.
+
+**Ce qui demande le pont** (estimations, pas des mesures) :
+
+1. **`_meta.usage`, pour « N% · Xk/1M » et « Cache N% ».**
+   - Aucune production aujourd'hui : `grep -rn "cacheReusable\|cache_reusable" crates/` est vide. L'agent factice n'en envoie pas non plus.
+   - L'hôte sait déjà la lire (`src/chat.ts:729-733`) au format d'Unharnessed (`Usage`, `src/protocol.ts:441-459`).
+   - Unharnessed : `uh:crates/uh-daemon/src/acp/usage.rs` (84 lignes) publie un `session_info_update` à chaque changement, d'après `SessionUsage` (`uh:crates/uh-core/src/session_engine/compaction.rs:336-352`).
+   - Notre cœur a `calculate_context_tokens` et `compaction_threshold` (`crates/pa-core/src/session_engine/compaction.rs:50`, `:160`), mais pas `session.usage()` ni `branch_cache`.
+   - **Écart à noter** : le CDC veut le cache « de la dernière requête » (`docs/yusAgent-cdc.md:18`), alors qu'Unharnessed fait le cumul de la branche. Je suis le CDC : `cache_read` sur l'entrée totale de la dernière réponse.
+   - Estimation : un module du fork `ya_usage.rs` d'environ 120 lignes, plus 80 de tests ; une structure dans `acp/meta.rs`, environ 15 lignes ; l'accroche dans un fichier upstream du pont (`acp/daemon.rs` ou `wire_events.rs`), 5 à 10 lignes. Aucun changement du cœur si `crates/pa-core` donne déjà les jetons de la dernière réponse au pont (à vérifier). Sinon, quelques lignes dans le cœur, hors couche providers.
+   - Sans cette PR, la ligne du bas montre le mode seul, et la fenêtre si on veut.
+2. **Tour arrêté au rejeu** : `ya_history.rs` (fork). Estimation : 5 à 15 lignes, plus un test d'environ 30 lignes, si l'hypothèse du §3 se vérifie.
+
+**Préfixe** : inchangé dans tous les cas. Rien ne touche au prompt système ni aux définitions de tools : la bascule reste dans la webview, et `_meta.usage` voyage du pont vers le client seulement.
+
+## 5. Découpage en PR
+
+Une PR à la fois. Chacune touche `extensions/vscode/` (job `ya-extension`), plus le job `real-binary` quand son périmètre le demande.
+
+| PR | Contenu | Fichiers |
+|---|---|---|
+| **A. Jetons et défauts** | `ya-tokens.css` (fonds, textes, bordures par `--vscode-*`, couleurs d'état sombre/clair/contraste) ; palettes fixes retirées des trois feuilles reprises ; polices embarquées (Q6) ; espaces des en-têtes ; menu de l'historique borné au panneau (`left/right: 12px`) ; « Latest » ; « New skill ». **Changé le 12/12** : l'étiquette des permissions passe à la PR B, remplacée par la ligne de 10,5 px ; la mise en page de l'historique (groupes, touches) aussi | `webview/*.css`, `esbuild.mjs`, `.vscodeignore`, polices et leur licence (OFL) sous `media/fonts/` |
+| **B. Écran** | En-tête (orbe, bascule) ; bloc d'état ; trait de 2 px ; lueur ; bulle ; saisie en verre et ligne de 10,5 px (étiquette des permissions comprise) ; carte de permission en verre ; historique d'après `History.dc.html` ; panneau du kernel accordé | `Status.tsx`, `Composer.tsx`, `ya-orb.tsx`, `ya-permission.tsx`, `ya-permissions-menu.tsx`, `Effort.tsx`, nouveau `ya-state.tsx`, CSS |
+| **C. Ligne de métro** | Stations, symboles, étape en cours, erreur, attente ; titres des étapes ; « See the N steps » ; « Show output » + minuteur ; Details (appels, durée, exit, sortie, diff, reçu) ; heure de début posée par l'hôte | `Chat.tsx`, `ya-cells.tsx`, nouveau `ya-steps.tsx`, `src/chat.ts`, `src/protocol.ts` |
+| **D. Pont : `_meta.usage`** (si accepté) | §4.1, puis la ligne de 10,5 px branchée | `crates/pa-daemon/src/acp/ya_usage.rs`, accroche, agent factice |
+| **E. Pont : rejeu du tour arrêté** | Test rouge, puis correctif (§4.2) | `ya_history.rs`, `ya_history_tests.rs` |
+
+D et E sont indépendantes de A à C ; elles peuvent devenir des tickets à part. A d'abord : elle pose les jetons dont B et C dépendent.
+
+## 6. Tests
+
+- **Unitaires** (`test/unit`, avant chaque push, test d'identité compris) :
+  - fonctions pures `stepTitle` (titres par genre de cellule), `stepState` (fait, erreur, attente, en cours), `turnState` (WORKING / PAUSED / DONE / erreur) ;
+  - reçu du tour ;
+  - libellé « Decline » selon `kind`.
+- **e2e, agent factice** (`test/e2e/suite.ts`, CI) : un test par défaut, chacun fixe son état de départ (leçon §5 de la passation). La sonde mesure ce qui se voit (géométrie, styles calculés), pas la présence dans le DOM :
+  - écart d'au moins 4 px entre verbe et cible dans « Worked », « Ran » et une carte ;
+  - menu de l'historique contenu dans le panneau (`getBoundingClientRect`) ;
+  - « Latest » à l'écran, d'au moins 24 px, cliquable (`elementFromPoint`) ;
+  - fond calculé de `.ya-settings` et du panneau du kernel égal à `--vscode-sideBar-background` ;
+  - couleur du trait et de la station selon l'état, en thème sombre et en thème clair (`workbench.colorTheme` du profil de test) ;
+  - étape en cours : carré de 26 px, 8 points de 3 px, `animation-duration` de 1,2 s ;
+  - Simple : aucun encadré de sortie, « Show output » présent ; Details : sortie, `exit N`, diff ;
+  - bascule : les trames reçues par l'agent factice sont identiques octet pour octet en Simple et en Details sur le même scénario ;
+  - permission : « Decline » refuse (`reject_once`), boutons grisés pendant leur délai comme aujourd'hui.
+- **e2e, vrai binaire** (`suite-real.ts`) : un parcours Simple puis Details sur une cellule `bash()` réelle ; PR E : rejeu d'un tour arrêté pendant une cellule, « Stopped » affiché.
+- **Captures de la webview** : rien n'existe aujourd'hui.
+  - Proposition : dans le job `ya-extension`, captures de la fenêtre VS Code sous xvfb, prises par la suite e2e à des états fixés (WORKING, PAUSED, DONE, erreur, permission, Simple, Details), en thèmes sombre et clair, mises en artefact de CI.
+  - Outil de capture à vérifier sur le runner (ImageMagick `import -window root` ou `ffmpeg -f x11grab`) ; rien d'installé de lourd.
+  - Comparaison à l'œil avec les maquettes. Pas de comparaison au pixel : le rendu des polices varie d'un runner à l'autre.
+  - Le script qui les rassemble est d'abord lancé par Claude Code (règle 13).
+- **e2e en local** : toujours impossible (passation, §5) ; tout passe par la CI.
+
+## 7. Fichiers upstream
+
+- PR A à C : aucun. `extensions/vscode/` est du code du fork ou repris d'Unharnessed.
+- PR D : une accroche dans un fichier upstream du pont (5 à 10 lignes, estimation), à lister dans `docs/fork-changes.md`.
+- PR E : fichiers du fork seulement.
+
+## 8. Questions à Yusuf
+
+- **Q0** : maquettes illisibles pour moi (§0). Pouvez-vous les exporter (HTML ou captures) dans le scratchpad ou dans `docs/` ?
+- **Q1** : bloc d'état. Que portent le grand titre et la ligne de détail, en WORKING, PAUSED et DONE ? Ma proposition : titre = étape en cours (en DONE, « Worked for 2m 14s ») ; détail = nombre d'étapes et minuteur. En Details, la fin de tour garde-t-elle « Worked for… » ?
+- **Q2** : en-tête. Providers, Settings et New conversation n'apparaissent pas dans le résumé. Je propose de les garder, en icônes, à droite de l'historique.
+- **Q3** : titres des étapes en Simple : read → « Read a.ts », bash → « Ran npm test », edit → « Changed a.ts » ? Je propose aussi write → « Created a.ts », search → « Searched … », view → « Viewed image.png ».
+- **Q4** : symbole `{ }` pour une autre cellule Python ? Je propose aussi la loupe pour search et l'image pour view.
+- **Q5** : textes sous la saisie : « Acts without asking · no sandbox » / « Asks before each action ». C'est un écart à C1 B du ticket 30 (étiquette courte comme celle du TUI). La mention « no sandbox » reste.
+- **Q6** : polices. Faut-il embarquer Inter, Geist et JetBrains Mono dans le `.vsix` (woff2 latin, licence OFL, CSP inchangée), ou seulement les citer en tête de pile (affichées si elles sont installées) ?
+- **Q7** : écrans pas dessinés (historique, accueil, sélecteur de permissions). Faut-il que je les dessine d'abord en maquette sur la même base, ou que je les dérive directement dans le code ?
+- **Q8** : PR D (`_meta.usage`, pont) et PR E (rejeu, pont) : dans ce ticket, ou en tickets à part ?
+
+## Annexe A. Décompte des classes sans règle (§1.2)
+
+Commande, lancée depuis `extensions/vscode/webview`, avec `uh-styles.css` = `git show 93b4baf62:vscode/webview/styles.css` du clone d'Unharnessed :
+
+```python
+import re,glob
+ours="".join(open(f).read() for f in glob.glob("*.css"))
+uh=open("uh-styles.css").read()
+defined=lambda css:set(re.findall(r"\.([a-zA-Z][\w-]*)",re.sub(r"/\*.*?\*/","",css,flags=re.S)))
+od,ud=defined(ours),defined(uh)
+skip={"Settings.tsx","SettingsMcp.tsx","SettingsSkills.tsx","Providers.tsx","SignIn.tsx","Local.tsx"}
+for f in sorted(set(glob.glob("*.tsx"))-skip):
+    src=open(f).read(); toks=set()
+    for m in re.findall(r'className=\{?[`"]([^`"]+)[`"]',src)+re.findall(r'"((?:is-|ya-|call|work|thought|turn|orb|composer|kernel|queue|usage|ring|effort|chip|send|menu|history|pick|goal|compaction|seam|letter|to-end|agent|restart|user|working|notice|spinner|dock|splash|wordmark|icon)[\w-]*)"',src):
+        for t in re.split(r"[\s$]+",m):
+            t=t.strip("{}`'\" ")
+            if re.fullmatch(r"[a-zA-Z][\w-]*",t): toks.add(t)
+    miss=sorted(t for t in toks if t not in od)
+    print(f, len(toks), len(miss), len([t for t in miss if t in ud]))
+```
+
+## 9. PR A (PR #102)
+
+### 9.1 Push 1 : tests seuls, rouges
+
+- **Commit** `bf9573ac7` (plus le fragment du changelog `3aeb8a584`). Six cas e2e « ticket 48 (PR A) » (`test/e2e/suite.ts`).
+- **Sonde** : `Probe.looks` (boîtes, enfants affichés, styles calculés, couleurs de variables résolues en `rgb(…)`), `Probe.fonts` (`document.fonts`), `Probe.theme` (classes de `body`), `ProbeInput.toTop` et `loadFonts`.
+- **Agent factice** : scénario « en-têtes » (deux cellules puis la réponse), `scenario.sessions` pour `session/list`.
+- **Run `ya-extension` 48993055406**, job `extension` : `e2e : 27/33 réussis`. Les seuls échecs sont les six cas, chacun sur son assertion :
+  - en-têtes : « Worked » puis « for 1s » écartés de 0.0 px (3 au moins) ;
+  - historique : bord gauche du menu à -223.5 px du panneau (8 à 16) ; le menu déborde du panneau (ticket 28) ;
+  - « Latest » : jamais à l'écran (délai dépassé) ;
+  - couleurs : `--ya-bg` absente sur la page, attendue `rgb(24, 24, 24)` (fond de la barre latérale de Default Dark Modern) ;
+  - polices : aucune déclarée (`document.fonts` vide) ;
+  - « New skill » : fond `rgba(134, 222, 252, 0.13)` (cyan d'Unharnessed, `ya-providers.css:43-60`), attendu `rgb(204, 204, 204)` (texte du thème).
+- Job `e2e vrai binaire` : vert. Les autres checks requis sont sautés en brouillon.
+
+### 9.2 Push 2 : le code
+
+- **`webview/ya-tokens.css`** (nouveau, chargé en premier) :
+  - fonds, textes et filets tirés de `--vscode-*`, sur `body` ; voiles, surfaces et verre en `color-mix` ;
+  - couleurs d'état sombre et claire ; contraste élevé sur `--vscode-contrastBorder` ;
+  - `@font-face` des trois polices.
+- **Polices** : `media/fonts/` (woff2 variables réduits au latin, notices OFL, sources et sha256 dans `media/fonts/README.md`). Copiées par esbuild (`loader` `.woff2`, `esbuild.mjs`) ; embarquées (`.vscodeignore`). `.vsix` de 332 449 octets avec `npm run package`.
+- **Feuilles reprises** :
+  - `ya-settings.css` et `ya-kernel.css` : palettes fixes retirées ;
+  - `rgb(var(--…-rgb) / a)` devient `color-mix(…)` dans les trois feuilles reprises ;
+  - `ya-providers.css` : bouton principal plein (le texte du thème en fond).
+- **`styles.css`** :
+  - police et couleurs des jetons ;
+  - en-têtes en flex espacés (`.work-head`, `.call-head`, `.call-lead`, `.sep`) ;
+  - `.button` plein ;
+  - menu de l'historique à 12 px des bords ;
+  - « Latest » rond et centré (règles d'Unharnessed, `uh:vscode/webview/styles.css:2982-3014`, aux jetons).
+- **`--ya-accent`** (focus d'un réglage, interrupteur allumé) : la couleur du travail. Il n'y a plus de cyan.

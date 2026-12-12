@@ -26,71 +26,10 @@
  * vscode/webview/styles.css) pour leurs classes, reprises telles quelles, sans passe de design.
  * Seuls changements : chaque règle est limitée à l'écran (`.ya-settings`, racine de `Settings.tsx`)
  * pour ne rien changer au chat, dont la feuille provisoire reste `styles.css` ; noms d'identité
- * passés à yusAgent (`--uh-*` en `--ya-*`, `uh-rise`, `uh-pop` en `ya-rise`, `ya-pop`). Les
- * variables de couleur, sur `body` chez Unharnessed, sont posées sur l'écran.
+ * passés à yusAgent (`--uh-*` en `--ya-*`, `uh-rise`, `uh-pop` en `ya-rise`, `ya-pop`).
+ * Ticket 48 (PR A) : plus de palette fixe ici ; les couleurs viennent des jetons de `ya-tokens.css`
+ * (thème de VS Code et couleurs d'état de yusAgent), et `rgb(var(--…-rgb) / a)` devient un `color-mix`.
  */
-
-body .ya-settings {
-  /* A neutral grey, no blue. Surfaces sit a step lighter instead of being
-     outlined; the cyan is the only colour (logo, live state, focus, the
-     main action). */
-  --ya-bg: #1a1a1b;
-  --ya-raised: #222223;
-  --ya-raised-2: #2a2a2c;
-  /* A code block's face: the page under a light veil of ink, solid (what
-     sits on it, a cell's open button, hides the code beneath). */
-  --ya-code: color-mix(in srgb, var(--ya-text) 2.25%, var(--ya-bg));
-  /* Its band on top, a step greyer: it stands out from the page. */
-  --ya-code-head: color-mix(in srgb, var(--ya-text) 7%, var(--ya-bg));
-  /* What sinks beneath it, a tone deeper than the page: what a cell printed. */
-  --ya-sunk: color-mix(in srgb, #000 22%, var(--ya-bg));
-  --ya-ink-rgb: 236 236 238;
-  --ya-text: #ececee;
-  --ya-muted: rgb(var(--ya-ink-rgb) / 0.56);
-  --ya-faint: rgb(var(--ya-ink-rgb) / 0.34);
-  --ya-tint: rgb(var(--ya-ink-rgb) / 0.06);
-  --ya-tint-strong: rgb(var(--ya-ink-rgb) / 0.1);
-  --ya-line: rgb(var(--ya-ink-rgb) / 0.06);
-  --ya-line-strong: rgb(var(--ya-ink-rgb) / 0.12);
-  --ya-highlight: rgb(255 255 255 / 0.04);
-  --ya-shadow: rgb(0 0 0 / 0.42);
-  --ya-accent: #86defc;
-  --ya-accent-rgb: 134 222 252;
-  --ya-on-accent: #06141c;
-  --ya-danger: #ffa3a3;
-  --ya-danger-rgb: 255 163 163;
-  --ya-font: "Overused Grotesk", system-ui, sans-serif;
-  --ya-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  /* The splash's curve; the panel's own moves use the soft curve and the spring. */
-  --ya-ease: cubic-bezier(0.2, 0.7, 0.1, 1);
-  --ya-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --ya-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  color-scheme: dark;
-}
-
-/* Light themes: near-black ink on pale neutral grey, a deeper cyan. */
-body.vscode-light .ya-settings,
-body.vscode-high-contrast-light .ya-settings {
-  --ya-bg: #f3f3f4;
-  --ya-raised: #ffffff;
-  --ya-raised-2: #ffffff;
-  --ya-sunk: color-mix(in srgb, var(--ya-text) 5%, var(--ya-bg));
-  --ya-ink-rgb: 20 20 22;
-  --ya-text: #141416;
-  --ya-highlight: rgb(255 255 255 / 0);
-  --ya-shadow: rgb(0 0 0 / 0.1);
-  --ya-accent: #0a7fc2;
-  --ya-accent-rgb: 10 127 194;
-  --ya-on-accent: #ffffff;
-  --ya-danger: #b3261e;
-  --ya-danger-rgb: 179 38 30;
-  color-scheme: light;
-}
-
-body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
-  --ya-line: rgb(var(--ya-ink-rgb) / 0.45);
-  --ya-line-strong: rgb(var(--ya-ink-rgb) / 0.7);
-}
 
 .ya-settings,
 .ya-settings *,
@@ -208,7 +147,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
 }
 
 .ya-settings .row-body.is-button:focus-visible {
-  outline: 2px solid rgb(var(--ya-accent-rgb) / 0.5);
+  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
   outline-offset: -2px;
 }
 
@@ -255,7 +194,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
 }
 
 .ya-settings .row-status {
-  color: rgb(var(--ya-accent-rgb) / 0.9);
+  color: color-mix(in srgb, var(--ya-accent) 90%, transparent);
 }
 
 .ya-settings .row-form {
@@ -289,7 +228,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
   border-radius: 50%;
   box-shadow:
     0 0 0 2px var(--ya-raised),
-    0 0 8px rgb(var(--ya-accent-rgb) / 0.6);
+    0 0 8px color-mix(in srgb, var(--ya-accent) 60%, transparent);
 }
 
 .ya-settings .actions {
@@ -441,7 +380,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
 }
 
 .ya-settings .switch.is-on {
-  background: rgb(var(--ya-accent-rgb) / 0.22);
+  background: color-mix(in srgb, var(--ya-accent) 22%, transparent);
 }
 
 .ya-settings .switch.is-on .switch-knob {
@@ -455,7 +394,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
 }
 
 .ya-settings .switch:focus-visible {
-  outline: 2px solid rgb(var(--ya-accent-rgb) / 0.5);
+  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
   outline-offset: 2px;
 }
 
@@ -500,7 +439,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
 }
 
 .ya-settings .number-field.is-invalid {
-  background: rgb(var(--ya-danger-rgb) / 0.12);
+  background: color-mix(in srgb, var(--ya-danger) 12%, transparent);
 }
 
 .ya-settings .number-field.is-invalid .input {
@@ -604,7 +543,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
 }
 
 .ya-settings .tab:focus-visible {
-  outline: 2px solid rgb(var(--ya-accent-rgb) / 0.5);
+  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
   outline-offset: -1px;
 }
 
@@ -669,7 +608,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .ya-settings {
 }
 
 .ya-settings .choice-option:focus-visible {
-  outline: 2px solid rgb(var(--ya-accent-rgb) / 0.5);
+  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
   outline-offset: 1px;
 }
 
