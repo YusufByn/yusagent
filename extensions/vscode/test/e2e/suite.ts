@@ -347,8 +347,9 @@ const tests: [string, () => Promise<void>][] = [
     async () => {
       await post({ type: "send", text: "lent", images: [] });
       await shows(BOX, "boîte de permission");
-      // PR 3, défaut 3 : la carte attend l'accord, elle ne tourne pas.
-      const waiting = await shows("Awaiting permission", "carte en attente d'accord");
+      // PR 3, défaut 3 : la carte attend l'accord, elle ne tourne pas. Ticket 48 (PR C, C1) : en Simple,
+      // l'étape de la ligne dit « Waiting for you » (« Awaiting permission » reste en Details).
+      const waiting = await shows("Waiting for you", "étape en attente d'accord");
       // Ticket 43 (PR 4) : sans le titre du panneau du kernel replié (« Running servers », `Kernel.tsx`).
       assert.ok(!waiting.replaceAll("Running servers", "").includes("Running"), "pas de « Running » avant l'accord");
       await post({ type: "cancel" });
