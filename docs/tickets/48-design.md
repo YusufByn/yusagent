@@ -405,3 +405,24 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
   - « étiquette manual » (factice et vrai binaire) : les tests des tickets 30 et 31 attendaient encore le texte « manual » ; ils lisent désormais « Asks before each action » (Q5).
   - « pastille de 24.7 px (26) » : la pastille était mesurée pendant `ya-pill-pop`, une animation d'échelle de 360 ms ; le test attend désormais la fin de l'animation.
   - « menu de 261 px dans un panneau de 289 px » (test de la PR A sur les titres courts) : la ligne des touches imposait sa largeur au menu. Elle prend maintenant celle des titres et passe à la ligne si besoin (`ya-screen.css`).
+
+### 10.3 Contrôle de Yusuf du 12/12 sur le .vsix du run 49021848222 : deux défauts
+
+- **Run vert précédent** : 17 checks requis verts sur `3030ccdab`. e2e factice 45 sur 45, e2e vrai binaire 22 sur 22.
+- **Contrôle** : conforme sur l'en-tête, Simple / Details, Working, Done, Paused, la carte, la bulle, la saisie, les textes sous la saisie et l'historique.
+- **Défaut 1 : bouton rond coupé à droite en panneau étroit.**
+  - Cause : les puces gardaient leur largeur de texte (`white-space: nowrap`, sans minimum), et rien ne les resserrait.
+  - Test rouge (run 49025374888, `074ca5234`) : « bouton rond de 262 à 294 px, boîte de 12 à 277 px », déjà dans le panneau de 289 px de la CI.
+  - La sonde prend `width` (`max-width` du `body`), qui simule un panneau de 420 à 180 px.
+  - Correctif (`ya-screen.css`) :
+    - le bouton rond, les icônes et l'anneau gardent leur taille ;
+    - les puces à texte se resserrent jusqu'à 48 px (72 px pour le modèle et son logo), texte coupé d'une ellipse ;
+    - plus étroit encore, ce qui ne tient pas passe à la ligne, dans la boîte.
+- **Défaut 2 : la ligne des touches de la carte était cachée.**
+  - Cause : les pastilles du kernel et leur fondu sont posés en absolu au-dessus du dock (`bottom: 100%`), donc sur le bas de la carte.
+  - Test rouge : « ligne des touches (bas à 596 px) au-dessus des pastilles et de leur fondu ». Le fondu se lit par `pseudo: "::before"` dans la sonde.
+  - Correctif : pendant une demande d'accord, les pastilles et leur fondu s'effacent ; ils reviennent après la réponse (vérifié par le test).
+- **Notes pour la suite, hors PR B** :
+  - PR C : symboles de la ligne de métro et vue Details des maquettes (icônes des étapes et Details jugés pauvres).
+  - Ticket à ouvrir : carte de question structurée de l'agent (options A, B, C, D), indépendante du mode de permissions. Elle demande un nouvel outil : préfixe et cache à mesurer.
+  - Logo de l'en-tête fait à part ; l'orbe reste en attendant.
