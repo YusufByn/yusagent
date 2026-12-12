@@ -307,7 +307,7 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
 - `~/.vscode/extensions/yusagent.yusagent-0.1.0/dist/webview/` date de 15:18 (heure locale), avant le push 1 (15:43 UTC, soit 16:43).
   - Il ne contient que `main.css` (28 900 octets, sha256 `d9e8be81…bd71b`) et `main.js` : aucune police, aucune occurrence de `--ya-on-ink`.
   - Le `main.css` du `.vsix` 48995067829 fait 32 388 octets (sha256 `072e3b9d…a8c5`).
-- Même version (0.1.0) : `code --install-extension` ne remplace pas une extension déjà installée sans `--force`. La fenêtre doit aussi être rechargée.
+- Comment l'ancien build est resté en place : non établi. Hypothèse « même version 0.1.0, `code --install-extension` sans `--force` ne remplace rien » **infirmée** : essayée dans un dossier d'extensions jetable (`code --extensions-dir …`), l'installation sans `--force` remplace bien `main.css`. Étapes de contrôle : installer avec `--force`, recharger la fenêtre, comparer le sha256 du `main.css` installé à celui du `.vsix`.
 - Ce que montre l'ancien build, c'est exactement ce qui a été vu, et ce que les tests du push 1 avaient mesuré rouge :
   - menu à -223,5 px du bord gauche ;
   - écart de 0,0 px entre « Worked » et « for 1s » ;
