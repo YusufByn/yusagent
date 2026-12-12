@@ -383,13 +383,59 @@
 
 .composer-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 6px;
 }
 
+/* Panneau étroit (contrôle de Yusuf du 12/12, défaut 1 : le bouton rond sortait de la boîte) : le
+   bouton rond, les icônes et l'anneau gardent leur taille ; les puces à texte (modèle, effort) se
+   resserrent jusqu'à un minimum, leur texte coupé d'une ellipse. Plus étroit encore, ce qui ne tient
+   plus passe à la ligne, toujours dans la boîte. */
+.composer-bar > * {
+  flex: none;
+}
+
 .composer-spacer {
-  flex: 1;
+  flex: 0.001 1 0;
+  min-width: 0;
+}
+
+.composer-bar > .chip:has(> .chip-label),
+.composer-bar > .picker {
+  flex: 1 1 0;
+  min-width: 48px;
+  max-width: max-content;
+}
+
+/* Le modèle garde son logo et quelques lettres. */
+.composer-bar > .chip:has(> .chip-label):has(> .logo) {
+  min-width: 72px;
+}
+
+.composer-bar > .picker {
+  display: flex;
+}
+
+.composer-bar > .picker > .chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.composer-bar .chip:has(> .chip-label) {
+  overflow: hidden;
+}
+
+.composer-bar .chip > :not(.chip-label) {
+  flex: none;
+}
+
+.composer-bar .chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .composer-bar .chip {
@@ -583,6 +629,16 @@ kbd {
   background: var(--ya-tint);
   font-family: inherit;
   font-size: 10.5px;
+}
+
+/* Une demande ouverte : les pastilles du kernel et leur fondu, posés au-dessus du dock, la
+   recouvraient (contrôle de Yusuf du 12/12, défaut 2). Ils s'effacent le temps de la réponse. */
+.screen[data-tone]:has(> .ya-permission) > .dock > .kernel-collapse {
+  display: none;
+}
+
+.screen[data-tone]:has(> .ya-permission) > .dock::before {
+  opacity: 0;
 }
 
 /* La saisie s'efface sous une demande ouverte : rien ne part avant la réponse. */
