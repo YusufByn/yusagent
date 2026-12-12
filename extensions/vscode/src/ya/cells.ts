@@ -111,7 +111,8 @@ export function cellOfRuns(cell: Cell | undefined, runs: BashRun[]): Cell {
   const command = shown.command.trim().split("\n", 1)[0];
   const base: Cell = cell ?? { kind: "shell", files: [] };
   if (base.kind === "edit" || base.kind === "write" || base.kind === "view" || base.kind === "read") return base;
-  return { ...base, kind: base.kind === "python" ? "shell" : base.kind, command };
+  // Ticket 48 (Q3) : une cellule de recherche qui a lancé un vrai `bash()` se titre « Ran ».
+  return { ...base, kind: base.kind === "python" || base.kind === "search" ? "shell" : base.kind, command };
 }
 
 /** Le texte de résultat d'une cellule refusée. */
