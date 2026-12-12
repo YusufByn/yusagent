@@ -1372,6 +1372,71 @@ const tests: [string, () => Promise<void>][] = [
       }
     },
   ],
+  [
+    "ticket 48 (PR B) : bouton Envoyer / Stop entier dans la boîte de saisie, quelle que soit la largeur du panneau (contrôle de Yusuf du 12/12, défaut 1)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      /** Chaque bouton rond entier dans la boîte, et la boîte dans la page, à chaque largeur. */
+      const inside = async (what: string, count: number) => {
+        for (const width of [420, 380, 340, 300, 260, 220, 180]) {
+          await probeInput({ width });
+          const [box] = await look({ selector: ".composer" });
+          const sends = await look({ selector: ".composer .send" }, count);
+          assert.ok(box.rect.right <= width + 0.5, `${what}, ${width} px : boîte jusqu'à ${box.rect.right.toFixed(0)} px`);
+          for (const send of sends) {
+            const name = send.content || "bouton rond";
+            assert.ok(send.rect.left >= box.rect.left - 0.5 && send.rect.right <= box.rect.right - 1, `${what}, ${width} px : ${name} de ${send.rect.left.toFixed(0)} à ${send.rect.right.toFixed(0)} px, boîte de ${box.rect.left.toFixed(0)} à ${box.rect.right.toFixed(0)} px`);
+            assert.ok(Math.abs(send.rect.width - 32) <= 1, `${what}, ${width} px : bouton de ${send.rect.width.toFixed(1)} px (32)`);
+          }
+        }
+      };
+      try {
+        await probeInput({ type: "un message" });
+        await inside("au repos, texte tapé (Send)", 1);
+        await probeInput({ width: null, type: "" });
+        await post({ type: "send", text: "travaille", images: [] });
+        await look({ selector: ".ya-state-eyebrow", text: "Working" });
+        await probeInput({ type: "un autre" });
+        await inside("pendant un tour, texte tapé (Stop et Send)", 2);
+      } finally {
+        await probeInput({ width: null, type: "" });
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : carte de permission entière, ni sous les pastilles du kernel ni sous leur fondu ; pastilles revenues après la réponse (contrôle de Yusuf du 12/12, défaut 2)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "serveur", images: [] });
+      await idle();
+      await look({ selector: ".dock > .kernel-collapse.is-shown .kernel-pill" });
+      await post({ type: "send", text: "lent", images: [] });
+      try {
+        const [keys] = await look({ selector: ".ya-permission-keys" });
+        // Ce que le dock pose au-dessus de lui : les pastilles, et leur fondu (`.dock::before`).
+        const [dock] = await look({ selector: ".dock" });
+        const band = await waitFor(async () => {
+          const pills = await lookNow({ selector: ".dock > .kernel-collapse" });
+          const [fade] = (await probeInput({ look: [{ selector: ".dock", pseudo: "::before", style: ["opacity", "height"] }] }))?.looks?.[0]?.items ?? [];
+          const pillsTop = pills.length > 0 && pills[0].rect.height > 0 ? pills[0].rect.top : Infinity;
+          const fadeTop = fade && parseFloat(fade.style.opacity) > 0 ? dock.rect.top - parseFloat(fade.style.height) : Infinity;
+          const top = Math.min(pillsTop, fadeTop);
+          return keys.rect.bottom <= top + 0.5 ? { top } : undefined;
+        }, `ligne des touches (bas à ${keys.rect.bottom.toFixed(0)} px) au-dessus des pastilles et de leur fondu`, 3_000);
+        assert.ok(band.top >= keys.rect.bottom - 0.5);
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      await look({ selector: ".dock > .kernel-collapse.is-shown .kernel-pill" });
+    },
+  ],
 ];
 
 export async function run(): Promise<void> {
