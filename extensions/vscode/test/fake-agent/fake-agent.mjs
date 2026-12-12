@@ -182,6 +182,16 @@ async function onPrompt(id, text) {
       await later(400);
       chunk("Instantané pris");
       return finish(id);
+    // Ticket 43 (PR 4, défauts 1 à 4) : trois variables, aucune commande ; puis une cellule de 4 s,
+    // pendant laquelle chaque aperçu est refusé (`busy`), comme le kernel.
+    case "variables":
+      kernelChanged({ commands: [], variables: KERNEL_VARIABLES });
+      chunk("Variables créées");
+      return finish(id);
+    case "cellule lente":
+      kernelBusyUntil = Date.now() + 4000;
+      chunk("Cellule lancée");
+      return finish(id);
     // Ticket 43 (PR 4) : un serveur laissé tourner et une variable, au panneau du kernel.
     case "serveur":
       kernelChanged({ commands: [KERNEL_SERVER], variables: [{ name: "x", type: "int", rev: "1", value: "1" }] });
@@ -676,6 +686,20 @@ const KERNEL_SERVER = {
   ports: [8000],
 };
 let kernelKilled = false;
+/** Ticket 43 (PR 4, défauts 1 à 4) : `alpha` long (40 lignes, coupé), `beta` et `gamma` courts. */
+const KERNEL_VARIABLES = [
+  { name: "alpha", type: "list", rev: "a1", value: "list of 5000" },
+  { name: "beta", type: "int", rev: "b1", value: "2" },
+  { name: "gamma", type: "int", rev: "c1", value: "3" },
+];
+const KERNEL_PREVIEWS = {
+  x: { preview: "1", style: "code", truncated: false },
+  alpha: { preview: Array.from({ length: 40 }, (_, i) => `[${i * 125}, ..., ${i * 125 + 124}]`).join("\n"), style: "code", truncated: true },
+  beta: { preview: "2", style: "code", truncated: false },
+  gamma: { preview: "3", style: "code", truncated: false },
+};
+/** La fin de la « cellule lente » : jusque-là, un aperçu est refusé (`busy`). */
+let kernelBusyUntil = 0;
 const kernelChanged = (lists) => send({ method: "_yus/kernel/changed", params: { sessionId: SESSION_ID, ...lists } });
 
 function kernel(id, method, params = {}) {
@@ -693,9 +717,9 @@ function kernel(id, method, params = {}) {
       return;
     }
     case "_yus/kernel/preview":
-      if (scenario.kernelBusy) return fail(id, -32603, "Internal error", { details: "busy" });
-      if (params.name !== "x") return fail(id, -32603, "Internal error", { details: "Unknown variable" });
-      return respond(id, { preview: "1", style: "code", truncated: false });
+      if (scenario.kernelBusy || Date.now() < kernelBusyUntil) return fail(id, -32603, "Internal error", { details: "busy" });
+      if (!(params.name in KERNEL_PREVIEWS)) return fail(id, -32603, "Internal error", { details: "Unknown variable" });
+      return respond(id, KERNEL_PREVIEWS[params.name]);
     default:
       if (id !== undefined) fail(id, -32601, "Method not found");
   }

@@ -734,6 +734,62 @@ const tests: [string, () => Promise<void>][] = [
       );
     },
   ],
+  [
+    "panneau du kernel (ticket 43, PR 4, défauts 1 à 4) : aperçus redemandés pendant une cellule et clic sur une autre variable, aperçu borné, second clic, titres repliés",
+    async () => {
+      const asked = () =>
+        received(control, lastPid())
+          .filter((frame) => frame.method === "_yus/kernel/preview")
+          .map((frame) => (frame.params as { name: string }).name);
+      const kernel = async () => (await probe())!.kernel;
+      const preview = async (name: string) => (await kernel()).previews.find((shown) => shown.name === name);
+      const visibleTitles = async () => (await kernel()).titles.filter((title) => title.visible).map((title) => title.text);
+      const click = async (target: NonNullable<ProbeInput["kernelClick"]>) =>
+        assert.equal((await probeInput({ kernelClick: target }))?.clicked, "clicked", JSON.stringify(target));
+      await post({ type: "send", text: "variables", images: [] });
+      await idle();
+      await waitFor(async () => (await probe())?.toggles.some((toggle) => toggle.visible && toggle.text === "3"), "pastille des trois variables");
+      // Défaut 4 : listes repliées, aucune commande : aucun titre à l'écran.
+      assert.deepEqual(await visibleTitles(), [], "aucun titre, listes repliées");
+      await click({ pill: "variables" });
+      await waitFor(async () => (await visibleTitles()).includes("Agent's REPL variables"), "liste des variables ouverte");
+      assert.deepEqual(await visibleTitles(), ["Agent's REPL variables"], "« Running servers » absent, aucune commande");
+      await click({ variable: "beta" });
+      await click({ variable: "gamma" });
+      await waitFor(async () => (await preview("beta"))?.text === "2" && (await preview("gamma"))?.text === "3", "aperçus de beta et gamma");
+      // Défaut 3 : un second clic referme l'aperçu.
+      await click({ variable: "gamma" });
+      await waitFor(async () => (await preview("gamma"))?.visible === false, "aperçu de gamma refermé par un second clic", 3000);
+      await click({ variable: "gamma" });
+      await waitFor(async () => (await preview("gamma"))?.visible, "aperçu de gamma rouvert");
+      // Défaut 1, comme le journal du contrôle : liste refermée, cellule lancée, liste rouverte : les
+      // aperçus ouverts (beta, gamma) sont redemandés et refusés (`busy`) ; pendant la redemande (1,5 s),
+      // un clic sur alpha dit « occupé » en moins d'une seconde.
+      await click({ pill: "variables" });
+      await waitFor(async () => (await visibleTitles()).length === 0, "liste refermée", 3000);
+      await post({ type: "send", text: "cellule lente", images: [] });
+      await idle();
+      const from = asked().length;
+      await click({ pill: "variables" });
+      await waitFor(() => ["beta", "gamma"].every((name) => asked().slice(from).includes(name)), "aperçus ouverts redemandés");
+      await sleep(300);
+      const clickedAt = Date.now();
+      await click({ variable: "alpha" });
+      await waitFor(async () => (await preview("alpha"))?.text === "Shown once the agent's code is done", "aperçu d'alpha : occupé", 3000);
+      const took = Date.now() - clickedAt;
+      assert.ok(took < 1000, `« occupé » affiché ${took} ms après le clic`);
+      assert.ok(asked().slice(from).includes("alpha"), "aperçu d'alpha demandé pendant la cellule");
+      // Défaut 2 : après la cellule, la valeur coupée : aperçu borné qui défile, marque de coupe visible en bas.
+      await waitFor(async () => (await preview("alpha"))?.text.startsWith("[0, ..., 124]"), "aperçu d'alpha après la cellule", 8000);
+      const alpha = (await preview("alpha"))!;
+      assert.ok(alpha.height < 200, `aperçu borné : ${alpha.height} px`);
+      assert.ok(alpha.scrolls, "l'aperçu défile");
+      assert.equal(alpha.last, "…", "marque de coupe en dernière ligne");
+      assert.ok(alpha.lastVisible, "marque de coupe visible, aperçu défilé jusqu'en bas");
+      for (const stack of (await kernel()).stacks) assert.ok(stack.height <= 300, `liste bornée : ${stack.height} px`);
+      await click({ pill: "variables" });
+    },
+  ],
 ];
 
 export async function run(): Promise<void> {

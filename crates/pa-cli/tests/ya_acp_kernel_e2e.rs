@@ -20,6 +20,9 @@
 //! T40. The variables a cell made, listed at its end, and previewed.
 //! T40b. The variables are read off the cell queue, while a cell runs (answered in under a
 //!       second); a preview is refused with `busy` until the cell ends.
+//! T40c. Guard (Yusuf's control, defect 1, §Q.15): a command left running, the view shown, then one
+//!       turn of two slow cells: a preview asked during the second cell is refused with `busy` in
+//!       under a second.
 //! T41. What the model receives is the same with and without the panel's reads (a guard); its
 //!      positive control: the same comparator sees a changed prompt, system prompt or tool.
 //! T42. Neither a provider key in the daemon's environment nor a key stored in `auth.json` reaches
@@ -931,6 +934,44 @@ fn the_variables_are_read_while_a_cell_runs_and_a_preview_waits_for_it() {
         result_of(&after, "the preview after the cell"),
         &json!({ "preview": "2", "style": "code", "truncated": false })
     );
+}
+
+/// T40c (guard, §Q.15): the case of Yusuf's control. A server left running and the view shown,
+/// then one turn of two slow cells; a preview of the variable they make, asked during the second
+/// cell, is refused with `busy` in under a second, before that cell ends.
+#[test]
+fn a_preview_during_the_second_slow_cell_of_a_turn_is_busy_at_once() {
+    let server = "import sys\nh = bash(f'exec {sys.executable} -u -m http.server 0 --bind 127.0.0.1')\nx = 41";
+    let slow = |tag: &str| {
+        format!("import time\nslow = 1\nopen('{tag}', 'w').write('x')\ntime.sleep(4)\nopen('{tag}-end', 'w').write('x')")
+    };
+    let mut client = Client::spawn(
+        &json!({ "engine": "faux", "responses": [
+            cell("call-1", server),
+            { "text": "server left running" },
+            cell("call-2", &slow("first")),
+            cell("call-3", &slow("second")),
+            { "text": "slept twice" },
+        ] }),
+        &[],
+        |_| {},
+    );
+    let (session_id, _) = client.open_session();
+    client.ask(&session_id, "start a server");
+    client.watch(&session_id, true);
+    let prompt = client.prompt(&session_id, "sleep twice");
+    wait_file(&client.path("second"));
+    let asked_at = Instant::now();
+    let busy = client.call(PREVIEW, &json!({ "sessionId": session_id, "name": "slow" }));
+    let took = asked_at.elapsed();
+    assert_eq!(details(&busy), "busy", "{busy}");
+    assert!(
+        !client.path("second-end").exists(),
+        "answered while the second cell runs"
+    );
+    assert!(took < Duration::from_secs(1), "answered at once: {took:?}");
+    let answered = client.wait_response(prompt);
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
 }
 
 /// T41 (guard, accepted as such, §Q.12): the same two prompts in two sessions of one workspace,
