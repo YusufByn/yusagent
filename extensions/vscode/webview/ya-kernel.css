@@ -85,7 +85,7 @@ body.vscode-high-contrast-light .dock {
    The kernel's pills over its end (.dock > .kernel-collapse): at the end,
    it still stops over their band, as far from it as from the box. */
 .screen:has(> .dock > .kernel-collapse.is-shown) .transcript {
-  padding-bottom: calc(22px + 27px + 16px);
+  padding-bottom: calc(22px + 26px + 16px); /* ticket 48 (PR B) : pastilles de 26 px */
 }
 
 /* Laid over the conversation's end, at the top of the dock (.dock): the
@@ -116,7 +116,7 @@ body.vscode-high-contrast-light .dock {
   bottom: 100%;
   left: 0;
   z-index: 0;
-  height: calc(16px + 27px + 16px);
+  height: calc(16px + 26px + 16px); /* ticket 48 (PR B) : pastilles de 26 px */
   pointer-events: none;
   content: "";
   background: linear-gradient(transparent, var(--ya-bg) 24px);

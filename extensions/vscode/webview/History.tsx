@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { Draft, HistoryState, SavedChat } from "../src/protocol";
-import { IconCheck, IconSearch, IconTrash } from "./icons";
+import { IconSearch, IconTrash } from "./icons";
 import { Popover } from "./Popover";
 import { post } from "./vscode";
 
@@ -9,7 +9,6 @@ const SEARCH_FROM = 8;
 const DAY_MS = 86_400_000;
 
 const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
 /**
@@ -19,12 +18,29 @@ const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }
  * working in the background turns in its time's place; one done there,
  * unseen, has a dot before its time. Delete comes with a row's hover and
  * asks once more, in place.
+ * yusAgent (ticket 48, PR B) : d'après `History.dc.html` : groupes Today, Yesterday, Last week, Older ;
+ * « current » à la place de la coche ; ↑ ↓ passent d'une ligne à l'autre, ⏎ ouvre, Esc ferme (touches
+ * affichées en bas).
  */
 export function HistoryMenu({ history, draft, onClose }: { history: HistoryState; draft: Draft; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   // Read again each time the menu opens.
   useEffect(() => post({ type: "listChats" }), []);
+  // yusAgent (ticket 48) : ↑ ↓ d'une ligne à l'autre, d'où que parte le focus ; ⏎ sur une ligne l'ouvre (bouton).
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(".history-menu .menu-row"));
+      if (rows.length === 0) return;
+      event.preventDefault();
+      const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+      const step = event.key === "ArrowDown" ? 1 : rows.length - 1;
+      rows[at < 0 ? (event.key === "ArrowDown" ? 0 : rows.length - 1) : (at + step) % rows.length].focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   const { chats } = history;
   const words = query.trim().toLowerCase();
@@ -49,60 +65,74 @@ export function HistoryMenu({ history, draft, onClose }: { history: HistoryState
       ) : (
         <p className="menu-title">History</p>
       )}
-      <ul className="menu-list" aria-label="Conversations">
-        {shown.map((chat) => (
-          <li key={chat.id} className="history-row" onMouseLeave={() => setConfirming(null)}>
-            <button
-              className="menu-row"
-              type="button"
-              onClick={() => {
-                if (!chat.current) post({ type: "openChat", id: chat.id, draft });
-                onClose();
-              }}
-            >
-              <span className={chat.title ? "menu-row-name" : "menu-row-name is-untitled"}>{title(chat)}</span>
-              {chat.current ? (
-                <IconCheck className="menu-check" />
-              ) : chat.mark === "working" ? (
-                <span className="spinner history-mark" aria-label="Working" />
-              ) : (
-                <>
-                  {chat.mark === "unread" && <span className="history-dot history-mark" aria-label="Done" />}
-                  <span className="history-when">{when(chat.updated)}</span>
-                </>
-              )}
-            </button>
-            {!chat.current &&
-              (confirming === chat.id ? (
-                <button
-                  className="history-delete is-confirm"
-                  type="button"
-                  autoFocus
-                  onClick={() => {
-                    setConfirming(null);
-                    post({ type: "deleteChat", id: chat.id });
-                  }}
-                >
-                  Delete
-                </button>
-              ) : (
-                <button
-                  className="history-delete"
-                  type="button"
-                  aria-label={`Delete ${title(chat)}`}
-                  onClick={() => setConfirming(chat.id)}
-                >
-                  <IconTrash />
-                </button>
+      {GROUPS.map((name) => {
+        const rows = shown.filter((chat) => group(chat.updated) === name);
+        if (rows.length === 0) return null;
+        return (
+          <Fragment key={name}>
+            <p className="history-group">{name}</p>
+            <ul className="menu-list" aria-label={name}>
+              {rows.map((chat) => (
+                <li key={chat.id} className="history-row" onMouseLeave={() => setConfirming(null)}>
+                  <button
+                    className="menu-row"
+                    type="button"
+                    onClick={() => {
+                      if (!chat.current) post({ type: "openChat", id: chat.id, draft });
+                      onClose();
+                    }}
+                  >
+                    <span className={chat.title ? "menu-row-name" : "menu-row-name is-untitled"}>{title(chat)}</span>
+                    {chat.current ? (
+                      <span className="history-when is-current">current</span>
+                    ) : chat.mark === "working" ? (
+                      <span className="spinner history-mark" aria-label="Working" />
+                    ) : (
+                      <>
+                        {chat.mark === "unread" && <span className="history-dot history-mark" aria-label="Done" />}
+                        <span className="history-when">{when(chat.updated)}</span>
+                      </>
+                    )}
+                  </button>
+                  {!chat.current &&
+                    (confirming === chat.id ? (
+                      <button
+                        className="history-delete is-confirm"
+                        type="button"
+                        autoFocus
+                        onClick={() => {
+                          setConfirming(null);
+                          post({ type: "deleteChat", id: chat.id });
+                        }}
+                      >
+                        Delete
+                      </button>
+                    ) : (
+                      <button
+                        className="history-delete"
+                        type="button"
+                        aria-label={`Delete ${title(chat)}`}
+                        onClick={() => setConfirming(chat.id)}
+                      >
+                        <IconTrash />
+                      </button>
+                    ))}
+                </li>
               ))}
-          </li>
-        ))}
-      </ul>
+            </ul>
+          </Fragment>
+        );
+      })}
       {history.error && <p className="menu-empty is-error">{history.error}</p>}
       {!history.error && chats === null && <p className="menu-empty">Reading…</p>}
       {chats?.length === 0 && <p className="menu-empty">No conversation yet in this folder.</p>}
       {chats && chats.length > 0 && shown.length === 0 && (
         <p className="menu-empty">No conversation matches “{query.trim()}”.</p>
+      )}
+      {chats && chats.length > 0 && (
+        <p className="history-keys">
+          <kbd>↑</kbd> <kbd>↓</kbd> navigate · <kbd>⏎</kbd> open · <kbd>esc</kbd> close
+        </p>
       )}
     </Popover>
   );
@@ -112,13 +142,22 @@ function title(chat: SavedChat): string {
   return chat.title ?? "Untitled";
 }
 
-/** `14:32` today, `Yesterday`, `Mon` this week, `3 Oct` before. */
+/** yusAgent (ticket 48) : les groupes de `History.dc.html`, plus « Older » au-delà d'une semaine. */
+const GROUPS = ["Today", "Yesterday", "Last week", "Older"] as const;
+
+function group(updated: number): (typeof GROUPS)[number] {
+  const today = new Date().setHours(0, 0, 0, 0);
+  if (updated >= today) return "Today";
+  if (updated >= today - DAY_MS) return "Yesterday";
+  if (updated >= today - 7 * DAY_MS) return "Last week";
+  return "Older";
+}
+
+/** `14:32` today and yesterday (their group says the day), `3 Oct` before. */
 function when(updated: number): string {
   if (!updated) return "";
   const date = new Date(updated);
   const today = new Date().setHours(0, 0, 0, 0);
-  if (updated >= today) return TIME.format(date);
-  if (updated >= today - DAY_MS) return "Yesterday";
-  if (updated >= today - 6 * DAY_MS) return WEEKDAY.format(date);
+  if (updated >= today - DAY_MS) return TIME.format(date);
   return DATE.format(date);
 }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { SessionConfig } from "../src/protocol";
 import { reducedMotion } from "./motion";
+import { IconChevronDown } from "./icons"; // yusAgent (ticket 48, PR B)
 import { Popover } from "./Popover";
 import { post } from "./vscode";
 
@@ -23,21 +24,8 @@ const chipLabel = (level: string) => (level === "xhigh" ? "XHigh" : effortLabel(
 
 const SOFT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-/** The reasoning effort as rising bars, one per level, lit up to `at`. */
-function Gauge({ count, at }: { count: number; at: number }) {
-  return (
-    <span className="gauge" aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <span
-          key={i}
-          className={i <= at ? "gauge-bar is-lit" : "gauge-bar"}
-          // From a quarter of the height for the lowest level to full for the highest.
-          style={{ height: `${count > 1 ? 25 + (75 * i) / (count - 1) : 100}%` }}
-        />
-      ))}
-    </span>
-  );
-}
+// yusAgent (ticket 48, PR B) : la jauge de la puce (`Gauge`, barres montantes) retirée : la puce dit le
+// niveau seul, comme les maquettes.
 
 /** Whether there is a level to choose: a model with a single one (`high` alone) has its effort fixed. */
 export const pickable = (effort: Effort) => effort.levels.length > 1;
@@ -59,7 +47,7 @@ export function EffortPicker({
     return (
       <div className="picker effort-picker">
         <span className="chip is-idle" data-tip="Reasoning effort: fixed for this model">
-          <Gauge count={effort.levels.length} at={effort.levels.indexOf(effort.current)} />
+          {/* yusAgent (ticket 48, PR B) : le libellé seul (« high »), comme les maquettes. */}
           <span className="chip-label">{chipLabel(effort.current)}</span>
         </span>
       </div>
@@ -82,8 +70,9 @@ export function EffortPicker({
         data-menu-trigger="effort"
         onClick={onToggle}
       >
-        <Gauge count={effort.levels.length} at={effort.levels.indexOf(effort.current)} />
+        {/* yusAgent (ticket 48, PR B) : le libellé seul (« high »), comme les maquettes. */}
         <span className="chip-label">{chipLabel(effort.current)}</span>
+        <IconChevronDown className="chip-chevron" />
       </button>
     </div>
   );

@@ -119,12 +119,12 @@ function resolvedColor(element: Element, variable: string): string {
 }
 
 /** Ticket 48 : les éléments d'une demande `ProbeLook` (voir `Look`). */
-function lookAt({ selector, text, style = [], colors = [] }: ProbeLook): Look {
+function lookAt({ selector, text, style = [], colors = [], pseudo }: ProbeLook): Look {
   const found = Array.from(document.querySelectorAll(selector)).filter((element) => text === undefined || (element.textContent ?? "").includes(text));
   return {
     selector,
     items: found.map((element) => {
-      const computed = getComputedStyle(element);
+      const computed = getComputedStyle(element, pseudo);
       return {
         text: (element as HTMLElement).innerText ?? element.textContent ?? "",
         content: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
@@ -244,7 +244,9 @@ function clickElement(button: HTMLElement | undefined): Probe["clicked"] {
   return "clicked";
 }
 
-function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick, toEnd, toTop, loadFonts }: ProbeInput): void {
+function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick, toEnd, toTop, loadFonts, width }: ProbeInput): void {
+  // Ticket 48 (PR B, contrôle de Yusuf) : un panneau étroit, sans redimensionner la vue.
+  if (width !== undefined) document.body.style.maxWidth = width === null ? "" : `${width}px`;
   // Ticket 48 : comme un texte qui utilise ces polices ; leur état se lit ensuite dans `Probe.fonts`.
   for (const family of loadFonts ?? []) void document.fonts.load(`16px "${family}"`).catch(() => undefined);
   if (toTop) {

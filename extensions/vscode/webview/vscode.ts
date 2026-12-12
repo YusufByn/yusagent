@@ -8,16 +8,34 @@ declare function acquireVsCodeApi(): {
 
 const api = acquireVsCodeApi();
 
-/** What the panel keeps when VS Code hides and rebuilds it: the text being written. */
-type Saved = { draft?: string };
+/**
+ * What the panel keeps when VS Code hides and rebuilds it: the text being written ; yusAgent (ticket
+ * 48, PR B) : la vue Simple ou Details, gardée ici seulement (jamais envoyée à l'hôte ni à l'agent).
+ */
+type Saved = { draft?: string; view?: View };
+
+/** yusAgent (ticket 48) : la vue de l'écran. */
+export type View = "simple" | "details";
+
+function saved(): Saved {
+  return (api.getState() as Saved | undefined) ?? {};
+}
 
 export function savedDraft(): string {
-  const saved = api.getState() as Saved | undefined;
-  return typeof saved?.draft === "string" ? saved.draft : "";
+  const { draft } = saved();
+  return typeof draft === "string" ? draft : "";
 }
 
 export function saveDraft(text: string): void {
-  api.setState({ draft: text } satisfies Saved);
+  api.setState({ ...saved(), draft: text } satisfies Saved);
+}
+
+export function savedView(): View {
+  return saved().view === "details" ? "details" : "simple";
+}
+
+export function saveView(view: View): void {
+  api.setState({ ...saved(), view } satisfies Saved);
 }
 
 export function post(message: WebviewMessage): void {

@@ -4,7 +4,7 @@
 //   « Revert », refus (fichier absent, « Declined », le tour s'arrête), texte `[user-reverted]` dans
 //   le message suivant (fichier de session), Stop pendant une cellule ;
 // - ticket 30 : sans réglage `permissions`, la conversation s'ouvre en auto (défaut du binaire),
-//   étiquette discrète « auto · no sandbox », cellule exécutée sans demande ;
+//   ligne sous la saisie « Acts without asking · no sandbox » (ticket 48, Q5), cellule exécutée sans demande ;
 // - session 2 (auto) : étiquette, cellule exécutée sans demande ; tour lancé par l'agent (avis
 //   `[bash-done]`, ticket 25) ouvert par `turnStart` et fermé sur `responseBoundary`, message suivant
 //   envoyé tout de suite ; suppression pure par `edit()` après un emoji, puis « Revert » (ticket 26 :
@@ -55,9 +55,12 @@ const temp = process.env.YUSAGENT_E2E_TMP as string;
 const binary = process.env.YUSAGENT_E2E_BINARY as string;
 const script = process.env.PRIME_AGENT_FAUX_SCRIPT as string;
 const SLOW = 90_000;
-const BOX = "Allow this Python cell to run?";
+// Ticket 48 (PR B) : titre de la carte de permission (« this command? » ou « this Python cell? »).
+const BOX = "Allow yusAgent to run this";
 // Ticket 30 (C1, option B) : l'étiquette discrète de « auto » sans sandbox, comme le TUI.
-const AUTO_BADGE = "auto · no sandbox";
+// Ticket 48 (PR B, Q5) : texte de la ligne sous la saisie en auto.
+const AUTO_BADGE = "Acts without asking · no sandbox";
+const MANUAL_LABEL = "Asks before each action";
 const OLD_BANNER = "Mode auto sans sandbox";
 const SETTINGS = () => join(home, ".yusagent", "settings.json");
 
@@ -761,12 +764,12 @@ const x3Tests: [string, () => Promise<void>][] = [
         const s = (await state()).session;
         return s?.kind === "open" && permissionsOf(s.config) === "manual";
       }, "permissions = manual", SLOW);
-      await shows("manual", "étiquette manual");
+      await shows(MANUAL_LABEL, "étiquette manual");
       await post({ type: "send", text: "x3 manuel", images: [] });
       await answer("call-x3m", "allow-once");
       await idle();
       assert.ok(existsSync(join(workspace, "x3m.txt")), "cellule exécutée après l'accord");
-      await userClicks("manual", "Run tool calls without asking (no sandbox)");
+      await userClicks(MANUAL_LABEL, "Run tool calls without asking (no sandbox)");
       await waitFor(async () => {
         const s = (await state()).session;
         return s?.kind === "open" && permissionsOf(s.config) === "auto";

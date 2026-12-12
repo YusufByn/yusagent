@@ -345,3 +345,84 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
 - **À traiter en PR B** :
   - « Worked · N cells » sans durée sur un tour rejoué : attendu, la durée n'est pas rejouée ;
   - le texte d'un tour lancé par l'agent est en retrait par rapport aux autres réponses.
+
+## 10. PR B (écran)
+
+### 10.1 Push 1 : tests seuls, rouges
+
+- **e2e** (`test/e2e/suite.ts`, « ticket 48 (PR B) ») :
+  - en-tête de 48 px : orbe de 22 px, « yusAgent » en Geist 14,5 px/600, bascule Simple / Details, puis History, Providers, Settings, New conversation en icônes de 32 px (Q2) ;
+  - bascule : classe `is-simple` / `is-details` sur `.screen`, aucune trame vers l'agent qui la mentionne ;
+  - bloc d'état Working (scénario `travaille` : une cellule `bash('pytest -q')` qui tourne jusqu'à Stop) : surtitre de 11,5 px/600 en capitales à `--ya-work-text`, titre en Geist 28 px « Running pytest -q », détail « Step 1 · 0:ss », trait de 2 px dont le segment de 38 % court en 1,6 s, lueur de 400 px en haut à droite ; « Stopped » après Stop ;
+  - Paused (scénario `lent`) : « Waiting for your OK », « Nothing runs until you answer », trait plein à `--ya-wait` ; carte de permission en verre (flou, coins ≥ 14 px), titre « Allow yusAgent to run this Python cell? », note de la maquette, code en JetBrains Mono, Allow / Decline de 40 px, Allow plein, touches « y allow · n or esc decline » ;
+  - Done (scénario `carte`) : « Finished in N seconds », « 1 step · 2 files changed », trait plein à `--ya-done` ;
+  - saisie en verre (coins de 18 px, flou), bouton rond de 32 px, puces de 26 px, effort sans jauge ; ligne de 10,5 px sous la saisie, « Acts without asking · no sandbox » en auto, « Asks before each action » en manuel (Q5) ;
+  - bulle de l'utilisateur à droite, coins 14 / 14 / 4 / 14 px, à la largeur de son texte ;
+  - texte d'un tour sans cellule (lancé par l'agent ou non) aligné sur la réponse d'un tour avec cellules (note de Yusuf, §9.5) ;
+  - historique d'après `History.dc.html` : groupes Today / Yesterday / Last week, « current », touches affichées, ↓ d'une ligne à l'autre ;
+  - panneau du kernel : pastilles de 26 px bordées, liste ouverte en verre (coins de 16 px).
+- **Tests existants adaptés** aux décisions : `BOX` (titre de la carte), `AUTO_BADGE` (Q5), « Reject » devient « Decline » (`suite.ts`, `suite-real.ts`).
+- **Cause du retrait** relevé par Yusuf (§9.5), trouvée en lisant le code : un tour sans cellule n'a pas de réponse à part (`answerAt`, `webview/Chat.tsx:648-653`). Tout son contenu reste donc dans `WorkRun` à plat, où la règle `.work-list { padding-left: 8px }` de la PR A (`styles.css`) le décale de 8 px. Un tour lancé par l'agent a rarement une cellule.
+- **Défauts d'avant la PR A, relevés en passant** :
+  - `--ya-accent-rgb`, lue par `readInk` (`webview/Chat.tsx:531-538`) pour l'orbe de travail, n'a jamais été définie sur `body` (seulement sous `.ya-settings`, jusqu'à la PR A) ;
+  - `--ya-mark` (`ya-settings.css`, logos des fournisseurs) n'est définie nulle part.
+  - Corrigés dans le push du code.
+- **Run `ya-extension` 49019942381** (`ff66e7e6a`) :
+  - e2e factice : 28 sur 45 réussis. Les 11 cas de la PR B sont rouges, chacun sur son assertion ou sur l'élément que le code pose. Exemples : « en-tête de 37 px (48) » ; « saisie : coins de 18 px » ; « coins de la bulle » ; « « lancé » à 8.0 px de la réponse d'un tour avec cellules » ; « pastille bordée ».
+  - Rouges aussi, les tests existants qui attendent les nouveaux textes : carte de permission, ligne de Q5.
+  - Deux tests du réveil (ticket 25) suivent « Arrêter », resté sans carte : à revoir au run du code.
+  - e2e vrai binaire : 15 sur 22, les 7 échecs sur les mêmes textes.
+
+### 10.2 Push 2 : le code
+
+- **`src/ya/turn-state.ts`** (nouveau, fonctions pures, tests `test/unit/turn-state.test.ts`) :
+  - `stepTitle` : « Read parser.py », « Running pytest -q », « Changed a.ts » (Q3) ;
+  - `turnState` : Working, Paused, Done, Stopped, Failed (Q1, Q7) ;
+  - textes dérivés, sans planche : un tour fini sans fichier changé dit les étapes seules ; un tour rejoué « Finished » sans durée ; Stopped « Stopped after N seconds » ; Failed « Ended with an error » et la première ligne de l'erreur.
+- **`webview/ya-state.tsx`** (nouveau) : orbe de l'en-tête, bascule (gardée dans `setState` de la webview, `vscode.ts`, jamais envoyée), bloc d'état, trait. Le minuteur part quand la webview voit le tour.
+- **`webview/ya-screen.css`** (nouveau, chargée en dernier) :
+  - couleur d'état par `data-tone` sur l'écran du chat ;
+  - lueur, en-tête, bloc, trait, bulle ;
+  - saisie en verre et ligne de 10,5 px ;
+  - carte de permission ;
+  - historique ;
+  - pastilles et liste du kernel ;
+  - le retrait d'un tour sans cellule annulé.
+- **En-tête en panneau étroit** : les maquettes sont dessinées à 420 px, avec l'historique seul. Avec les trois icônes de Q2, l'en-tête complet demande environ 390 px ; le panneau de la CI en fait 289.
+  - Sous 381 px, le nom s'efface (l'orbe reste ; la barre de titre de VS Code dit « yusAgent ») ;
+  - sous 301 px, icônes de 28 px ;
+  - le test vérifie que rien ne sort du panneau.
+- **Composants** :
+  - `Status.tsx` : ordre de Q2 ;
+  - `Composer.tsx` : le mode passe dans `.ya-under` ;
+  - `Effort.tsx` : puce sans jauge ;
+  - `ya-permission.tsx` : titre, note, « Decline » par le genre de l'option ;
+  - `ya-permissions-menu.tsx` : textes de Q5 et écusson ;
+  - `History.tsx` : groupes, « current », ↑ ↓.
+- **Correctifs d'avant la PR A** : `readInk` lit `--ya-work` ; `--ya-mark: 1` dans les jetons.
+- **Agent factice** : `sessionId: "$current"` devient l'id de la conversation ouverte. « current » suit l'id affiché (`src/history.ts:48`), inconnu avant le lancement.
+- **Run `ya-extension` 49021195403** (`22da3f949`) : e2e factice 42 sur 45, e2e vrai binaire 21 sur 22, tests unitaires 104 sur 104. Les échecs restants viennent des tests, sauf celui de l'historique :
+  - « étiquette manual » (factice et vrai binaire) : les tests des tickets 30 et 31 attendaient encore le texte « manual » ; ils lisent désormais « Asks before each action » (Q5).
+  - « pastille de 24.7 px (26) » : la pastille était mesurée pendant `ya-pill-pop`, une animation d'échelle de 360 ms ; le test attend désormais la fin de l'animation.
+  - « menu de 261 px dans un panneau de 289 px » (test de la PR A sur les titres courts) : la ligne des touches imposait sa largeur au menu. Elle prend maintenant celle des titres et passe à la ligne si besoin (`ya-screen.css`).
+
+### 10.3 Contrôle de Yusuf du 12/12 sur le .vsix du run 49021848222 : deux défauts
+
+- **Run vert précédent** : 17 checks requis verts sur `3030ccdab`. e2e factice 45 sur 45, e2e vrai binaire 22 sur 22.
+- **Contrôle** : conforme sur l'en-tête, Simple / Details, Working, Done, Paused, la carte, la bulle, la saisie, les textes sous la saisie et l'historique.
+- **Défaut 1 : bouton rond coupé à droite en panneau étroit.**
+  - Cause : les puces gardaient leur largeur de texte (`white-space: nowrap`, sans minimum), et rien ne les resserrait.
+  - Test rouge (run 49025374888, `074ca5234`) : « bouton rond de 262 à 294 px, boîte de 12 à 277 px », déjà dans le panneau de 289 px de la CI.
+  - La sonde prend `width` (`max-width` du `body`), qui simule un panneau de 420 à 180 px.
+  - Correctif (`ya-screen.css`) :
+    - le bouton rond, les icônes et l'anneau gardent leur taille ;
+    - les puces à texte se resserrent jusqu'à 48 px (72 px pour le modèle et son logo), texte coupé d'une ellipse ;
+    - plus étroit encore, ce qui ne tient pas passe à la ligne, dans la boîte.
+- **Défaut 2 : la ligne des touches de la carte était cachée.**
+  - Cause : les pastilles du kernel et leur fondu sont posés en absolu au-dessus du dock (`bottom: 100%`), donc sur le bas de la carte.
+  - Test rouge : « ligne des touches (bas à 596 px) au-dessus des pastilles et de leur fondu ». Le fondu se lit par `pseudo: "::before"` dans la sonde.
+  - Correctif : pendant une demande d'accord, les pastilles et leur fondu s'effacent ; ils reviennent après la réponse (vérifié par le test).
+- **Notes pour la suite, hors PR B** :
+  - PR C : symboles de la ligne de métro et vue Details des maquettes (icônes des étapes et Details jugés pauvres).
+  - Ticket à ouvrir : carte de question structurée de l'agent (options A, B, C, D), indépendante du mode de permissions. Elle demande un nouvel outil : préfixe et cache à mesurer.
+  - Logo de l'en-tête fait à part ; l'orbe reste en attendant.

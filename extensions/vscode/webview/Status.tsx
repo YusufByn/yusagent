@@ -1,6 +1,7 @@
 import { useFeatures } from "./ya-features"; // yusAgent
 import { PermissionBox } from "./ya-permission"; // yusAgent (PR 3)
 import { YaBusyContext } from "./ya-cells"; // yusAgent (PR 3, étape 4)
+import { HeadOrb, StateBlock, useScreenState, useView, ViewSwitch } from "./ya-state"; // yusAgent (ticket 48, PR B)
 import { useEffect, useState } from "react";
 import type { AgentState, ChatState, HistoryState, KernelState, Provider, SessionState } from "../src/protocol";
 import { Transcript } from "./Chat";
@@ -55,6 +56,9 @@ export function Status({
   history: HistoryState;
 }) {
   const [browsing, setBrowsing] = useState(false);
+  // yusAgent (ticket 48, PR B) : vue Simple / Details (webview seulement) et état de l'écran.
+  const [view, setView] = useView();
+  const state = useScreenState(chat);
   // yusAgent : entrées masquées tant que le pont ne sert pas leurs méthodes. D4 : étiquette du compositeur (ticket 30).
   const features = useFeatures();
   // The agent lists the conversations: the menu closes when it stops.
@@ -71,10 +75,32 @@ export function Status({
         ? "Conversation not opened"
         : kind && LABELS[kind];
   return (
-    <div className="screen">
+    <div className={`screen is-${view}`} data-tone={state?.tone ?? "none"}>
+      {/* yusAgent (ticket 48, PR B) : la lueur en haut à droite, teintée par l'état. */}
+      {state && <div className="ya-glow" aria-hidden="true" />}
       <header className="topbar">
+        <HeadOrb live={state?.running ?? false} />
         <Wordmark />
+        <span className="topbar-spacer" />
+        <ViewSwitch view={view} onView={setView} />
         <div className="topbar-actions">
+          {/* yusAgent (ticket 48, Q2) : l'historique d'abord, puis Providers, Settings, New conversation. */}
+          <button
+            className={browsing ? "icon-button is-open" : "icon-button"}
+            type="button"
+            aria-label="History"
+            hidden={!features.history}
+            aria-haspopup="menu"
+            aria-expanded={browsing}
+            data-tip={browsing ? undefined : "History"}
+            data-tip-side="below"
+            data-menu-trigger="history"
+            disabled={agent.kind !== "ready"}
+            onClick={() => setBrowsing(!browsing)}
+          >
+            <IconHistory />
+            {history.unread && <span className="icon-dot" />}
+          </button>
           <button
             className="icon-button"
             type="button"
@@ -100,22 +126,6 @@ export function Status({
             <IconSliders />
           </button>
           <button
-            className={browsing ? "icon-button is-open" : "icon-button"}
-            type="button"
-            aria-label="History"
-            hidden={!features.history}
-            aria-haspopup="menu"
-            aria-expanded={browsing}
-            data-tip={browsing ? undefined : "History"}
-            data-tip-side="below"
-            data-menu-trigger="history"
-            disabled={agent.kind !== "ready"}
-            onClick={() => setBrowsing(!browsing)}
-          >
-            <IconHistory />
-            {history.unread && <span className="icon-dot" />}
-          </button>
-          <button
             className="icon-button"
             type="button"
             aria-label="New conversation"
@@ -130,6 +140,7 @@ export function Status({
         </div>
         {browsing && <HistoryMenu history={history} draft={draft} onClose={() => setBrowsing(false)} />}
       </header>
+      {state && <StateBlock state={state} />}
       {/* yusAgent (PR 3, étape 4) : « Revert » grisé pendant un tour. */}
       <YaBusyContext.Provider value={chat.busy}>
       <Transcript chat={chat} editing={editing}>

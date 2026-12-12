@@ -529,10 +529,12 @@ function useInk(): { accent: string; light: boolean } {
 }
 
 function readInk(): { accent: string; light: boolean } {
-  const rgb = getComputedStyle(document.body).getPropertyValue("--ya-accent-rgb").trim().split(/\s+/);
+  // yusAgent (ticket 48, PR B) : la couleur du travail (`ya-tokens.css`). `--ya-accent-rgb` n'était
+  // définie que sous `.ya-settings`, jamais sur `body` : l'orbe recevait `rgb()`.
+  const accent = getComputedStyle(document.body).getPropertyValue("--ya-work").trim();
   const classes = document.body.classList;
   return {
-    accent: `rgb(${rgb.join(", ")})`,
+    accent,
     light: classes.contains("vscode-light") || classes.contains("vscode-high-contrast-light"),
   };
 }

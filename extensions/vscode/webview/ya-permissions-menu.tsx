@@ -3,10 +3,13 @@
 // (`crates/pa-daemon/src/acp/ya_permissions.rs`) ; un choix part par `session/set_config_option`
 // (`configId: "permissions"`), seulement s'il change la valeur. Portée : la conversation, comme
 // `/permissions` du TUI ; le réglage global reste hors de l'extension (D1).
-// - « auto » : `auto · no sandbox`, en couleur d'avertissement, comme le TUI (ticket 30, C1 option B) ;
-// - « manual » : `manual`, discret, pour pouvoir repasser en « auto ».
+// Ticket 48 (PR B, Q5) : dans la ligne de 10,5 px sous la saisie, les textes des maquettes, avec un
+// écusson (barré en auto). Écart à C1 B du ticket 30 (étiquette courte du TUI) ; le CLI garde
+// « auto · no sandbox ».
+// - « auto » : « Acts without asking · no sandbox » ;
+// - « manual » : « Asks before each action ».
 import type { SessionConfig } from "../src/protocol";
-import { IconCheck } from "./icons";
+import { IconCheck, IconShield } from "./icons";
 import { Popover } from "./Popover";
 import { post } from "./vscode";
 
@@ -15,7 +18,7 @@ const TIPS: Record<string, string> = {
   manual: "Permissions: manual. Each tool call asks first.",
 };
 
-const LABELS: Record<string, string> = { auto: "auto · no sandbox", manual: "manual" };
+const LABELS: Record<string, string> = { auto: "Acts without asking · no sandbox", manual: "Asks before each action" };
 
 export function PermissionsMenu({
   permissions,
@@ -55,7 +58,7 @@ export function PermissionsMenu({
         </Popover>
       )}
       <button
-        className={current === "auto" ? "ya-auto-badge" : "ya-manual-badge"}
+        className={current === "auto" ? "ya-permissions-label is-auto" : "ya-permissions-label"}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -64,6 +67,7 @@ export function PermissionsMenu({
         data-tip-align="start"
         onClick={onToggle}
       >
+        <IconShield open={current === "auto"} />
         {LABELS[current] ?? current}
       </button>
     </div>

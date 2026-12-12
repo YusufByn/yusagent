@@ -733,7 +733,14 @@ export type Look = {
 export type LookRect = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 
 /** yusAgent (ticket 48, tests e2e) : des éléments à mesurer (`text` : seulement ceux dont le texte le contient). */
-export type ProbeLook = { selector: string; text?: string; style?: string[]; colors?: string[] };
+export type ProbeLook = {
+  selector: string;
+  text?: string;
+  style?: string[];
+  colors?: string[];
+  /** Ticket 48 (PR B, contrôle de Yusuf) : les styles lus sur ce pseudo-élément (`::before`, `::after`) de l'élément. */
+  pseudo?: "::before" | "::after";
+};
 
 /** yusAgent (PR 3, tests e2e) : voir `probeInput`. */
 export type ProbeInput = {
@@ -766,6 +773,11 @@ export type ProbeInput = {
   loadFonts?: string[];
   /** Ticket 48 : les éléments à mesurer (`Probe.looks`). */
   look?: ProbeLook[];
+  /**
+   * Ticket 48 (PR B, contrôle de Yusuf) : la page ramenée à cette largeur (px, `max-width` du `body`),
+   * comme un panneau étroit ; `null` la rend au panneau.
+   */
+  width?: number | null;
 };
 
 export type WebviewMessage =

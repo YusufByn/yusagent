@@ -7,7 +7,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 
 import type { AgentState, ChatState, KernelState, Look, Probe, ProbeInput, ProbeLook, SessionState, WebviewMessage } from "../../src/protocol";
-import { fixtureFrames, noticesOf, normalize, permissionsOf, received, setScenario, starts, waitFor } from "../helpers";
+import { fixtureFrames, noticesOf, normalize, permissionsOf, received, receivedAll, setScenario, starts, waitFor } from "../helpers";
 
 interface State {
   agent: AgentState;
@@ -43,9 +43,12 @@ async function variableRow(name: string, open: boolean): Promise<void> {
   if ((await kernelPreview(name))?.open !== open) await kernelClick({ variable: name });
   await waitFor(async () => (await kernelPreview(name))?.open === open, `ligne ${name} ${open ? "ouverte" : "fermée"}`, 3000);
 }
-const BOX = "Allow this Python cell to run?";
+// Ticket 48 (PR B) : titre de la carte de permission des maquettes (`MixedPermission.dc.html`).
+const BOX = "Allow yusAgent to run this Python cell?";
 // Ticket 30 (C1, option B) : l'étiquette discrète de « auto » sans sandbox, comme le TUI ; plus de bandeau d'alerte.
-const AUTO_BADGE = "auto · no sandbox";
+// Ticket 48 (PR B, Q5) : textes de la ligne sous la saisie, comme les maquettes (écart à C1 B du ticket 30).
+const AUTO_BADGE = "Acts without asking · no sandbox";
+const MANUAL_LABEL = "Asks before each action";
 const OLD_BANNER = "Mode auto sans sandbox";
 
 /** Contrôle de Yusuf : des clics d'utilisateur, dans l'ordre ; chacun doit atteindre son bouton. */
@@ -68,6 +71,31 @@ async function look(request: ProbeLook, min = 1): Promise<Look["items"]> {
     return items.length >= min ? items : undefined;
   }, `${min} « ${request.selector}${request.text ? ` ${request.text}` : ""} » à l'écran`, 10_000);
 }
+/** Ticket 48 (PR B) : les éléments affichés d'une demande, tout de suite, sans attendre (pour « aucun »). */
+async function lookNow(request: ProbeLook): Promise<Look["items"]> {
+  return (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
+}
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Ticket 48 (PR B) : le bloc d'état et son trait, pour un surtitre attendu, à la couleur d'état `tone`. */
+async function stateBlock(eyebrow: string, tone: "work" | "wait" | "done"): Promise<{ title: string; detail: string; bar: Look["items"][number]; run: Look["items"][number] }> {
+  const [head] = await look({ selector: ".ya-state-eyebrow", text: eyebrow, style: ["font-size", "font-weight", "text-transform", "color"], colors: [`--ya-${tone}-text`] });
+  assert.equal(head.content, eyebrow, "surtitre");
+  assert.equal(head.style["font-size"], "11.5px", "surtitre de 11,5 px");
+  assert.equal(head.style["font-weight"], "600", "surtitre gras");
+  assert.equal(head.style["text-transform"], "uppercase", "surtitre en capitales");
+  assert.equal(head.style.color, head.colors[`--ya-${tone}-text`], `surtitre à la couleur --ya-${tone}-text`);
+  const [title] = await look({ selector: ".ya-state-title", style: ["font-family", "font-size"] });
+  assert.match(title.style["font-family"], /^"?Geist"?(,|$)/, `titre en Geist : ${title.style["font-family"]}`);
+  assert.equal(title.style["font-size"], "28px", "titre de 28 px");
+  const [detail] = await look({ selector: ".ya-state-detail", style: ["font-size"] });
+  assert.equal(detail.style["font-size"], "12.5px", "détail de 12,5 px");
+  const [bar] = await look({ selector: ".ya-state-bar" });
+  assert.ok(Math.abs(bar.rect.height - 2) <= 0.5, `trait de ${bar.rect.height} px (2)`);
+  const [run] = await look({ selector: ".ya-state-bar > i", style: ["background-color", "animation-duration", "animation-name"], colors: [`--ya-${tone}`] });
+  assert.equal(run.style["background-color"], run.colors[`--ya-${tone}`], `trait à la couleur --ya-${tone}`);
+  return { title: title.content, detail: detail.content, bar, run };
+}
+
 /** Les enfants affichés côte à côte sur une même ligne sont espacés d'au moins 3 px (« Workedfor », « Ranls »). */
 function assertSpaced(item: Look["items"][number], what: string): void {
   const children = [...item.children].sort((a, b) => a.left - b.left);
@@ -187,7 +215,7 @@ async function permissionBox(): Promise<void> {
   await probeInput({ atBoxOpen: { click: "Allow", keys: ["y"] } });
   await post({ type: "send", text: "accord", images: [] });
   const box = await shows(BOX, "boîte de permission");
-  for (const part of ["print('accord')", "Allow", "Reject"]) assert.ok(box.includes(part), `boîte : ${part}`);
+  for (const part of ["print('accord')", "Allow", "Decline"]) assert.ok(box.includes(part), `boîte : ${part}`);
   assert.equal((await state()).badge, 1, "badge sur l'icône de la vue");
   let seen = (await probe())!;
   assert.equal(seen.focused, "box", "zone de message vide : la boîte a le focus");
@@ -237,13 +265,13 @@ async function permissionBox(): Promise<void> {
   // Le travail d'un tour fini est replié : on l'ouvre comme un utilisateur.
   await openNewWork(workedBefore);
   await shows("Declined", "carte refusée");
-  // 3. Zone de message non vide : le focus y reste ; le bouton « Reject », actif après 1 s, refuse.
+  // 3. Zone de message non vide : le focus y reste ; le bouton « Decline » (ticket 48), actif après 1 s, refuse.
   assert.equal((await probeInput({ type: "brouillon en cours" }))?.focused, "composer");
   await post({ type: "send", text: "accord", images: [] });
   await shows(BOX, "troisième demande");
   assert.equal((await probe())?.focused, "composer", "zone de message non vide : le focus ne bouge pas");
   await sleep(1_100);
-  await probeInput({ click: "Reject" });
+  await probeInput({ click: "Decline" });
   await idle();
   assert.deepEqual(received(control, lastPid()).find((frame) => frame.id === "ya-permission-4")?.result, {
     outcome: { outcome: "selected", optionId: "reject-once" },
@@ -725,9 +753,9 @@ const tests: [string, () => Promise<void>][] = [
       await permissionsIs("manual");
       await waitFor(() => sets().length === 1, "set_config_option reçu");
       assert.deepEqual(sets()[0].params, { sessionId: "fake-session-1", configId: "permissions", value: "manual" });
-      const shown = await shows("manual", "étiquette manual");
+      const shown = await shows(MANUAL_LABEL, "étiquette manual");
       assert.ok(!shown.includes(AUTO_BADGE), "plus d'étiquette auto");
-      await userClicks("manual", "Run tool calls without asking (no sandbox)");
+      await userClicks(MANUAL_LABEL, "Run tool calls without asking (no sandbox)");
       await permissionsIs("auto");
       await waitFor(() => sets().length === 2, "second set_config_option");
       assert.deepEqual(sets()[1].params, { sessionId: "fake-session-1", configId: "permissions", value: "auto" });
@@ -1080,6 +1108,333 @@ const tests: [string, () => Promise<void>][] = [
       } finally {
         await probeInput({ userClick: "Back" });
       }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : en-tête de 48 px : orbe de 22 px, « yusAgent » en Geist (panneau d'au moins 381 px), bascule Simple / Details, puis History, Providers, Settings, New conversation (Q2), rien hors du panneau",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const [head] = await look({ selector: "header.topbar" });
+      assert.ok(Math.abs(head.rect.height - 48) <= 1, `en-tête de ${head.rect.height} px (48)`);
+      const [orb] = await look({ selector: ".topbar .ya-head-orb" });
+      assert.ok(Math.abs(orb.rect.width - 22) <= 1 && Math.abs(orb.rect.height - 22) <= 1, `orbe de ${orb.rect.width}×${orb.rect.height} px (22)`);
+      // Panneau étroit : sous 381 px, le nom s'efface ; sous 301 px, icônes de 28 px (`ya-screen.css`).
+      const width = (await probe())!.viewport.width;
+      let before = orb.rect.right;
+      if (width > 380) {
+        const [name] = await look({ selector: ".topbar .wordmark", style: ["font-family", "font-size", "font-weight"] });
+        assert.match(name.style["font-family"], /^"?Geist"?(,|$)/, `« yusAgent » en Geist : ${name.style["font-family"]}`);
+        assert.equal(name.style["font-size"], "14.5px", "« yusAgent » de 14,5 px");
+        assert.equal(name.style["font-weight"], "600", "« yusAgent » gras");
+        assert.ok(orb.rect.right <= name.rect.left, "orbe, puis nom");
+        before = name.rect.right;
+      } else {
+        assert.equal((await lookNow({ selector: ".topbar .wordmark" })).length, 0, `panneau de ${width} px : le nom s'efface`);
+      }
+      const size = width > 300 ? 32 : 28;
+      const [view] = await look({ selector: '.topbar [role="group"][aria-label="View"]' });
+      const [simple] = await look({ selector: '.topbar [aria-label="View"] button[aria-pressed="true"]' });
+      const [details] = await look({ selector: '.topbar [aria-label="View"] button[aria-pressed="false"]' });
+      assert.equal(simple.content, "Simple", "Simple choisi par défaut");
+      assert.equal(details.content, "Details", "Details à la demande");
+      assert.ok(before <= view.rect.left, "puis la bascule");
+      assert.ok(orb.rect.left >= 0, "orbe dans le panneau");
+      let left = view.rect.right;
+      for (const label of ["History", "Providers", "Settings", "New conversation"]) {
+        const [icon] = await look({ selector: `.topbar button[aria-label="${label}"]` });
+        assert.ok(Math.abs(icon.rect.width - size) <= 1 && Math.abs(icon.rect.height - size) <= 1, `${label} : ${icon.rect.width}×${icon.rect.height} px (${size})`);
+        assert.ok(icon.rect.left >= left - 0.5, `${label} à droite de ce qui le précède`);
+        assert.ok(icon.rect.right <= width, `${label} dans le panneau (bord droit à ${icon.rect.right.toFixed(0)} px sur ${width})`);
+        left = icon.rect.right;
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : bascule Simple / Details côté interface seulement : classe de l'écran, aucune trame vers l'agent",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await look({ selector: ".screen.is-simple" });
+      const before = receivedAll(control).length;
+      await userClicks("Details");
+      await look({ selector: ".screen.is-details" });
+      await look({ selector: '.topbar [aria-label="View"] button[aria-pressed="true"]', text: "Details" });
+      await userClicks("Simple");
+      await look({ selector: ".screen.is-simple" });
+      await pause(300);
+      const after = receivedAll(control).slice(before);
+      assert.deepEqual(after.filter((frame) => /simple|details/i.test(JSON.stringify(frame))), [], "la bascule ne part jamais vers l'agent");
+    },
+  ],
+  [
+    "ticket 48 (PR B) : bloc d'état Working : surtitre, titre = étape en cours, « Step 1 · m:ss » ; trait qui court, lueur de 400 px ; « Stopped » après Stop",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      try {
+        const block = await stateBlock("Working", "work");
+        assert.equal(block.title, "Running pytest -q", "titre : l'étape en cours");
+        assert.match(block.detail, /^Step 1 · 0:\d\d$/, `détail : ${block.detail}`);
+        assert.equal(block.run.style["animation-duration"], "1.6s", "segment qui court en 1,6 s");
+        assert.ok(Math.abs(block.run.rect.width - block.bar.rect.width * 0.38) <= 2, `segment de ${block.run.rect.width.toFixed(0)} px sur ${block.bar.rect.width.toFixed(0)} (38 %)`);
+        const [glow] = await look({ selector: ".ya-glow" });
+        const width = (await probe())!.viewport.width;
+        assert.ok(Math.abs(glow.rect.width - 400) <= 1 && Math.abs(glow.rect.height - 400) <= 1, `lueur de ${glow.rect.width}×${glow.rect.height} px (400)`);
+        assert.ok(glow.rect.top < 0 && glow.rect.right > width, "lueur en haut à droite, débordant du panneau");
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      const [stopped] = await look({ selector: ".ya-state-eyebrow", text: "Stopped" });
+      assert.equal(stopped.content, "Stopped", "surtitre après Stop");
+    },
+  ],
+  [
+    "ticket 48 (PR B) : Paused et carte de permission en verre : « Waiting for your OK », Allow / Decline de 40 px, code en mono, touches affichées",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "lent", images: [] });
+      try {
+        const block = await stateBlock("Paused", "wait");
+        assert.equal(block.title, "Waiting for your OK");
+        assert.equal(block.detail, "Nothing runs until you answer");
+        assert.ok(Math.abs(block.run.rect.width - block.bar.rect.width) <= 1, "trait plein en Paused");
+        const [card] = await look({ selector: 'section.ya-permission[aria-label="Permission request"]', style: ["backdrop-filter", "border-top-left-radius"] });
+        assert.match(card.style["backdrop-filter"], /blur\(/, `carte en verre : ${card.style["backdrop-filter"]}`);
+        assert.ok(parseFloat(card.style["border-top-left-radius"]) >= 14, `coins de la carte : ${card.style["border-top-left-radius"]}`);
+        const [heading] = await look({ selector: ".ya-permission-title" });
+        assert.equal(heading.content, BOX);
+        const [note] = await look({ selector: ".ya-permission-note" });
+        assert.equal(note.content, "It runs on your computer, with your access. There is no sandbox.");
+        const [code] = await look({ selector: ".ya-permission-code", style: ["font-family"] });
+        assert.match(code.style["font-family"], /^"?JetBrains Mono"?(,|$)/, `code en mono : ${code.style["font-family"]}`);
+        const buttons = await look({ selector: ".ya-permission-actions button", style: ["background-color"], colors: ["--vscode-foreground"] }, 2);
+        assert.deepEqual(buttons.map((button) => button.content), ["Allow", "Decline"]);
+        for (const button of buttons) assert.ok(Math.abs(button.rect.height - 40) <= 1, `${button.content} de ${button.rect.height} px (40)`);
+        assert.equal(buttons[0].style["background-color"], buttons[0].colors["--vscode-foreground"], "Allow plein");
+        const [keys] = await look({ selector: ".ya-permission-keys" });
+        assert.equal(keys.content, "y allow · n or esc decline", "touches de la boîte (C3), affichées");
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : Done : « Finished in N seconds », « 1 step · 2 files changed », trait plein à la couleur de fin",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "carte", images: [] });
+      await idle();
+      const block = await stateBlock("Done", "done");
+      assert.match(block.title, /^Finished in \d+ seconds?$/, `titre : ${block.title}`);
+      assert.equal(block.detail, "1 step · 2 files changed");
+      assert.ok(Math.abs(block.run.rect.width - block.bar.rect.width) <= 1, "trait plein en Done");
+    },
+  ],
+  [
+    "ticket 48 (PR B) : saisie en verre (rayon 18, flou), bouton rond de 32 px, puces de 26 px, effort sans jauge ; ligne de 10,5 px sous la saisie (Q5)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const [box] = await look({ selector: ".composer", style: ["border-top-left-radius", "backdrop-filter"] });
+      assert.equal(box.style["border-top-left-radius"], "18px", "saisie : coins de 18 px");
+      assert.match(box.style["backdrop-filter"], /blur\(/, `saisie en verre : ${box.style["backdrop-filter"]}`);
+      const [send] = await look({ selector: ".composer .send", style: ["border-top-left-radius"] });
+      assert.ok(Math.abs(send.rect.width - 32) <= 1 && Math.abs(send.rect.height - 32) <= 1, `bouton de ${send.rect.width}×${send.rect.height} px (32)`);
+      assert.ok(parseFloat(send.style["border-top-left-radius"]) >= 16, "bouton rond");
+      for (const chip of await look({ selector: ".composer-bar .chip" })) assert.ok(Math.abs(chip.rect.height - 26) <= 1, `puce « ${chip.content} » de ${chip.rect.height} px (26)`);
+      assert.equal((await lookNow({ selector: ".effort-picker .gauge" })).length, 0, "effort : le libellé seul, sans jauge");
+      const [line] = await look({ selector: ".ya-under", style: ["font-size"] });
+      assert.equal(line.style["font-size"], "10.5px", "ligne de 10,5 px");
+      assert.ok(line.rect.top >= box.rect.bottom, "sous la saisie");
+      const [mode] = await look({ selector: ".ya-under button", text: "Acts without asking" });
+      assert.equal(mode.content, AUTO_BADGE);
+    },
+  ],
+  [
+    "ticket 48 (PR B) : en manuel, la ligne sous la saisie dit « Asks before each action » (Q5)",
+    async () => {
+      setScenario(control, { permissions: "manual" });
+      await post({ type: "restartAgent" });
+      await ready();
+      try {
+        const [mode] = await look({ selector: ".ya-under button", text: "Asks before each action" });
+        assert.equal(mode.content, "Asks before each action");
+      } finally {
+        setScenario(control, {});
+        await post({ type: "restartAgent" });
+        await ready();
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : bulle de l'utilisateur à droite, coins de 14, 14, 4 et 14 px",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "bonjour", images: [] });
+      await idle();
+      const [bubble] = await look({
+        selector: ".user-message",
+        style: ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
+      });
+      const radii = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"].map((name) => bubble.style[name]);
+      assert.deepEqual(radii, ["14px", "14px", "4px", "14px"], "coins de la bulle");
+      const [transcript] = await look({ selector: ".transcript" });
+      assert.ok(transcript.rect.right - bubble.rect.right <= 24, "bulle à droite");
+      assert.ok(bubble.rect.left - transcript.rect.left >= 48, "bulle à la largeur de son texte");
+    },
+  ],
+  [
+    "ticket 48 (PR B) : texte d'un tour sans cellule, lancé par l'agent ou non, aligné sur la réponse d'un tour avec cellules (contrôle de Yusuf du 12/12)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "en-têtes", images: [] });
+      await idle();
+      await post({ type: "send", text: "réveil", images: [] });
+      await shows("réveil fini", "réponse du tour lancé par l'agent");
+      await idle();
+      const [answer] = await look({ selector: ".turn .md", text: "fait" });
+      for (const text of ["lancé", "réveil fini"]) {
+        const [other] = await look({ selector: ".turn .md", text });
+        assert.ok(Math.abs(other.rect.left - answer.rect.left) <= 1, `« ${text} » à ${(other.rect.left - answer.rect.left).toFixed(1)} px de la réponse d'un tour avec cellules`);
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : historique d'après History.dc.html : groupes Today, Yesterday, Last week ; « current » ; touches affichées ; ↓ passe à la ligne suivante",
+    async () => {
+      const day = 86_400_000;
+      setScenario(control, {
+        sessions: [
+          { sessionId: "$current", title: "Fix parser", updatedAt: new Date().toISOString() },
+          { sessionId: "h-1", title: "Explain leases", updatedAt: new Date(Date.now() - day).toISOString() },
+          { sessionId: "h-2", title: "Refactor ACP client", updatedAt: new Date(Date.now() - 3 * day).toISOString() },
+        ],
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        await userClicks("History");
+        const groups = await look({ selector: ".history-menu .history-group" }, 3);
+        assert.deepEqual(groups.map((group) => group.content), ["Today", "Yesterday", "Last week"], "groupes");
+        const [current] = await look({ selector: ".history-menu .history-when", text: "current" });
+        assert.equal(current.content, "current", "la conversation du panneau : « current »");
+        const [keys] = await look({ selector: ".history-menu .history-keys" });
+        assert.match(keys.content, /↑ ↓ navigate.*⏎ open.*esc close/, `touches : ${keys.content}`);
+        await probeInput({ keys: ["ArrowDown"] });
+        const [first] = await look({ selector: ".history-menu .menu-row:focus" });
+        assert.ok(first.content.startsWith("Fix parser"), `↓ : première ligne (${first.content})`);
+        await probeInput({ keys: ["ArrowDown"] });
+        const [second] = await look({ selector: ".history-menu .menu-row:focus" });
+        assert.ok(second.content.startsWith("Explain leases"), `↓ : ligne suivante (${second.content})`);
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        setScenario(control, {});
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : panneau du kernel accordé : pastilles de 26 px bordées comme les puces, liste ouverte en verre",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "serveur", images: [] });
+      await idle();
+      // Mesurée une fois son apparition finie (`ya-pill-pop`, une échelle de 360 ms).
+      const pill = await waitFor(async () => {
+        const [shown] = await lookNow({ selector: ".kernel-pill", style: ["border-top-width"] });
+        return shown && Math.abs(shown.rect.height - 26) <= 1 ? shown : undefined;
+      }, "pastille de 26 px une fois apparue", 5_000);
+      assert.equal(pill.style["border-top-width"], "1px", "pastille bordée");
+      await kernelClick({ pill: "commands" });
+      try {
+        const [stack] = await look({ selector: ".kernel-stack", style: ["backdrop-filter", "border-top-left-radius"] });
+        assert.match(stack.style["backdrop-filter"], /blur\(/, `liste en verre : ${stack.style["backdrop-filter"]}`);
+        assert.equal(stack.style["border-top-left-radius"], "16px", "coins de 16 px");
+      } finally {
+        await kernelClick({ pill: "commands" });
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : bouton Envoyer / Stop entier dans la boîte de saisie, quelle que soit la largeur du panneau (contrôle de Yusuf du 12/12, défaut 1)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      /** Chaque bouton rond entier dans la boîte, et la boîte dans la page, à chaque largeur. */
+      const inside = async (what: string, count: number) => {
+        for (const width of [420, 380, 340, 300, 260, 220, 180]) {
+          await probeInput({ width });
+          const [box] = await look({ selector: ".composer" });
+          const sends = await look({ selector: ".composer .send" }, count);
+          assert.ok(box.rect.right <= width + 0.5, `${what}, ${width} px : boîte jusqu'à ${box.rect.right.toFixed(0)} px`);
+          for (const send of sends) {
+            const name = send.content || "bouton rond";
+            assert.ok(send.rect.left >= box.rect.left - 0.5 && send.rect.right <= box.rect.right - 1, `${what}, ${width} px : ${name} de ${send.rect.left.toFixed(0)} à ${send.rect.right.toFixed(0)} px, boîte de ${box.rect.left.toFixed(0)} à ${box.rect.right.toFixed(0)} px`);
+            assert.ok(Math.abs(send.rect.width - 32) <= 1, `${what}, ${width} px : bouton de ${send.rect.width.toFixed(1)} px (32)`);
+          }
+        }
+      };
+      try {
+        await probeInput({ type: "un message" });
+        await inside("au repos, texte tapé (Send)", 1);
+        await probeInput({ width: null, type: "" });
+        await post({ type: "send", text: "travaille", images: [] });
+        await look({ selector: ".ya-state-eyebrow", text: "Working" });
+        await probeInput({ type: "un autre" });
+        await inside("pendant un tour, texte tapé (Stop et Send)", 2);
+      } finally {
+        await probeInput({ width: null, type: "" });
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR B) : carte de permission entière, ni sous les pastilles du kernel ni sous leur fondu ; pastilles revenues après la réponse (contrôle de Yusuf du 12/12, défaut 2)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "serveur", images: [] });
+      await idle();
+      await look({ selector: ".dock > .kernel-collapse.is-shown .kernel-pill" });
+      await post({ type: "send", text: "lent", images: [] });
+      try {
+        const [keys] = await look({ selector: ".ya-permission-keys" });
+        // Ce que le dock pose au-dessus de lui : les pastilles, et leur fondu (`.dock::before`).
+        const [dock] = await look({ selector: ".dock" });
+        const band = await waitFor(async () => {
+          const pills = await lookNow({ selector: ".dock > .kernel-collapse" });
+          const [fade] = (await probeInput({ look: [{ selector: ".dock", pseudo: "::before", style: ["opacity", "height"] }] }))?.looks?.[0]?.items ?? [];
+          const pillsTop = pills.length > 0 && pills[0].rect.height > 0 ? pills[0].rect.top : Infinity;
+          const fadeTop = fade && parseFloat(fade.style.opacity) > 0 ? dock.rect.top - parseFloat(fade.style.height) : Infinity;
+          const top = Math.min(pillsTop, fadeTop);
+          return keys.rect.bottom <= top + 0.5 ? { top } : undefined;
+        }, `ligne des touches (bas à ${keys.rect.bottom.toFixed(0)} px) au-dessus des pastilles et de leur fondu`, 3_000);
+        assert.ok(band.top >= keys.rect.bottom - 0.5);
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      await look({ selector: ".dock > .kernel-collapse.is-shown .kernel-pill" });
     },
   ],
 ];
