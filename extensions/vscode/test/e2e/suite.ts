@@ -32,6 +32,17 @@ const visibleTitles = async () => (await probe())!.kernel.titles.filter((title) 
 const kernelPreview = async (name: string) => (await probe())!.kernel.previews.find((shown) => shown.name === name);
 const kernelClick = async (target: NonNullable<ProbeInput["kernelClick"]>) =>
   assert.equal((await probeInput({ kernelClick: target }))?.clicked, "clicked", JSON.stringify(target));
+/** La liste des trois variables ouverte ou fermée (pastille « 3 »), quel que soit l'état laissé avant. */
+async function variablesList(open: boolean): Promise<void> {
+  const expanded = async () => (await probe())?.toggles.find((toggle) => toggle.text === "3")?.expanded;
+  if ((await expanded()) !== open) await kernelClick({ pill: "variables" });
+  await waitFor(async () => (await expanded()) === open, `liste des variables ${open ? "ouverte" : "fermée"}`, 3000);
+}
+/** La ligne d'une variable ouverte ou fermée, quel que soit l'état laissé avant. */
+async function variableRow(name: string, open: boolean): Promise<void> {
+  if ((await kernelPreview(name))?.open !== open) await kernelClick({ variable: name });
+  await waitFor(async () => (await kernelPreview(name))?.open === open, `ligne ${name} ${open ? "ouverte" : "fermée"}`, 3000);
+}
 const BOX = "Allow this Python cell to run?";
 // Ticket 30 (C1, option B) : l'étiquette discrète de « auto » sans sandbox, comme le TUI ; plus de bandeau d'alerte.
 const AUTO_BADGE = "auto · no sandbox";
@@ -745,30 +756,32 @@ const tests: [string, () => Promise<void>][] = [
       await post({ type: "send", text: "variables", images: [] });
       await idle();
       await waitFor(async () => (await probe())?.toggles.some((toggle) => toggle.visible && toggle.text === "3"), "pastille des trois variables");
+      await variablesList(false);
+      await sleep(500); // la fin du repli (420 ms)
       assert.deepEqual(await visibleTitles(), [], "aucun titre, listes repliées");
-      await kernelClick({ pill: "variables" });
-      await waitFor(async () => (await visibleTitles()).includes("Agent's REPL variables"), "liste des variables ouverte");
+      await variablesList(true);
+      await sleep(500);
       assert.deepEqual(await visibleTitles(), ["Agent's REPL variables"], "« Running servers » absent, aucune commande");
-      await kernelClick({ pill: "variables" });
-      await waitFor(async () => (await visibleTitles()).length === 0, "liste refermée", 3000);
+      await variablesList(false);
     },
   ],
   [
     "panneau du kernel (ticket 43, PR 4, défaut 3) : un second clic sur une variable referme son aperçu",
     async () => {
-      await kernelClick({ pill: "variables" });
+      await variablesList(true);
+      await variableRow("gamma", false);
       await kernelClick({ variable: "gamma" });
       await waitFor(async () => (await kernelPreview("gamma"))?.visible && (await kernelPreview("gamma"))?.text === "3", "aperçu de gamma");
       await kernelClick({ variable: "gamma" });
       await waitFor(async () => (await kernelPreview("gamma"))?.visible === false, "aperçu de gamma refermé par un second clic", 3000);
-      await kernelClick({ pill: "variables" });
+      await variablesList(false);
     },
   ],
   [
     "panneau du kernel (ticket 43, PR 4, défaut 2) : aperçu long borné, qui défile, marque de coupe visible en bas ; liste bornée",
     async () => {
-      await kernelClick({ pill: "variables" });
-      await kernelClick({ variable: "alpha" });
+      await variablesList(true);
+      await variableRow("alpha", true);
       await waitFor(async () => (await kernelPreview("alpha"))?.text.startsWith("[0, ..., 124]"), "aperçu d'alpha");
       await sleep(500); // la fin de l'ouverture (360 ms)
       const alpha = (await kernelPreview("alpha"))!;
@@ -777,8 +790,8 @@ const tests: [string, () => Promise<void>][] = [
       assert.equal(alpha.last, "…", "marque de coupe en dernière ligne");
       assert.ok(alpha.lastVisible, "marque de coupe visible, aperçu défilé jusqu'en bas");
       for (const stack of (await probe())!.kernel.stacks) assert.ok(stack.height <= 300, `liste bornée : ${stack.height} px`);
-      await kernelClick({ variable: "alpha" });
-      await kernelClick({ pill: "variables" });
+      await variableRow("alpha", false);
+      await variablesList(false);
     },
   ],
   [
@@ -791,15 +804,16 @@ const tests: [string, () => Promise<void>][] = [
       // Comme le journal du contrôle : beta et gamma ouverts, liste refermée, cellule lancée, liste
       // rouverte : beta et gamma redemandés, refusés (`busy`), redemandés 1,5 s plus tard ; entre-temps,
       // un clic sur alpha.
-      await kernelClick({ pill: "variables" });
-      await kernelClick({ variable: "beta" });
-      await kernelClick({ variable: "gamma" });
+      await variablesList(true);
+      await variableRow("alpha", false);
+      await variableRow("beta", true);
+      await variableRow("gamma", true);
       await waitFor(async () => (await kernelPreview("beta"))?.text === "2" && (await kernelPreview("gamma"))?.text === "3", "aperçus de beta et gamma");
-      await kernelClick({ pill: "variables" });
+      await variablesList(false);
       await post({ type: "send", text: "cellule lente", images: [] });
       await idle();
       const from = asked().length;
-      await kernelClick({ pill: "variables" });
+      await variablesList(true);
       await waitFor(() => ["beta", "gamma"].every((name) => asked().slice(from).includes(name)), "aperçus ouverts redemandés");
       await sleep(300);
       const clickedAt = Date.now();
@@ -809,7 +823,7 @@ const tests: [string, () => Promise<void>][] = [
       assert.ok(took < 1000, `« occupé » affiché ${took} ms après le clic`);
       assert.ok(asked().slice(from).includes("alpha"), "aperçu d'alpha demandé pendant la cellule");
       await waitFor(async () => (await kernelPreview("alpha"))?.text.startsWith("[0, ..., 124]"), "aperçu d'alpha après la cellule", 8000);
-      await kernelClick({ pill: "variables" });
+      await variablesList(false);
     },
   ],
 ];

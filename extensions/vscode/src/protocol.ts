@@ -653,7 +653,7 @@ export type Probe = {
   kernel: {
     titles: { text: string; visible: boolean }[];
     stacks: { height: number }[];
-    previews: { name: string; text: string; visible: boolean; height: number; scrolls: boolean; last: string; lastVisible: boolean }[];
+    previews: { name: string; open: boolean; text: string; visible: boolean; height: number; scrolls: boolean; last: string; lastVisible: boolean }[];
   };
   /** PR 3 : l'issue du dernier `userClick`. */
   clicked?: "clicked" | "inert" | "covered" | "missing";

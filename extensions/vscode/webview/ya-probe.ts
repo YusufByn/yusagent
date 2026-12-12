@@ -128,6 +128,7 @@ function kernelProbe(): Probe["kernel"] {
       preview.scrollTop = scrolled;
       return {
         name: preview.closest(".kernel-row-inner")?.querySelector(".kernel-vname")?.textContent ?? "",
+        open: preview.closest(".kernel-row-inner")?.classList.contains("is-open") ?? false,
         text: lines.map((line) => line.textContent ?? "").join("\n"),
         visible: onScreen(preview),
         height: preview.getBoundingClientRect().height,
