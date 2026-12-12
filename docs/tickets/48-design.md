@@ -559,3 +559,41 @@ Chaque PR suit le même ordre : tests rouges d'abord, puis le code, la CI verte,
 - **Q-C4, dernier point de la pastille** : je le lis comme « dernière étape, à la couleur d'état du tour » (vert pour Done, rouge pour Failed). À confirmer.
 - **Q-C5, plage de `read()`** : vraie plage (« Lines 30 to 89 ») ou texte de la maquette ?
 - **Q-C6, options du pont** (durée au rejeu, sortie en direct) : maintenant en PR à part, plus tard, ou pas du tout ?
+
+### 11.7 Réponses de Yusuf (12/12) et plan arrêté
+
+- **Q-C1** : un texte de l'agent entre deux étapes est une étape sans symbole, sur la ligne. La réflexion est masquée en Simple et repliée en Details.
+- **Q-C2** : pour une commande réussie, la durée seule.
+- **Q-C3** : pas d'Undo pendant le tour, ni grisé ni visible, jusqu'à la fin du tour.
+- **Q-C4** : le dernier point de la pastille prend la couleur d'état du tour, la même que le bloc d'état de la PR B (Done, Failed, Stopped…).
+- **Q-C5** : la plage vient de la sortie de `read()`, par les numéros de la première et de la dernière ligne rendues, pas des arguments. Fichier vide ou offset au-delà de la fin : pas de plage.
+  - Conséquence : sans sortie numérotée (le texte rangé dans une variable sans `print`), pas de plage non plus. Avec plusieurs `read()` dans la cellule, pas de plage (on ne sait pas à quel fichier sont les numéros).
+- **Q-C6** : options du pont hors PR C, notées au ticket 49 (`docs/tickets/49-pont-etapes.md`). Au rejeu, mieux vaut aucune durée de cellule qu'une valeur fausse.
+  - La durée mesurée par l'extension ne vaut donc que pour une cellule vue en direct (`loading` faux, `src/chat.ts:151`).
+  - Une commande garde sa durée vraie au rejeu : celle des `bash()` (`BashRun.durationMs`), que le pont rejoue.
+- **Undo par fichier (C2)** :
+  - seulement si le fichier est identique à l'instantané `fin` de ce tour ; sinon, pas d'Undo sur la carte (ancien tour, fichier changé depuis par un tour suivant ou à la main). Ce cas sera testé en rouge d'abord ;
+  - un fichier créé pendant le tour part à la corbeille, comme « Rejeter » ;
+  - instantanés coupés (pas de git, plafonds) : pas d'Undo ;
+  - le texte `[user-reverted]` existant est gardé.
+- **C1 détaillé**, sur la vue Simple seulement : la vue Details garde le rendu actuel jusqu'à C3, ce qui laisse le code et la sortie accessibles entre-temps.
+  - **Modèle pur `src/ya/steps.ts`** :
+    - les étapes d'un tour : cellules, plus les textes et notices placés avant la dernière cellule ; ce qui suit la dernière cellule est la réponse, hors de la ligne ;
+    - pour chaque étape : symbole, état (fini, erreur, en cours, en attente, refusé, jamais lancé), titre, détail, liens.
+  - **Titres** (Q3) :
+    - passé quand l'étape est finie, présent quand elle tourne, impératif quand elle attend (« Run npm ») ;
+    - pour une commande, le programme seul (« pytest »), sans préfixe `VAR=…` ni `cd … &&` ;
+    - « Edited » et « Wrote » deviennent « Changed » et « Created ».
+  - **Détails** :
+    - « Lines A to B » ;
+    - « Ended with an error » (cellule en erreur, ou un `bash()` au code de sortie non nul), plus la durée si on la connaît ;
+    - « N s » pour une commande réussie ;
+    - « +2 −1 lines | See changes Undo », avec Undo seulement une fois le tour fini et « Rejeter » possible ;
+    - « 0:14 so far » pour l'étape en cours ;
+    - « Waiting for you » à la couleur d'état ;
+    - « Declined » ; « Not run ».
+  - **Show output** : seulement une fois l'étape finie, quand elle a une sortie. Il ouvre l'onglet existant (`openCell`).
+  - **Jetons de la maquette** :
+    - `--line` → `--ya-line-strong`, `--border` → `--ya-line`, `--hair` → `--ya-hair` ;
+    - `--red-ring` → `--ya-error`, `--red` → `--ya-error-text`, `--green` → `--ya-done-text` ;
+    - couleur d'état → `--ya-st` / `--ya-st-text` de l'écran (PR B).
