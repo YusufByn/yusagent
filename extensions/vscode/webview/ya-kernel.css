@@ -29,7 +29,8 @@
  * défilent. Seuls changements : noms d'identité passés à yusAgent (`--uh-*` en `--ya-*`, `uh-*` en
  * `ya-*` pour les animations) ; les variables de couleur qu'elles lisent, sur `body` chez
  * Unharnessed, sont posées sur `.dock` (racine de la zone de message, `Composer.tsx`), avec
- * `--ya-flash` et l'animation `ya-fade-in`, définies ailleurs dans sa feuille.
+ * `--ya-flash`, l'animation `ya-fade-in` et `position: relative` de `.dock`, définis ailleurs
+ * dans sa feuille.
  */
 
 .dock {
@@ -102,6 +103,12 @@ body.vscode-high-contrast-light .dock {
 .kernel-collapse > div {
   min-height: 0;
   overflow: hidden;
+}
+
+/* yusAgent : la règle `.dock` d'Unharnessed (styles.css, « .dock { position: relative; … } »), sans
+   laquelle le panneau, posé en absolu au-dessus du dock, se place hors de la vue. */
+.dock {
+  position: relative;
 }
 
 /* Laid over the conversation's end, at the top of the dock (.dock): the
