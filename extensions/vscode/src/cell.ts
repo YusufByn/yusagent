@@ -86,8 +86,11 @@ export function readCell(source: string): Cell {
   if (viewed) return { kind: "view", files: [...views] };
   const searches = (command: string | undefined) => command !== undefined && SH_SEARCH.test(command.trim());
   const shell = commands.find((command) => !searches(command));
-  if (commands.length > 0 && !commands.every(searches)) return withCommand({ kind: "shell", files: [] }, shell);
-  if (commands.length > 0 || PY_SEARCH.test(code)) return withCommand({ kind: "search", files: [] }, commands[0]);
+  // yusAgent (ticket 48, Q3) : une cellule qui lance des commandes se titre « Ran <commande> », même
+  // `ls`, `rg` ou `find` (Unharnessed la titrait « Searched ») ; la commande montrée reste la première
+  // qui ne cherche pas. « Searched » : la recherche en Python seulement (`glob`, `os.walk`…).
+  if (commands.length > 0) return withCommand({ kind: "shell", files: [] }, shell ?? commands[0]);
+  if (PY_SEARCH.test(code)) return { kind: "search", files: [] };
   if (read) return { kind: "read", files: [...reads] };
   return { kind: "python", files: [] };
 }

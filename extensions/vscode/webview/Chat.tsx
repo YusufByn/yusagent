@@ -29,7 +29,7 @@ import {
 } from "./icons";
 import { AuthFailure } from "./ya-auth"; // yusAgent (ticket 40)
 import { ThinkingOrb } from "./ya-orb"; // yusAgent : bouchon du paquet thinking-orbs
-import { BashRuns, exitMeta, FileEdits } from "./ya-cells"; // yusAgent (PR 3)
+import { BashRuns, exitMeta, FileEdits, SEP } from "./ya-cells"; // yusAgent (PR 3 ; ticket 48 : SEP)
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
 import { Markdown } from "./Markdown";
@@ -667,14 +667,21 @@ function WorkRun({ items, folded, ms, children }: { items: TurnItem[]; folded: b
       <div className="work-head-wrap" inert={!folded}>
         <div>
           <button className="work-head" type="button" data-no-press aria-expanded={open} onClick={() => setOpen(!open)}>
+            {/* yusAgent (ticket 48) : les espaces sont dans le texte, pas seulement dans la mise en
+                page : « Worked for 4s · 1 cell » se copie et se lit ainsi (contrôle de Yusuf du 12/12). */}
             <span className="work-verb">Worked</span>
-            {ms !== undefined && <span>for {took(ms)}</span>}
+            {ms !== undefined && (
+              <>
+                {" "}
+                <span>for {took(ms)}</span>
+              </>
+            )}
             <span className="call-meta">
-              <span className="sep">·</span>
+              <span className="sep">{SEP}</span>
               {tools.length} cell{tools.length === 1 ? "" : "s"}
               {tools.some(changes) && (
                 <>
-                  <span className="sep">·</span>
+                  <span className="sep">{SEP}</span>
                   <Changed tools={tools} />
                 </>
               )}
@@ -726,7 +733,7 @@ function CallRun({ items, start, end, running }: { items: TurnItem[]; start: num
             <span className="call-lead">
               <IconPython className="call-icon" />
               <span className="call-verb">Ran</span>
-            </span>
+            </span>{" "}
             <span className="call-target">
               {tools.length} Python cell{tools.length === 1 ? "" : "s"}
             </span>
@@ -814,7 +821,7 @@ function ToolCall({ tool, live, waiting }: { tool: Tool; live: boolean; waiting:
         <span className="call-lead">
           <Icon className="call-icon" />
           <span className="call-verb">{verbs[state]}</span>
-        </span>
+        </span>{" "}
         {!tool.cell ? (
           <span className="call-target">{tool.title}</span>
         ) : files.length > 0 ? (
@@ -833,11 +840,12 @@ function ToolCall({ tool, live, waiting }: { tool: Tool; live: boolean; waiting:
         ) : (
           <span className="call-target is-mono">{tool.cell.command ?? gist(tool.input)}</span>
         )}
+        {meta.length > 0 && " "}
         {meta.length > 0 && (
           <span className="call-meta">
             {meta.map((part, at) => (
               <Fragment key={at}>
-                {at > 0 && <span className="sep">·</span>}
+                {at > 0 && <span className="sep">{SEP}</span>}
                 {part}
               </Fragment>
             ))}

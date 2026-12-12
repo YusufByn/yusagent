@@ -256,6 +256,23 @@ async function onPrompt(id, text) {
       });
       return finish(id);
     }
+    // Ticket 48 : deux cellules de suite (un `bash()`, puis du Python), puis la réponse : le tour fini
+    // se replie en « Worked for … · 2 cells », les cellules en « Ran 2 Python cells », la première
+    // carte lit « Ran ls ».
+    case "en-têtes": {
+      update({ sessionUpdate: "tool_call", toolCallId: "call-h1", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code: "await bash('ls')" } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-h1",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: "a.txt\n" } }],
+        _meta: { "_yus/bashRuns": [{ command: "ls", exitCode: 0, output: "a.txt\n", durationMs: 4 }] },
+      });
+      update({ sessionUpdate: "tool_call", toolCallId: "call-h2", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code: "print(2)" } });
+      update({ sessionUpdate: "tool_call_update", toolCallId: "call-h2", status: "completed" });
+      chunk("fait");
+      return finish(id);
+    }
     // PR 3 : une cellule refusée, comme le pont la termine (`failed`, texte fixe), puis fin du tour (D7).
     case "refus":
       update({ sessionUpdate: "tool_call", toolCallId: "call-r", title: "Python cell", kind: "execute", status: "pending", rawInput: { code: "await bash('rm -rf build')" } });
@@ -759,8 +776,9 @@ function onMessage(message) {
       });
     case "session/load":
       return fail(id, -32602, "Invalid params", { details: "The fake agent loads no conversation." });
+    // Ticket 48 : `scenario.sessions`, les conversations listées (`sessionId`, `title`, `updatedAt`).
     case "session/list":
-      return respond(id, { sessions: [] });
+      return respond(id, { sessions: scenario.sessions ?? [] });
     case "_yus/sessions/delete":
       return respond(id, {});
     case "session/prompt": {

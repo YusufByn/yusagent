@@ -2,6 +2,8 @@
 !dist/extension.js
 !dist/webview/main.js
 !dist/webview/main.css
+!dist/webview/*.woff2
+!media/fonts/*-OFL.txt
 !media/icon.svg
 !package.json
 !README.md

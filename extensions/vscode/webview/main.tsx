@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./powder";
 import "./ya-probe"; // yusAgent : sonde des tests e2e
+import "./ya-tokens.css"; // yusAgent (ticket 48, PR A) : jetons du thème, couleurs d'état, polices ; avant les autres feuilles
 import "./styles.css";
 import "./ya-settings.css"; // yusAgent (ticket 31) : les écrans Settings, règles d'Unharnessed
 import "./ya-providers.css"; // yusAgent (ticket 40) : écrans Providers et SignIn, règles d'Unharnessed

@@ -2884,3 +2884,21 @@ Sur le même binaire :
    - « dernière ligne » se lit en entier, au-dessus des pastilles et de leur fondu, avec un peu d'espace ;
    - remonter puis redescendre à la molette : le défilement va jusqu'à « dernière ligne ».
 4. **Liste ouverte**, comportement d'Unharnessed, pour information : avec la liste des variables ouverte, elle se pose par-dessus la fin de la conversation. Une fois refermée, « dernière ligne » se lit de nouveau.
+
+### Q.16 Contrôle du défaut 6, merge de la PR #100, build de `main`, fin du ticket 43 (12/12/2026)
+
+**Contrôle de Yusuf du défaut 6** (`.vsix` du run `ya-extension` 48980851829, binaire `d87237fd1`) : conforme. « dernière ligne » est lisible au-dessus des pastilles, et le défilement va jusqu'en bas. Écart accepté par Yusuf : le comportement d'Unharnessed est gardé, une liste ouverte recouvre la fin de la conversation (`Kernel.tsx` inchangé).
+
+**Merge** :
+- `gh pr checks 100 --required` sur `d306e8d4e`, dernier commit de la PR : 17 checks requis verts, aucun sauté ;
+- PR mergée le 12/12/2026 à 14:43:55 UTC avec `--match-head-commit d306e8d4e59493cdd3542084a3f5311d57898bc0`, sur l'ordre « merge » de Yusuf ;
+- `main` = `0e920445ad2c53b520e227e7f78bc26989f37523` ;
+- compte rendu : https://github.com/YusufByn/yusagent/pull/100#issuecomment-7653520131.
+
+**Build macOS de `main`** : run `ya-build-macos-arm64` 48987132825 (`workflow_dispatch`, `0e920445a`), vert (artefact `yusagent-aarch64-apple-darwin-0e920445ad2c53b520e227e7f78bc26989f37523`).
+
+**Tickets ouverts à part** (branches poussées, comme le ticket 45) :
+- ticket 46, `ya-46-bash-timeout-serveurs` (`55d390e46`) : le délai de 600 s de `bash()` du prompt v2 tue un serveur lancé sans `persistent=True`. Unharnessed a le même délai pour tout `bash()`. Constat et choix plus tard ;
+- ticket 47, `ya-47-coche-commande` (`8f194f64f`) : le ✓ d'une ligne de commande veut dire « terminée avec le code 0 », pas « écoute ». Chez Unharnessed, sa feuille le masque tant que la commande tourne. Il restait affiché au contrôle sur `58d75fcbd`, faute de `ya-kernel.css`. À confirmer à l'écran.
+
+**Ticket 43 terminé** : PR #97 (PR 1), #98 (3a), #99 (3b) et #100 (PR 4) mergées. La suite est la passe de design.

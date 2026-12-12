@@ -27,44 +27,11 @@
  * à « The waiting messages ») pour ses classes, reprises telles quelles, sans passe de design :
  * listes et aperçus repliés tant qu'ils sont fermés, liste bornée à 300 px et aperçu à 136 px, qui
  * défilent. Seuls changements : noms d'identité passés à yusAgent (`--uh-*` en `--ya-*`, `uh-*` en
- * `ya-*` pour les animations) ; les variables de couleur qu'elles lisent, sur `body` chez
- * Unharnessed, sont posées sur `.dock` (racine de la zone de message, `Composer.tsx`), avec
- * `--ya-flash`, l'animation `ya-fade-in` et `position: relative` de `.dock`, définis ailleurs
- * dans sa feuille.
+ * `ya-*` pour les animations) ; `--ya-flash`, l'animation `ya-fade-in` et `position: relative`
+ * de `.dock`, définis ailleurs dans sa feuille.
+ * Ticket 48 (PR A) : plus de palette fixe sur `.dock` ; les couleurs viennent des jetons de
+ * `ya-tokens.css`, et `rgb(var(--…-rgb) / a)` devient un `color-mix`.
  */
-
-.dock {
-  --ya-bg: #1a1a1b;
-  --ya-raised: #222223;
-  --ya-ink-rgb: 236 236 238;
-  --ya-text: #ececee;
-  --ya-muted: rgb(var(--ya-ink-rgb) / 0.56);
-  --ya-faint: rgb(var(--ya-ink-rgb) / 0.34);
-  --ya-tint: rgb(var(--ya-ink-rgb) / 0.06);
-  --ya-tint-strong: rgb(var(--ya-ink-rgb) / 0.1);
-  --ya-line: rgb(var(--ya-ink-rgb) / 0.06);
-  --ya-highlight: rgb(255 255 255 / 0.04);
-  --ya-accent: #86defc;
-  --ya-accent-rgb: 134 222 252;
-  --ya-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --ya-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --ya-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-body.vscode-light .dock,
-body.vscode-high-contrast-light .dock {
-  --ya-bg: #f3f3f4;
-  --ya-raised: #ffffff;
-  --ya-ink-rgb: 20 20 22;
-  --ya-text: #141416;
-  --ya-highlight: rgb(255 255 255 / 0);
-  --ya-accent: #0a7fc2;
-  --ya-accent-rgb: 10 127 194;
-}
-
-body.vscode-high-contrast:not(.vscode-high-contrast-light) .dock {
-  --ya-line: rgb(var(--ya-ink-rgb) / 0.45);
-}
 
 .dock {
   /* The light that runs through a count or a name that changes. */
@@ -241,11 +208,11 @@ body.vscode-high-contrast-light .kernel-tray {
 }
 
 .kernel-pill.st-running .kernel-logo {
-  filter: drop-shadow(0 0 1px rgb(var(--ya-accent-rgb) / 0.36)) drop-shadow(0 0 4px rgb(var(--ya-accent-rgb) / 0.135));
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--ya-accent) 36%, transparent)) drop-shadow(0 0 4px color-mix(in srgb, var(--ya-accent) 13.5%, transparent));
 }
 
 .kernel-pill.st-running:hover .kernel-logo {
-  filter: drop-shadow(0 0 1px rgb(var(--ya-accent-rgb) / 0.54)) drop-shadow(0 0 5px rgb(var(--ya-accent-rgb) / 0.27));
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--ya-accent) 54%, transparent)) drop-shadow(0 0 5px color-mix(in srgb, var(--ya-accent) 27%, transparent));
 }
 
 .kernel-count {
@@ -374,13 +341,13 @@ body.vscode-high-contrast-light .kernel-tray {
   font: 500 11px var(--ya-mono);
   color: var(--ya-accent);
   text-decoration: none;
-  background: rgb(var(--ya-accent-rgb) / 0.13);
+  background: color-mix(in srgb, var(--ya-accent) 13%, transparent);
   border-radius: 999px;
   transition: background-color 200ms var(--ya-soft);
 }
 
 .kernel-port:hover {
-  background: rgb(var(--ya-accent-rgb) / 0.24);
+  background: color-mix(in srgb, var(--ya-accent) 24%, transparent);
 }
 
 .kernel-time {

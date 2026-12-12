@@ -30,6 +30,8 @@
  * `Providers.tsx`, de `SignIn.tsx` et du bloc d'échec d'auth), dont les variables de couleur et
  * les animations servent ici ; ses variables passées en `--ya-*`, son animation de rotation en
  * `ya-spin`. Aucun `url()` ni police chargée.
+ * Ticket 48 (PR A) : couleurs des jetons de `ya-tokens.css` (`rgb(var(--…-rgb) / a)` devient un
+ * `color-mix`) ; bouton principal plein.
  */
 
 @keyframes ya-spin {
@@ -39,6 +41,8 @@
 }
 
 /* Controls: pills. The main action is a soft cyan; the others stay quiet. */
+/* yusAgent (ticket 48, PR A) : l'action principale devient le bouton plein des maquettes (le texte du
+   thème en fond, comme `.button` du chat) ; les autres restent discrètes. */
 
 .ya-settings .button {
   display: inline-flex;
@@ -49,18 +53,18 @@
   padding: 0 16px 0 14px;
   font-size: 12.5px;
   font-weight: 500;
-  color: rgb(var(--ya-accent-rgb) / 0.95);
+  color: var(--ya-on-ink);
   cursor: pointer;
-  background: rgb(var(--ya-accent-rgb) / 0.13);
+  background: var(--ya-ink);
   border: 0;
-  border-radius: 999px;
+  border-radius: 10px;
   transition:
     color 220ms var(--ya-soft),
     background-color 220ms var(--ya-soft);
 }
 
 .ya-settings .button:hover:not(:disabled) {
-  background: rgb(var(--ya-accent-rgb) / 0.2);
+  background: color-mix(in srgb, var(--ya-ink) 86%, var(--ya-bg));
 }
 
 .ya-settings .button:disabled {
@@ -80,11 +84,11 @@
 
 .ya-settings .button.is-danger {
   color: var(--ya-danger);
-  background: rgb(var(--ya-danger-rgb) / 0.12);
+  background: color-mix(in srgb, var(--ya-danger) 12%, transparent);
 }
 
 .ya-settings .button.is-danger:hover:not(:disabled) {
-  background: rgb(var(--ya-danger-rgb) / 0.18);
+  background: color-mix(in srgb, var(--ya-danger) 18%, transparent);
 }
 
 .ya-settings .button.is-end {
@@ -190,7 +194,7 @@
 }
 
 .ya-settings .link:focus-visible {
-  outline: 2px solid rgb(var(--ya-accent-rgb) / 0.5);
+  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
   outline-offset: 3px;
   border-radius: 4px;
 }

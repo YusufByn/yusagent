@@ -121,3 +121,13 @@ test("cellOfRuns : l'en-tête montre la commande sortie en erreur (contrôle de 
   assert.equal(cellOfRuns({ kind: "shell", files: [] }, runs).command, "false");
   assert.equal(cellOfRuns({ kind: "shell", files: [] }, [runs[0]]).command, "ls", "aucune en erreur : la première");
 });
+
+test("ticket 48 : une cellule bash() se titre « Ran <commande> », même ls, rg ou find (Q3, contrôle de Yusuf du 12/12)", () => {
+  assert.deepEqual(readCell("r = await bash('ls')"), { kind: "shell", files: [], command: "ls" });
+  for (const code of ["await bash('rg parse src')", "await bash('find . -name \"*.py\"')", "await bash('git ls-files')"]) {
+    assert.equal(readCell(code).kind, "shell", code);
+  }
+  assert.equal(readCell("import glob\nprint(glob.glob('*.py'))").kind, "search", "la recherche en Python reste « Searched »");
+  const runs = [{ command: "ls", exitCode: 0, output: "a\n" }];
+  assert.deepEqual(cellOfRuns({ kind: "search", files: [] }, runs), { kind: "shell", files: [], command: "ls" }, "un bash() réel : « Ran »");
+});

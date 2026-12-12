@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>yusAgent mixed, waiting for permission, details</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050506}
+a{color:#9DB8FF}a:hover{color:#C9D8FF}
+.mx.dark{--bg:#181818;--ink:#ECEDEF;--ink2:#D6D8DC;--mute:#A3A6AD;--faint:#80838B;--hair:rgba(255,255,255,.08);--line:rgba(255,255,255,.16);--soft:rgba(255,255,255,.05);--border:rgba(255,255,255,.10);--on-ink:#0B0C0E;--red:#FFB4A8;--red-ring:#FF8A7A;--green:#9EDDB6;--glass:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));--glass-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 32px rgba(0,0,0,.45);--well:rgba(0,0,0,.35);--glow-a:.16;--red-rgb:255,138,122;--green-rgb:134,211,163;--del-fg:#FFCFC7;--add-fg:#C6EED5;--bar-glow:0 0 12px;--orb-bg:radial-gradient(circle at 34% 30%,#ffffff 0%,rgba(236,240,255,.92) 16%,rgba(170,182,214,.42) 52%,rgba(255,255,255,.04) 78%);--orb-shadow:0 0 12px rgba(205,218,255,.35),inset 0 0 0 .5px rgba(255,255,255,.35)}
+.mx.light{--bg:#FFFFFF;--ink:#0E0E10;--ink2:#3F4046;--mute:#5F6067;--faint:#6B6C72;--hair:#ECECEE;--line:#D4D4D8;--soft:#F4F4F5;--border:#E4E4E7;--on-ink:#FFFFFF;--red:#C4321A;--red-ring:#E5361A;--green:#00874B;--glass:linear-gradient(180deg,#FFFFFF,#FCFCFD);--glass-shadow:0 1px 2px rgba(14,14,16,.04),0 10px 28px rgba(14,14,16,.08);--well:#F4F4F5;--glow-a:.10;--red-rgb:229,54,26;--green-rgb:0,163,91;--del-fg:#8E2B20;--add-fg:#1C5E3A;--bar-glow:0 0 0;--orb-bg:radial-gradient(circle at 34% 30%,#ffffff 0%,#EEF1F8 20%,#A9B2C6 60%,rgba(140,150,175,.35) 82%);--orb-shadow:0 1px 4px rgba(40,50,80,.25),inset 0 0 0 .5px rgba(255,255,255,.8)}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.hd{font-family:Geist,Inter,system-ui,sans-serif}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.orb{position:relative;display:inline-block;flex:none;width:22px;height:22px}
+.orb::before,.orb::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:var(--orb-bg);box-shadow:var(--orb-shadow)}
+.orb::before{top:0;left:0}
+.orb::after{right:0;bottom:0}
+.orb.live::after{animation:ob 3.2s ease-in-out infinite}
+.orb.live::before{animation:ob2 3.2s ease-in-out infinite}
+@keyframes ob{0%,100%{transform:translate(0,0)}50%{transform:translate(-3px,-2px)}}
+@keyframes ob2{0%,100%{transform:translate(0,0)}50%{transform:translate(2px,2px)}}
+.glow{position:absolute;top:-170px;right:-170px;width:400px;height:400px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(var(--st-rgb),var(--glow-a)) 0%,rgba(var(--st-rgb),0) 65%)}
+.ib{width:32px;height:32px;flex:none;border-radius:9px;border:0;background:transparent;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.ib:hover{background:var(--soft);color:var(--ink)}
+.tg{display:inline-flex;gap:14px}
+.tg button{border:0;background:transparent;font:inherit;font-size:12.5px;font-weight:500;color:var(--faint);padding:6px 0 4px;border-bottom:2px solid transparent;cursor:pointer}
+.tg button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.eyebrow{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--st-text)}
+.shimmer{background:linear-gradient(90deg,var(--st-text) 0%,var(--st-text) 35%,var(--ink) 50%,var(--st-text) 65%,var(--st-text) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 2.4s linear infinite}
+@keyframes sh{from{background-position:110% 0}to{background-position:-110% 0}}
+.bar{position:relative;height:2px;background:var(--hair);overflow:visible}
+.bar i{position:absolute;top:0;bottom:0;width:38%;background:var(--st);box-shadow:var(--bar-glow) rgba(var(--st-rgb),.7);animation:run 1.6s cubic-bezier(.6,0,.4,1) infinite}
+.bar.full i{left:0;width:100%;animation:none}
+@keyframes run{from{left:-38%}to{left:100%}}
+.stop{position:relative;padding:0 0 20px 34px}
+.seg{position:absolute;left:8px;top:20px;bottom:0;width:2px;border-radius:1px;background:var(--line)}
+.seg.live{background:repeating-linear-gradient(to bottom,var(--st) 0 5px,transparent 5px 10px);background-size:2px 10px;animation:fl .6s linear infinite}
+@keyframes fl{to{background-position:0 10px}}
+.node{position:absolute;left:0;top:2px;width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.node.done{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.node.now{border-color:var(--st);box-shadow:0 0 0 3px rgba(var(--st-rgb),.14),0 0 16px rgba(var(--st-rgb),.35)}
+.node.run{left:-4px;top:-2px;width:26px;height:26px;border-radius:8px;border:1px solid var(--st);box-shadow:0 0 0 3px rgba(var(--st-rgb),.12),0 0 18px rgba(var(--st-rgb),.35)}
+.dm{display:grid;grid-template-columns:repeat(3,3px);gap:2px}
+.dm i{width:3px;height:3px;border-radius:50%;background:var(--st);opacity:.18;animation:dp 1.2s linear infinite}
+.dm i:nth-child(1){animation-delay:0s}.dm i:nth-child(2){animation-delay:.15s}.dm i:nth-child(3){animation-delay:.3s}.dm i:nth-child(6){animation-delay:.45s}.dm i:nth-child(9){animation-delay:.6s}.dm i:nth-child(8){animation-delay:.75s}.dm i:nth-child(7){animation-delay:.9s}.dm i:nth-child(4){animation-delay:1.05s}.dm i:nth-child(5){animation:none;opacity:.12}
+@keyframes dp{0%{opacity:1;transform:scale(1.15)}35%{opacity:.18;transform:scale(1)}100%{opacity:.18;transform:scale(1)}}
+.tt{font-size:14.5px;font-weight:500;color:var(--ink);line-height:1.35}
+.mt{font-size:12.5px;color:var(--mute);line-height:1.4;margin-top:2px}
+.lk{border:0;background:transparent;padding:0;font:inherit;font-size:12.5px;font-weight:500;color:var(--st-text);cursor:pointer}
+.lk:hover{text-decoration:underline}
+.glass{background:var(--glass);border:1px solid var(--border);box-shadow:var(--glass-shadow);backdrop-filter:blur(16px)}
+.chip{height:26px;padding:0 9px;border-radius:999px;border:1px solid var(--border);background:var(--soft);color:var(--ink2);font:inherit;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.round{width:32px;height:32px;flex:none;border-radius:50%;border:0;background:var(--ink);color:var(--on-ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.big{height:40px;flex:1;border-radius:12px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.kbd{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:5px;background:var(--soft);border:1px solid var(--border);color:var(--mute);font-size:10.5px}
+textarea::placeholder,input::placeholder{color:var(--faint)}
+.code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.hrow{display:flex;align-items:baseline;gap:8px}
+.tm{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;color:var(--faint);white-space:nowrap}
+.exit{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;color:var(--red);background:rgba(var(--red-rgb),.12);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.blk{margin-top:7px;border-radius:10px;padding:7px 10px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;line-height:1.6;color:var(--mute);white-space:pre-wrap;background:var(--well);border:1px solid var(--border)}
+.dl{display:flex;padding:0 10px}
+.dl span:first-child{width:14px;flex:none}
+.mx.dark{--st:#E8C27A;--st-rgb:232,194,122;--st-text:#E8C27A}.mx.light{--st:#FFC400;--st-rgb:255,196,0;--st-text:#8A6200}
+</style>
+</helmet>
+<div class="mx {{theme}}" style="width: 420px; height: 900px; box-sizing: border-box; position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; font-size: 13.5px; line-height: 1.5; display: flex; flex-direction: column">
+<div class="glow" aria-hidden="true"></div>
+
+<header style="position: relative; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 16px">
+<span class="orb" aria-hidden="true"></span>
+<span class="hd" style="font-size: 14.5px; font-weight: 600; letter-spacing: -0.02em">yusAgent</span>
+<span style="flex: 1"></span>
+<div class="tg" role="group" aria-label="View"><button aria-pressed="false">Simple</button><button class="on" aria-pressed="true">Details</button></div>
+<button class="ib" aria-label="History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v4.5h4.5"></path><path d="M12 7.5V12l3 2"></path></svg></button>
+</header>
+<div style="position: relative; padding: 8px 18px 16px">
+<div class="eyebrow">Paused</div>
+<p class="hd" style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.1">Waiting for your OK</p>
+<p style="margin: 6px 0 0; font-size: 12.5px; color: var(--mute)">Nothing runs until you answer</p>
+</div>
+<div class="bar full" aria-hidden="true"><i></i></div>
+<main style="position: relative; flex: 1; min-height: 0; overflow: hidden; padding: 18px 16px 12px; display: flex; flex-direction: column; gap: 18px">
+<div style="align-self: flex-end; max-width: 86%; background: var(--soft); border: 1px solid var(--border); border-radius: 14px 14px 4px 14px; padding: 9px 12px; color: var(--ink)">Add vitest to the project and write a test for formatDate.</div>
+<ol style="list-style: none; margin: 0; padding: 0">
+<li class="stop" style="padding-bottom: 16px"><span class="seg" aria-hidden="true"></span><span class="node done" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.5"></circle></svg></span>
+<div class="hrow"><span class="code">read("package.json")</span><span class="tm">0.2s</span></div></li>
+<li class="stop" style="padding-bottom: 0"><span class="node now" aria-hidden="true" style="color: var(--st-text)"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4.5c-1.8 0-2.5 1-2.5 2.5v2.2c0 1.3-.8 2.3-2 2.8 1.2.5 2 1.5 2 2.8V17c0 1.5.7 2.5 2.5 2.5"></path><path d="M16 4.5c1.8 0 2.5 1 2.5 2.5v2.2c0 1.3.8 2.3 2 2.8-1.2.5-2 1.5-2 2.8V17c0 1.5-.7 2.5-2.5 2.5"></path></svg></span>
+<div class="hrow"><span class="code">cell 2</span><span class="tm" style="color: var(--st-text)">awaiting permission</span></div>
+<div class="blk" style="color: var(--ink)">r = await bash("npm install --save-dev vitest")
+print(r.exit_code)</div></li>
+</ol>
+</main>
+<div style="position: relative; padding: 0 12px 10px; display: flex; flex-direction: column; gap: 8px">
+<section class="glass" aria-label="Permission request" style="border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border-color: rgba(var(--st-rgb),0.45)">
+<p class="hd" style="margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25">Allow yusAgent to run this command?</p>
+<p style="margin: 0; font-size: 12.5px; color: var(--mute)"><span class="mono" style="font-size: 11.5px">bash()</span> in cell 2 · your user rights · no sandbox</p>
+<div class="mono" style="background: var(--well); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--ink); white-space: pre-wrap; word-break: break-word">npm install --save-dev vitest</div>
+<div style="display: flex; gap: 8px">
+<button class="big" style="border: 0; background: var(--ink); color: var(--on-ink)">Allow</button>
+<button class="big" style="border: 1px solid var(--border); background: transparent; color: var(--ink)">Decline</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--faint)">
+<span style="display: inline-flex; align-items: center; gap: 4px"><span class="kbd">⏎</span>allow</span>
+<span style="display: inline-flex; align-items: center; gap: 4px"><span class="kbd">esc</span>decline</span>
+</div>
+</section>
+<div class="glass" style="border-radius: 18px; padding: 10px 10px 8px 14px; display: flex; flex-direction: column; gap: 6px; opacity: 0.6">
+<label for="mask" class="sr">Message</label>
+<textarea id="mask" rows="1" placeholder="Ask yusAgent" style="width: 100%; box-sizing: border-box; background: transparent; border: 0; outline: none; resize: none; color: var(--ink); font-family: Inter, system-ui, sans-serif; font-size: 13.5px; line-height: 1.5; padding: 2px 0"></textarea>
+<div style="display: flex; align-items: center; gap: 6px">
+<button class="chip" style="margin-left: -4px"><span style="width: 6px; height: 6px; border-radius: 50%; background: var(--st); box-shadow: 0 0 8px rgba(var(--st-rgb),0.8)"></span>gpt-6-luna<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<button class="chip">high<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<span style="flex: 1"></span>
+<button class="round" aria-label="Stop"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"></rect></svg></button>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 6px; font-size: 10.5px; color: var(--faint); white-space: nowrap">
+<span title="Permissions: manual. Each tool call asks first." style="display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-3 7.6-7 9-4-1.4-7-4.8-7-9V6z"></path></svg>Asks before each action</span>
+<span style="flex: 1"></span>
+<span title="Context: 41k of 1M tokens used by the last request." style="display: inline-flex; align-items: center; gap: 6px; flex: none"><span aria-hidden="true" style="width: 40px; height: 3px; border-radius: 2px; background: var(--hair); overflow: hidden; display: inline-block"><span style="display: block; width: 4%; height: 100%; background: var(--st)"></span></span>4% · 41k/1M</span>
+<span style="flex: none">Cache 97%</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":420,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.theme ?? 'dark' };
+  }
+}
+</script>
+</body>
+</html>
