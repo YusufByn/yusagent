@@ -607,10 +607,15 @@ kbd {
   background: var(--ya-tint);
 }
 
+/* Les touches ne donnent pas sa largeur au menu (titres courts : il reste étroit, à droite) : elles
+   prennent celle des titres, quitte à passer à la ligne. */
 .history-menu .history-keys {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  width: 0;
+  min-width: calc(100% - 32px);
   margin: 8px 16px 2px;
   font-size: 11px;
   color: var(--ya-faint);
