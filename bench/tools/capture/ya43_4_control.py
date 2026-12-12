@@ -11,9 +11,11 @@ moteur, vrai kernel, enveloppe active (`lsof` lancé sous elle), et pour modèle
    répond ; délai de la fin du prompt au port ;
 2. suite du serveur (`tail`) ;
 3. variables `x` et `data`, aperçus ;
-4. prompt `CTRL-4-SLOW` (cellule de 4 s qui fait `slow` puis attend) : pendant la cellule, aperçu
-   refusé `busy`, et une lecture des variables (action `kernel_variables` du worker, par la socket du
-   démon, comme le pont) répond en moins d'une seconde avec `slow` ;
+4. prompt `CTRL-4-SLOW` (cellule de 4 s qui fait `slow` puis attend) : pendant la cellule, aperçu de
+   `slow` refusé `busy` en moins d'une seconde (contrôle de Yusuf, défaut 1, §Q.15), et une lecture
+   des variables (action `kernel_variables` du worker, par la socket du démon, comme le pont) répond
+   en moins d'une seconde avec `slow`. Le pont, lui, ne pousse la liste qu'en fin de cellule (ou au
+   retour de la vue), comme Unharnessed : écart accepté au §Q.15 ;
 5. prompt `CTRL-4-MANY` (200 variables) : le pont envoie la liste plafonnée à 200 noms ; durée d'une
    lecture (même action) ;
 6. arrêt du serveur par le panneau : `{ killed: true }`, puis la ligne finie `killed` ;
@@ -180,16 +182,19 @@ def main() -> None:
         deadline = time.monotonic() + 60
         while not started.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
-        busy = bridge.request("_yus/kernel/preview", {"sessionId": sid, "name": "x"})
+        asked = time.monotonic()
+        busy = bridge.request("_yus/kernel/preview", {"sessionId": sid, "name": "slow"})
+        busy_ms = round((time.monotonic() - asked) * 1000, 1)
         during, waited = read_variables(sock)
         answered = wait_from(bridge, 0, lambda f: f.get("id") == req and "method" not in f,
                              "réponse de CTRL-4-SLOW")
         details = ((busy.get("error") or {}).get("data") or {}).get("details")
-        print(f"4. pendant la cellule : aperçu {busy.get('error', {}).get('code')} {details!r} ; "
+        print(f"4. pendant la cellule : aperçu de slow {busy.get('error', {}).get('code')} {details!r} "
+              f"en {busy_ms} ms ; "
               f"variables lues en {waited} ms ({len(during)} noms, slow présent "
               f"{any(v['name'] == 'slow' for v in during)}) ; "
               f"fin du prompt {answered.get('result')}")
-        checks["apercu_busy_pendant_la_cellule"] = details == "busy"
+        checks["apercu_busy_pendant_la_cellule"] = details == "busy" and busy_ms < 1000
         checks["variables_hors_file_moins_d_une_seconde"] = waited < 1000 and \
             any(v["name"] == "slow" for v in during) and \
             answered.get("result", {}).get("stopReason") == "end_turn"
