@@ -55,6 +55,16 @@ const EXCEPTIONS: { path: string; contains?: string; why: string }[] = [
     why: "l'en-tête de la feuille reprise dit quels noms ont été passés à yusAgent",
   },
   {
+    path: "extensions/vscode/webview/ya-kernel.css",
+    contains: "github.com/unharnessed-agent/Unharnessed",
+    why: "notice MIT de la feuille reprise d'Unharnessed (ticket 43, PR 4)",
+  },
+  {
+    path: "extensions/vscode/webview/ya-kernel.css",
+    contains: "(`--uh-*` en `--ya-*`, `uh-*` en",
+    why: "l'en-tête de la feuille reprise dit quels noms ont été passés à yusAgent",
+  },
+  {
     path: "extensions/vscode/webview/ya-providers.css",
     contains: "github.com/unharnessed-agent/Unharnessed",
     why: "notice MIT et en-tête de la feuille reprise d'Unharnessed (ticket 40, X5)",
