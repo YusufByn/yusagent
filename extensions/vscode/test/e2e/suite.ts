@@ -818,10 +818,12 @@ const tests: [string, () => Promise<void>][] = [
       await sleep(300);
       const clickedAt = Date.now();
       await kernelClick({ variable: "alpha" });
+      await waitFor(() => asked().slice(from).includes("alpha"), "aperçu d'alpha demandé pendant la cellule", 3000);
+      const sent = Date.now() - clickedAt;
+      assert.ok(sent < 1000, `aperçu d'alpha demandé ${sent} ms après le clic`);
       await waitFor(async () => (await kernelPreview("alpha"))?.text === "Shown once the agent's code is done", "aperçu d'alpha : occupé", 3000);
       const took = Date.now() - clickedAt;
       assert.ok(took < 1000, `« occupé » affiché ${took} ms après le clic`);
-      assert.ok(asked().slice(from).includes("alpha"), "aperçu d'alpha demandé pendant la cellule");
       await waitFor(async () => (await kernelPreview("alpha"))?.text.startsWith("[0, ..., 124]"), "aperçu d'alpha après la cellule", 8000);
       await variablesList(false);
     },

@@ -100,6 +100,8 @@ export class Kernel {
   async preview(name: string): Promise<VariablePreview> {
     const sessionId = this.session.sessionId;
     if (!sessionId) return { error: "The agent is not running" };
+    // Contrôle de Yusuf (défaut 1) : l'envoi, daté par le journal, pour dater un clic.
+    this.log.info(`kernel: preview of ${name} asked`);
     try {
       const { preview, style, truncated } = await this.agent.request<{
         preview: string;
