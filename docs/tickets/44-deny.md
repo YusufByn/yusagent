@@ -144,3 +144,45 @@ Points ouverts :
   `crates/`, `vendor/`, `install-rust.sh`, `prime-agent-runtime/` et `skills/` comptent
   (`.github/workflows/changelog-fragment.yml:40-45`). Reste à décider la ligne de
   `docs/fork-changes.md`.
+
+## 3. Exécution (12/12/2026)
+
+Décision de Yusuf (12/12/2026) : plan validé, avec, comme le précédent `e7bbad09b`, une ligne dans
+`docs/fork-changes.md` et un fragment `.changes/`. Arrêt prévu si le `--dry-run` annonce un autre
+changement que les cinq paquets du tableau.
+
+**`--dry-run`** (`cargo 1.98.1`) :
+- `cargo update --dry-run -p serde_json --precise 1.0.157` : `Updating serde_json v1.0.151 -> v1.0.157`, et aussi **`Adding foldhash v0.2.0`** ;
+- `cargo update --dry-run -p serde --precise 1.0.230` : serde, serde_core et serde_derive 1.0.229 → 1.0.230 ;
+- `cargo update --dry-run -p pin-project-lite --precise 0.2.19` : pin-project-lite 0.2.17 → 0.2.19.
+
+Arrêt sur `foldhash`, puis décision de Yusuf (12/12/2026) : **foldhash 0.2.0 est accepté comme
+sixième paquet**, sans autre changement. Raison :
+- la fonction `preserve_order` de serde_json 1.0.157 vaut `["indexmap", "alloc", "dep:foldhash"]`, avec `foldhash ^0.2` en dépendance optionnelle, absente de 1.0.151 ([dépendances de 1.0.157](https://crates.io/api/v1/crates/serde_json/1.0.157/dependencies)) ;
+- le workspace active `preserve_order` (`Cargo.toml:35`) ;
+- aucune version de serde_json ne corrige RUSTSEC-2026-0649 et -0650 sans cet ajout.
+
+foldhash 0.2.0 : licence Zlib, autorisée par `deny.toml` ; aucune dépendance normale ; non retirée ; aucun avis RustSec.
+
+**Écriture** : les trois commandes sans `--dry-run`, dans l'ordre du plan. `git diff --stat` : `Cargo.lock` seul,
++18 / −11. Paquets avant et après (script `tomllib` sur `git show HEAD:Cargo.lock` et sur le fichier écrit) :
+
+| Paquet | Avant | Après |
+|---|---|---|
+| serde_json | 1.0.151 | 1.0.157 |
+| serde | 1.0.229 (retirée) | 1.0.230 |
+| serde_core | 1.0.229 (retirée) | 1.0.230 |
+| serde_derive | 1.0.229 (retirée) | 1.0.230 |
+| pin-project-lite | 0.2.17 (retirée) | 0.2.19 |
+| foldhash | 0.1.5 seule | 0.1.5 et 0.2.0 (ajout) |
+
+Seule autre ligne du diff : la dépendance de hashbrown passe de `"foldhash"` à `"foldhash 0.1.5"`. Cargo
+précise la version dès que deux versions coexistent.
+
+**Upstream** : `upstream/main` (`35ca7fa93`, 12/12/2026) a les mêmes six versions, avec les mêmes sommes de
+contrôle. Upstream a fait la montée en trois commits :
+- `21bc7c01e` (#4414, pin-project-lite) ;
+- `7b63251ee` (#4490, serde_json 1.0.154 → 1.0.157) ;
+- `509fc1f1f` (#4517, serde).
+
+Ils ne s'appliquent pas tels quels sur notre base (serde_json 1.0.151) ; le résultat sur ces paquets est le même.
