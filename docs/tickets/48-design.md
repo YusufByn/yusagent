@@ -345,3 +345,25 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
 - **À traiter en PR B** :
   - « Worked · N cells » sans durée sur un tour rejoué : attendu, la durée n'est pas rejouée ;
   - le texte d'un tour lancé par l'agent est en retrait par rapport aux autres réponses.
+
+## 10. PR B (écran)
+
+### 10.1 Push 1 : tests seuls, rouges
+
+- **e2e** (`test/e2e/suite.ts`, « ticket 48 (PR B) ») :
+  - en-tête de 48 px : orbe de 22 px, « yusAgent » en Geist 14,5 px/600, bascule Simple / Details, puis History, Providers, Settings, New conversation en icônes de 32 px (Q2) ;
+  - bascule : classe `is-simple` / `is-details` sur `.screen`, aucune trame vers l'agent qui la mentionne ;
+  - bloc d'état Working (scénario `travaille` : une cellule `bash('pytest -q')` qui tourne jusqu'à Stop) : surtitre de 11,5 px/600 en capitales à `--ya-work-text`, titre en Geist 28 px « Running pytest -q », détail « Step 1 · 0:ss », trait de 2 px dont le segment de 38 % court en 1,6 s, lueur de 400 px en haut à droite ; « Stopped » après Stop ;
+  - Paused (scénario `lent`) : « Waiting for your OK », « Nothing runs until you answer », trait plein à `--ya-wait` ; carte de permission en verre (flou, coins ≥ 14 px), titre « Allow yusAgent to run this Python cell? », note de la maquette, code en JetBrains Mono, Allow / Decline de 40 px, Allow plein, touches « y allow · n or esc decline » ;
+  - Done (scénario `carte`) : « Finished in N seconds », « 1 step · 2 files changed », trait plein à `--ya-done` ;
+  - saisie en verre (coins de 18 px, flou), bouton rond de 32 px, puces de 26 px, effort sans jauge ; ligne de 10,5 px sous la saisie, « Acts without asking · no sandbox » en auto, « Asks before each action » en manuel (Q5) ;
+  - bulle de l'utilisateur à droite, coins 14 / 14 / 4 / 14 px, à la largeur de son texte ;
+  - texte d'un tour sans cellule (lancé par l'agent ou non) aligné sur la réponse d'un tour avec cellules (note de Yusuf, §9.5) ;
+  - historique d'après `History.dc.html` : groupes Today / Yesterday / Last week, « current », touches affichées, ↓ d'une ligne à l'autre ;
+  - panneau du kernel : pastilles de 26 px bordées, liste ouverte en verre (coins de 16 px).
+- **Tests existants adaptés** aux décisions : `BOX` (titre de la carte), `AUTO_BADGE` (Q5), « Reject » devient « Decline » (`suite.ts`, `suite-real.ts`).
+- **Cause du retrait** relevé par Yusuf (§9.5), trouvée en lisant le code : un tour sans cellule n'a pas de réponse à part (`answerAt`, `webview/Chat.tsx:648-653`). Tout son contenu reste donc dans `WorkRun` à plat, où la règle `.work-list { padding-left: 8px }` de la PR A (`styles.css`) le décale de 8 px. Un tour lancé par l'agent a rarement une cellule.
+- **Défauts d'avant la PR A, relevés en passant** :
+  - `--ya-accent-rgb`, lue par `readInk` (`webview/Chat.tsx:531-538`) pour l'orbe de travail, n'a jamais été définie sur `body` (seulement sous `.ya-settings`, jusqu'à la PR A) ;
+  - `--ya-mark` (`ya-settings.css`, logos des fournisseurs) n'est définie nulle part.
+  - Corrigés dans le push du code.

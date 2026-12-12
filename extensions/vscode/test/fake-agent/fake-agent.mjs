@@ -211,6 +211,12 @@ async function onPrompt(id, text) {
       update({ sessionUpdate: "tool_call_update", toolCallId: "call-1", status: "completed" });
       chunk("fait");
       return finish(id);
+    // Ticket 48 (PR B) : une cellule `bash('pytest -q')` qui tourne jusqu'à « Stop » : bloc d'état Working.
+    case "travaille": {
+      update({ sessionUpdate: "tool_call", toolCallId: "call-w", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code: "await bash('pytest -q')" } });
+      await new Promise((resolve) => (cancelled = resolve));
+      return respond(id, { stopReason: "cancelled" });
+    }
     case "lent": {
       chunk("Je commence");
       update({ sessionUpdate: "tool_call", toolCallId: "call-2", title: "Python cell", kind: "execute", status: "pending", rawInput: { code: "1" } });
