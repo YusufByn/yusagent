@@ -367,3 +367,37 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
   - `--ya-accent-rgb`, lue par `readInk` (`webview/Chat.tsx:531-538`) pour l'orbe de travail, n'a jamais été définie sur `body` (seulement sous `.ya-settings`, jusqu'à la PR A) ;
   - `--ya-mark` (`ya-settings.css`, logos des fournisseurs) n'est définie nulle part.
   - Corrigés dans le push du code.
+- **Run `ya-extension` 49019942381** (`ff66e7e6a`) :
+  - e2e factice : 28 sur 45 réussis. Les 11 cas de la PR B sont rouges, chacun sur son assertion ou sur l'élément que le code pose. Exemples : « en-tête de 37 px (48) » ; « saisie : coins de 18 px » ; « coins de la bulle » ; « « lancé » à 8.0 px de la réponse d'un tour avec cellules » ; « pastille bordée ».
+  - Rouges aussi, les tests existants qui attendent les nouveaux textes : carte de permission, ligne de Q5.
+  - Deux tests du réveil (ticket 25) suivent « Arrêter », resté sans carte : à revoir au run du code.
+  - e2e vrai binaire : 15 sur 22, les 7 échecs sur les mêmes textes.
+
+### 10.2 Push 2 : le code
+
+- **`src/ya/turn-state.ts`** (nouveau, fonctions pures, tests `test/unit/turn-state.test.ts`) :
+  - `stepTitle` : « Read parser.py », « Running pytest -q », « Changed a.ts » (Q3) ;
+  - `turnState` : Working, Paused, Done, Stopped, Failed (Q1, Q7) ;
+  - textes dérivés, sans planche : un tour fini sans fichier changé dit les étapes seules ; un tour rejoué « Finished » sans durée ; Stopped « Stopped after N seconds » ; Failed « Ended with an error » et la première ligne de l'erreur.
+- **`webview/ya-state.tsx`** (nouveau) : orbe de l'en-tête, bascule (gardée dans `setState` de la webview, `vscode.ts`, jamais envoyée), bloc d'état, trait. Le minuteur part quand la webview voit le tour.
+- **`webview/ya-screen.css`** (nouveau, chargée en dernier) :
+  - couleur d'état par `data-tone` sur l'écran du chat ;
+  - lueur, en-tête, bloc, trait, bulle ;
+  - saisie en verre et ligne de 10,5 px ;
+  - carte de permission ;
+  - historique ;
+  - pastilles et liste du kernel ;
+  - le retrait d'un tour sans cellule annulé.
+- **En-tête en panneau étroit** : les maquettes sont dessinées à 420 px, avec l'historique seul. Avec les trois icônes de Q2, l'en-tête complet demande environ 390 px ; le panneau de la CI en fait 289.
+  - Sous 381 px, le nom s'efface (l'orbe reste ; la barre de titre de VS Code dit « yusAgent ») ;
+  - sous 301 px, icônes de 28 px ;
+  - le test vérifie que rien ne sort du panneau.
+- **Composants** :
+  - `Status.tsx` : ordre de Q2 ;
+  - `Composer.tsx` : le mode passe dans `.ya-under` ;
+  - `Effort.tsx` : puce sans jauge ;
+  - `ya-permission.tsx` : titre, note, « Decline » par le genre de l'option ;
+  - `ya-permissions-menu.tsx` : textes de Q5 et écusson ;
+  - `History.tsx` : groupes, « current », ↑ ↓.
+- **Correctifs d'avant la PR A** : `readInk` lit `--ya-work` ; `--ya-mark: 1` dans les jetons.
+- **Agent factice** : `sessionId: "$current"` devient l'id de la conversation ouverte. « current » suit l'id affiché (`src/history.ts:48`), inconnu avant le lancement.
