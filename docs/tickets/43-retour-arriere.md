@@ -2720,3 +2720,125 @@ Aucune ligne dans `engine.rs`.
 **Reste avant le merge** :
 - le ticket 44 (`deny`), un check requis ;
 - le contrôle manuel de Yusuf dans l'extension.
+
+### Q.15 PR 4 (PR #100) : contrôle manuel de Yusuf, défauts 1 à 5, correctifs (12/12/2026)
+
+**Contrôle de Yusuf** (binaire `58d75fcbd`, `.vsix` du run 48961445670, dossier `/tmp/ya43-4`, modèle `gpt-6-luna`) : non conforme.
+- Conformes : étapes 1, 3, 5, 6 et 7. L'étape 2 est refaite par Yusuf avec `h = bash("python3 -m http.server 8765 --bind 127.0.0.1")`.
+- Défauts :
+  1. un aperçu de `slow` pendant une cellule `time.sleep(20)` ne dit pas « occupé » ; la valeur apparaît après la cellule ;
+  2. l'aperçu long n'est pas borné, et sa marque de coupe ne se voit pas ;
+  3. un second clic ne referme pas l'aperçu ;
+  4. le titre « Running servers » s'affiche quand la liste est vide ;
+  5. les lignes « chat: turn N cell: shell `…` » du journal contiennent le texte de la commande (Q-4-7).
+
+**Constat du défaut 1**
+
+Sources : le journal de l'extension de Yusuf (`yusAgent.log`, 12/12/2026) et la session `01a269d3`.
+- Le tour 11 joue deux fois la cellule `import time | slow = 1 | time.sleep(20)` : la première de 12:04:35.875 à 12:04:55.883, la seconde à partir de 12:04:57.949.
+- Pendant la première cellule, `slow` n'est pas dans la liste : il apparaît à 12:04:55.926. Le pont ne relit les variables qu'en fin de cellule (`input_of`, `kernel.rs:178-200`) ou au retour de la vue.
+- À 12:04:54.517, les aperçus ouverts de `server`, `data` et `h` sont refusés `busy`, puis redemandés 1,5 s plus tard avec succès.
+- Pendant la seconde cellule, aucune ligne d'aperçu de `slow` n'est écrite. Le journal n'écrivait une demande qu'à son retour.
+
+Où se produit l'attente :
+- **Pas dans le pont, le worker ni le kernel.** Les essais sont faits sur le binaire `58d75fcbd` avec le provider factice : un tour de deux cellules lentes, d'abord seul, puis avec un serveur en arrière-plan et la vue surveillée. L'aperçu de `slow` répond `busy` en 0 à 1 ms pendant chacune des cellules (scripts de reproduction dans le dossier temporaire de la session).
+- **Dans le webview, un cas rouge trouvé.** Sur une réponse `busy`, `Kernel.tsx` gardait sans rien dire la valeur affichée avant (« the value shown before stays »). Une variable déjà affichée une fois montrait donc son ancienne valeur, sans « occupé », jusqu'à la fin de la cellule.
+- **Le cas exact de `slow` n'est pas expliqué.** `slow` n'avait jamais été affiché, et aucune demande n'est journalisée pendant la seconde cellule. La ligne « kernel: preview of <nom> asked », écrite à l'envoi, permettra de dater le clic au prochain contrôle.
+
+Pourquoi T40b ne l'a pas vu : il couvre une seule cellule, au niveau du pont. Ni une seconde cellule du même tour, ni le webview.
+
+**Écart accepté : `slow` absent de la liste pendant la cellule.** Unharnessed fait pareil, vérifié à `93b4baf62` : la liste n'est relue qu'à la fin d'une cellule. Le signal part après l'exécution (`uh:crates/uh-core/src/kernel/manager/mod.rs:649`) et la relecture se fait dans `uh:crates/uh-daemon/src/acp/kernel.rs:89-98`. Nous relisons aussi au retour de la vue. Décision de Yusuf (12/12/2026) : accepté, pas de code, étape 4 du contrôle corrigée.
+
+**Cause des défauts 2 à 4.** `webview/Kernel.tsx` est celui d'Unharnessed, identique ligne pour ligne. L'import `622b4293e` s'est fait « sans styles.css », et aucune règle `kernel-*` n'existait chez nous. Les listes et aperçus repliés restaient donc affichés, et rien n'était borné.
+
+**Tests rouges, puis correctifs** (un test rouge par défaut, observé en CI sur le code non corrigé, run `ya-extension` 48971155915) :
+
+| Défaut | Test | Échec sur le code non corrigé | Correctif |
+|---|---|---|---|
+| 1 | e2e « défaut 1 » : `beta` et `gamma` ouverts, liste refermée, « cellule lente » (agent factice, aperçus `busy` pendant 4 s), liste rouverte. Les deux aperçus sont redemandés, refusés `busy`, redemandés 1,5 s plus tard. Pendant ce temps, un clic sur `alpha` : demande partie, puis « Shown once the agent's code is done » en moins d'1 s | « aperçu d'alpha : occupé », délai dépassé : l'ancienne valeur restait | `Kernel.tsx` : `setPreview(next)` sur `busy`, avec le texte « occupé » ; ligne « kernel: preview of <nom> asked » à l'envoi (`kernel.ts`) |
+| 2 | e2e « défaut 2 » : aperçu de 40 lignes coupé, haut de moins de 200 px, qui défile, dernière ligne « … » visible une fois défilé ; liste de 300 px au plus | « aperçu borné : 615 px » | `webview/ya-kernel.css` : règles d'Unharnessed (aperçu de 136 px et liste de 300 px qui défilent) |
+| 3 | e2e « défaut 3 » : un second clic sur `gamma` referme son aperçu, qui n'est plus à l'écran | « aperçu de gamma refermé par un second clic », délai dépassé | même feuille (`.kernel-tail-wrap` replié tant que la ligne est fermée) |
+| 4 | e2e « défaut 4 » : listes repliées, aucun titre à l'écran ; liste des variables ouverte sans commande, seul « Agent's REPL variables » | « aucun titre, listes repliées » | même feuille (`.kernel-collapse` replié) |
+| 5 | unitaire `chat-log.test.ts` : `cellText` d'une cellule shell ne contient pas la commande | `not ok 54` | `chat.ts` : `cellText` sans la commande |
+
+Pour ces tests :
+- la sonde du webview lit le panneau du kernel (`Probe.kernel` : titres, listes, aperçus, à l'écran ou non) ;
+- elle clique comme un utilisateur sur une pastille ou une variable (`ProbeInput.kernelClick`) ;
+- l'agent factice a deux nouveaux prompts, « variables » et « cellule lente ».
+
+**T40c**, garde-fou du cas exact du défaut 1 au niveau du pont (`ya_acp_kernel_e2e.rs`) : un serveur en arrière-plan, la vue montrée, puis un tour de deux cellules lentes. Pendant la seconde cellule, l'aperçu de `slow` doit être refusé `busy` en moins d'1 s. Il est vert dès le départ (décision de Yusuf du 12/12/2026 : garde-fou).
+
+**Pushs, écart au « même push »** :
+- trois pushs de tests seuls, pour un test rouge observé par défaut :
+  - `fd6cb8af0` : l'e2e s'arrêtait au premier défaut ;
+  - `4e91a5fa6` : un test par défaut, mais les échecs se répercutaient d'un test à l'autre ;
+  - `4e1b4e862` : chaque test fixe l'état du panneau ;
+- les correctifs ensemble (`fd51497a2` à `ce9acc50c`) ;
+- `3daa3743c` : exception du test d'identité pour la notice MIT de `ya-kernel.css`. Le push précédent était parti malgré cet échec local ;
+- `d87237fd1` : `.dock { position: relative; }` d'Unharnessed. Sans elle, le panneau posé en absolu se plaçait hors de la vue, et le clic sur la pastille tombait sur un autre élément (`covered`).
+
+**Lignes upstream** : aucune de plus. Tous les fichiers touchés sont du fork ou du code de l'extension repris d'Unharnessed.
+
+**Préfixe** : inchangé. Rien de ce qui part au modèle ne change.
+
+**Incident local** : un essai de l'e2e en local (`npm run test:e2e`) a fait effacer par `@vscode/test-electron` la copie de VS Code de test en cache (`extensions/vscode/.vscode-test`, hors suivi git), jugée incomplète, puis le retéléchargement a échoué. L'e2e se lance en CI (`run.ts:1`).
+
+**CI de `d87237fd1`, verte** (`gh pr checks 100` : les 17 checks requis en succès, aucun sauté) :
+- `ci` 48972009507 : verte. Dans son shard (job 150624999320), T40c `a_preview_during_the_second_slow_cell_of_a_turn_is_busy_at_once ... ok` et T40b `ok`.
+- `ya-extension` 48972009520 : unitaires 100/100, e2e agent factice 26/26, dont les tests des défauts 1 à 4.
+- `ya-secret-guard-macos` 48972009460 : vert.
+
+Le build macOS ne part que sur un changement de `crates/`, `prime-agent-runtime/` ou `Cargo.*` (`ya-build-macos-arm64.yml:16-24`). Il a donc été lancé à la main sur `d87237fd1` : run 48972421242, en succès.
+
+**Contrôle sur le binaire `d87237fd1`** (règle 13, lancé par Claude Code le 12/12/2026) :
+
+```
+$ DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya43_4_control.py --binary <d87237fd1>/yusagent --out <dossier neuf>
+binaire 0.10.2-continuous.d87237fd1d59f9cdecdb575b5ff741f959708ef2 ; enveloppe active ; projet /private/tmp/ya43-control/projet
+1. commandes listées 1 ; serveur running, ports [56148] ; port 50 ms après la fin du prompt ; il répond True
+2. suite : ['Serving HTTP on 127.0.0.1 port 56148 (http://127.0.0.1:56148/) ...']
+3. variables ['h', 'r', 'x', 'data'] ; aperçu x {'preview': '41', 'style': 'code', 'truncated': False} ; aperçu data 1934 caractères, truncated True
+4. pendant la cellule : aperçu de slow -32603 'busy' en 0.4 ms ; variables lues en 0.3 ms (5 noms, slow présent True) ; fin du prompt {'stopReason': 'end_turn'}
+5. liste envoyée par le pont : 200 noms ; une lecture : 200 noms en 0.7 ms
+6. arrêt : {'killed': True} ; ligne finished, killed True, durationMs 4508 ; port libre True
+7. fausse clé de fournisseur dans les trames : False (41 trames)
+(8 contrôles : oui)
+CONFORME
+```
+
+Sur le même binaire :
+- sortie à EOF en 0,0 s ;
+- reproduction du tour de deux cellules lentes avec un serveur en arrière-plan : aperçu de `slow` refusé `busy` en 0 ms pendant la cellule 1 et en 1 ms pendant la cellule 2.
+
+#### Q.15.1 Contrôle manuel pour Yusuf (défauts 1 à 5)
+
+0. **Binaire et extension** :
+   ```
+   D=$(mktemp -d) && gh run download 48972421242 --repo YusufByn/yusagent --dir "$D" \
+     && tar -xzf "$D"/yusagent-*/prime-agent-*.tar.gz -C "$D" && "$D"/yusagent --version
+   gh run download 48972009520 --repo YusufByn/yusagent --name yusagent-vsix-22e5cbaeb98d594b0faa75303c9171143b50b60c --dir "$D" \
+     && code --install-extension "$D"/yusagent.vsix --force
+   ```
+   - Version attendue : `0.10.2-continuous.d87237fd1d59f9cdecdb575b5ff741f959708ef2`.
+   - Réglage `"yusagent.binaryPath": "<D>/yusagent"`, puis « Developer: Reload Window ».
+   - Si le démon d'une autre version tourne encore : `"$D"/yusagent shutdown`, puis recharger.
+1. **Préparation** : dans un dossier neuf, envoyer « Avec bash(), lance `python3 -m http.server 8765 --bind 127.0.0.1` avec `persistent=True`, sans l'attendre, puis crée `x = 41` et `data = list(range(5000))`. »
+2. **Défaut 4** :
+   - les deux listes fermées : aucun titre au-dessus des pastilles ;
+   - ouvrir la liste des variables : seul « Agent's REPL variables » s'affiche, pas « Running servers » ;
+   - ouvrir la liste des commandes : « Running servers » s'affiche, au-dessus de la ligne du serveur.
+3. **Défaut 3** : clic sur `x`, son aperçu `41` s'ouvre ; second clic sur `x`, l'aperçu se referme.
+4. **Défaut 2** : clic sur `data` :
+   - l'aperçu reste dans une boîte d'environ 136 px de haut et défile ;
+   - en bas, après défilement, la dernière ligne est `…` ;
+   - la liste elle-même ne dépasse pas 300 px et défile.
+5. **Défaut 1, étape 4 corrigée** :
+   1. envoyer « Crée `slow = 1`, puis `time.sleep(20)` dans la même cellule, et refais la même cellule une deuxième fois. » ;
+   2. pendant la première cellule, `slow` n'est pas dans la liste (écart accepté, comme Unharnessed) ;
+   3. `slow` apparaît à la fin de la première cellule ;
+   4. pendant la deuxième cellule, un clic sur `slow` affiche « Shown once the agent's code is done » en moins d'une seconde ;
+   5. après la cellule, l'aperçu affiche `1` ;
+   6. idem pour `x` s'il était déjà ouvert : « occupé » pendant la cellule, plus l'ancienne valeur.
+   
+   Dans le canal de sortie yusAgent, chaque clic donne une ligne « kernel: preview of slow asked » avec son heure, suivie de « kernel: no preview of slow: busy ».
+6. **Défaut 5** : dans le canal de sortie, les lignes « chat: turn N cell: … » donnent le genre de la cellule (`shell`, `python`…), les fichiers et les lignes changées, jamais le texte d'une commande. Chercher `8765` dans le canal : aucune ligne ne doit le contenir.
