@@ -71,6 +71,8 @@ body {
   --ya-add: #c6eed5;
   --ya-del: #ffcfc7;
   --ya-glow-alpha: 16%;
+  /* Ticket 48 (PR B) : échelle des logos de fournisseur (`ya-settings.css`, `.badge.is-brand`), jamais définie jusque-là. */
+  --ya-mark: 1;
   /* Ce qui est vivant (focus d'un réglage, interrupteur allumé, lien) : la couleur du travail. */
   --ya-accent: var(--ya-work-text);
   --ya-on-accent: var(--ya-bg);
