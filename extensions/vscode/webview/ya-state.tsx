@@ -4,7 +4,7 @@
 //   `yaRequest`.
 // - Le bloc d'état (surtitre, titre, détail) et son trait de 2 px, pour le dernier tour
 //   (`src/ya/turn-state.ts`) ; la lueur en haut à droite, teintée par l'état (`data-tone` de `.screen`).
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 
 import type { ChatState } from "../src/protocol";
 import { turnState, type Tone, type Turn } from "../src/ya/turn-state";
@@ -35,6 +35,9 @@ export function useScreenState(chat: ChatState) {
   }, [running]);
   return turnState(turn, turn ? startedAt.get(turn.id)! : 0, Math.max(now, Date.now()));
 }
+
+/** Ticket 48 (PR C) : la vue de l'écran, pour le fil (`Chat.tsx`) : la ligne des étapes en Simple, l'ancien rendu en Details jusqu'à C3. */
+export const ViewContext = createContext<View>("simple");
 
 export function useView(): [View, (view: View) => void] {
   const [view, setView] = useState<View>(savedView);

@@ -692,3 +692,234 @@ kbd {
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
 }
+
+/* Ticket 48 (PR C, C1) : la ligne des étapes, vue Simple (MixedWorking : `.stop`, `.seg`, `.node`,
+   `.dm`, `.tt`, `.mt`, `.lk`). Jetons : `--line` → `--ya-line-strong`, `--border` → `--ya-line`,
+   `--red-ring` → `--ya-error`, `--red` → `--ya-error-text`, `--green` → `--ya-done-text`, couleur
+   d'état → `--ya-st` (§11.7). */
+.ya-steps {
+  margin: 20px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ya-step {
+  position: relative;
+  padding: 0 0 20px 34px;
+}
+
+.ya-step:last-child {
+  padding-bottom: 0;
+}
+
+.ya-step-seg {
+  position: absolute;
+  top: 20px;
+  bottom: 0;
+  left: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ya-line-strong);
+}
+
+/* Vers l'étape en cours : des pointillés de 5 px à la couleur d'état, qui descendent. */
+.ya-step-seg.is-live {
+  background: repeating-linear-gradient(to bottom, var(--ya-st) 0 5px, transparent 5px 10px);
+  background-size: 2px 10px;
+  animation: ya-step-flow 0.6s linear infinite;
+}
+
+@keyframes ya-step-flow {
+  to {
+    background-position: 0 10px;
+  }
+}
+
+.ya-step-node {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--ya-line-strong);
+  border-radius: 50%;
+  color: var(--ya-muted);
+  background: var(--ya-bg);
+}
+
+.ya-step-node.is-done {
+  border-color: var(--ya-ink);
+  color: var(--ya-on-ink);
+  background: var(--ya-ink);
+}
+
+.ya-step-node.is-error {
+  border: 2px solid var(--ya-error);
+  color: var(--ya-error-text);
+}
+
+.ya-step-node.is-waiting {
+  border-color: var(--ya-st);
+  color: var(--ya-st-text);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ya-st) 14%, transparent),
+    0 0 16px color-mix(in srgb, var(--ya-st) 35%, transparent);
+}
+
+.ya-step-node.is-running {
+  top: -2px;
+  left: -4px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--ya-st);
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ya-st) 12%, transparent),
+    0 0 18px color-mix(in srgb, var(--ya-st) 35%, transparent);
+}
+
+/* La matrice de 3 × 3 points de l'étape en cours : un point s'allume après l'autre, en tournant. */
+.ya-step-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, 3px);
+  gap: 2px;
+}
+
+.ya-step-matrix i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ya-st);
+  opacity: 0.18;
+  animation: ya-step-dot 1.2s linear infinite;
+}
+
+.ya-step-matrix i:nth-child(1) { animation-delay: 0s; }
+.ya-step-matrix i:nth-child(2) { animation-delay: 0.15s; }
+.ya-step-matrix i:nth-child(3) { animation-delay: 0.3s; }
+.ya-step-matrix i:nth-child(6) { animation-delay: 0.45s; }
+.ya-step-matrix i:nth-child(9) { animation-delay: 0.6s; }
+.ya-step-matrix i:nth-child(8) { animation-delay: 0.75s; }
+.ya-step-matrix i:nth-child(7) { animation-delay: 0.9s; }
+.ya-step-matrix i:nth-child(4) { animation-delay: 1.05s; }
+
+.ya-step-matrix i:nth-child(5) {
+  opacity: 0.12;
+  animation: none;
+}
+
+@keyframes ya-step-dot {
+  0% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  35%,
+  100% {
+    opacity: 0.18;
+    transform: scale(1);
+  }
+}
+
+.ya-step-title {
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ya-text);
+  overflow-wrap: anywhere;
+}
+
+.ya-step-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ya-muted);
+}
+
+.ya-step-detail:empty {
+  display: none;
+}
+
+.ya-step-detail.is-waiting {
+  color: var(--ya-st-text);
+}
+
+.ya-step-detail .add {
+  color: var(--ya-done-text);
+  font-weight: 600;
+}
+
+.ya-step-detail .del,
+.ya-step-error {
+  color: var(--ya-error-text);
+  font-weight: 600;
+}
+
+.ya-step-bar {
+  color: var(--ya-line-strong);
+}
+
+.ya-step-link {
+  padding: 0;
+  border: 0;
+  color: var(--ya-st-text);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ya-step-link:hover {
+  text-decoration: underline;
+}
+
+.ya-step-link:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+.ya-step-output {
+  max-height: 240px;
+  margin: 7px 0 0;
+  padding: 7px 10px;
+  overflow: auto;
+  border: 1px solid var(--ya-line);
+  border-radius: 10px;
+  color: var(--ya-muted);
+  background: var(--ya-well);
+  font-family: var(--ya-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Un texte de l'agent entre deux étapes, sans symbole (Q-C1). */
+.ya-step.is-text .md {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ya-text);
+}
+
+.ya-step.is-text .md > :first-child {
+  margin-top: 0;
+}
+
+.ya-step.is-text .md > :last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ya-step-seg.is-live,
+  .ya-step-matrix i {
+    animation: none;
+  }
+}

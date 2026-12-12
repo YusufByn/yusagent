@@ -2,6 +2,7 @@ import {
   Fragment,
   memo,
   useEffect,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -32,6 +33,9 @@ import { ThinkingOrb } from "./ya-orb"; // yusAgent : bouchon du paquet thinking
 import { BashRuns, exitMeta, FileEdits, SEP } from "./ya-cells"; // yusAgent (PR 3 ; ticket 48 : SEP)
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
+import { ViewContext } from "./ya-state"; // yusAgent (ticket 48, PR C)
+import { StepLine } from "./ya-steps"; // yusAgent (ticket 48, PR C, C1)
+import { turnSteps } from "../src/ya/steps"; // yusAgent (ticket 48, PR C, C1)
 import { Markdown } from "./Markdown";
 import { MentionText } from "./mentions";
 import { count } from "./Usage";
@@ -246,6 +250,8 @@ const TurnView = memo(function TurnView({
   dim?: "answer" | "all";
 }) {
   const running = turn.state === "running";
+  // yusAgent (ticket 48, PR C, C1) : en Simple, la ligne des étapes puis la réponse ; la réflexion masquée.
+  const simple = useContext(ViewContext) === "simple";
   // Reasoning, a running cell, a compaction and the answer as it streams show
   // their own life; otherwise (a pause: the model writing a cell, say) the turn says it works.
   const last = turn.items.at(-1);
@@ -292,14 +298,18 @@ const TurnView = memo(function TurnView({
       {turn.prompt && turn.restore && <RestorePanel id={turn.id} preview={turn.restore} busy={!restorable} />}
       {turn.prompt && restorable && !turn.restore && <RestoreButton id={turn.id} />}
       {!turn.prompt && turn.wake && <p className="turn-wake">The agent went on by itself: {WAKES[turn.wake]}.</p>}
-      {[
-        split > 0 && (
-          <WorkRun key="work" items={turn.items.slice(0, split)} folded={answer !== undefined} ms={turn.ms}>
-            {all.filter((piece) => first(piece) < split).map(show)}
-          </WorkRun>
-        ),
-        ...all.filter((piece) => first(piece) >= split).map(show),
-      ]}
+      {simple ? (
+        <SimpleWork turn={turn} running={running} />
+      ) : (
+        [
+          split > 0 && (
+            <WorkRun key="work" items={turn.items.slice(0, split)} folded={answer !== undefined} ms={turn.ms}>
+              {all.filter((piece) => first(piece) < split).map(show)}
+            </WorkRun>
+          ),
+          ...all.filter((piece) => first(piece) >= split).map(show),
+        ]
+      )}
       {working && (
         <p className="working-line">
           <Orb on state="breathing" />
@@ -637,6 +647,23 @@ function CompactionMark({ compaction }: { compaction: Compaction }) {
 }
 
 /** A turn's items, each run of cells in a row gathered: anything else between two cells, a thought too, ends a run. */
+/**
+ * yusAgent (ticket 48, PR C, C1) : la vue Simple d'un tour : ses étapes sur la ligne (`ya-steps.tsx`),
+ * puis sa réponse, ce qui suit la dernière cellule ; la réflexion n'y est pas (Q-C1).
+ */
+function SimpleWork({ turn, running }: { turn: Turn; running: boolean }) {
+  const { steps, answer } = turnSteps(turn);
+  const item = (at: number) => (
+    <Item key={at} item={turn.items[at]} running={running} streaming={running && at === turn.items.length - 1} />
+  );
+  return (
+    <>
+      {steps.length > 0 && <StepLine steps={steps} renderItem={item} />}
+      {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" ? item(at) : null))}
+    </>
+  );
+}
+
 type Piece = { kind: "item"; at: number } | { kind: "run"; start: number; end: number };
 
 function first(piece: Piece): number {
