@@ -568,14 +568,18 @@ button.ya-run-head {
 }
 
 /*
- * Ticket 48 (PR A) : le menu de l'historique tient dans le panneau, à 12 px de chaque bord, sous
- * l'en-tête (`History.dc.html`) ; un titre prend la place libre (tickets 28 et 39).
+ * Ticket 48 (PR A) : le menu de l'historique tient dans le panneau (tickets 28 et 39). Contrôle de
+ * Yusuf du 12/12 : sous son icône, aligné à droite à 12 px du bord, aussi large que ses titres sans
+ * dépasser 12 px du bord gauche ; un titre long passe à la ligne, rien n'est coupé.
  */
 .topbar .history-menu {
   top: calc(100% + 4px);
   right: 12px;
-  left: 12px;
-  min-width: 0;
+  left: auto;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(200px, calc(100% - 24px));
+  max-width: calc(100% - 24px);
   max-height: min(420px, 70vh);
   padding: 8px 0;
   border: 1px solid var(--ya-line);
@@ -590,13 +594,18 @@ button.ya-run-head {
 }
 
 .history-menu .menu-row {
-  height: 34px;
-  padding: 0 8px;
+  min-height: 34px;
+  padding: 6px 8px;
   border-radius: 10px;
+  text-align: left;
 }
 
 .history-menu .menu-row-name {
   flex: 1;
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .history-menu .history-when,
