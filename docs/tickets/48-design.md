@@ -619,3 +619,6 @@ Chaque PR suit le même ordre : tests rouges d'abord, puis le code, la CI verte,
 - **Anciens tests e2e en Details jusqu'à C3** (helper `inDetails`) : ils cliquaient sur « Worked », les cartes ou « Revert », qui n'existent plus en Simple.
   - Factice : diffs (PR 3, étape 4) ; cartes (PR 3, étape 2) ; boîte de permission (PR 3, étape 3) ; en-têtes de la PR A.
   - Vrai binaire : cellule avec `bash()` ; `edit()` et Revert ; suppression après un emoji.
+- **Run `ya-extension` 49030552360** (`602ca02c0`) : e2e factice 45 sur 49, vrai binaire 22 sur 22, unitaires 111 sur 111. Les deux cas de C1 passent.
+  - Échec réel : « Arrêter » attendait « Awaiting permission », le texte de l'ancienne carte. En Simple, l'étape dit « Waiting for you » ; le test l'attend désormais.
+  - Les trois autres échecs en découlent : le tour de « Arrêter » est resté ouvert, avec sa demande d'accord (deux tests du réveil, puis la boîte de permission, qui lisait l'ancienne demande).
