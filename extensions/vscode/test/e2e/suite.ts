@@ -61,6 +61,19 @@ async function userClicks(...texts: string[]): Promise<void> {
     assert.equal(done.clicked, "clicked");
   }
 }
+
+/**
+ * Ticket 48 (PR C, C1) : en Simple, les étapes sont sur la ligne ; l'ancien rendu des cellules
+ * (« Worked », cartes, « Revert ») reste en Details jusqu'à C3. Le test y passe, puis revient en Simple.
+ */
+async function inDetails(run: () => Promise<void>): Promise<void> {
+  await userClicks("Details");
+  try {
+    await run();
+  } finally {
+    await userClicks("Simple");
+  }
+}
 const lastPid = () => starts(control).at(-1)!.pid;
 
 // Ticket 48 (PR A) : ce qui se voit, mesuré par la sonde (`Probe.looks`).
@@ -383,99 +396,102 @@ const tests: [string, () => Promise<void>][] = [
   ],
   [
     "boîte de permission (PR 3, étape 3) : code, badge, touches (calme de 1 s, focus, jamais Entrée), refus",
-    async () => {
-      try {
-        await permissionBox();
-      } finally {
-        // Une demande restée ouverte bloquerait les tests suivants (tour sans fin).
-        if ((await state()).chat.busy) {
-          await post({ type: "cancel" });
-          await idle();
+    async () =>
+      inDetails(async () => {
+        try {
+          await permissionBox();
+        } finally {
+          // Une demande restée ouverte bloquerait les tests suivants (tour sans fin).
+          if ((await state()).chat.busy) {
+            await post({ type: "cancel" });
+            await idle();
+          }
         }
-      }
-    },
+      }),
   ],
   [
     "diffs (PR 3, étape 4) : vscode.diff, Revert par applyEdit, fichier créé à la corbeille, texte au message suivant",
-    async () => {
-      const a = join(workspace, "a.txt");
-      const created = join(workspace, "neuf.txt");
-      writeFileSync(a, "un\ndeux\ntrois\n");
-      const workedBefore = await workedCount();
-      await post({ type: "send", text: "diff", images: [] });
-      await idle();
-      const edits = async () => {
-        for (const entry of (await state()).chat.entries) {
-          if (entry.kind !== "turn") continue;
-          const tool = entry.items.find((item) => item.kind === "tool" && item.id === "call-d");
-          if (tool?.kind === "tool") return tool.edits;
-        }
-        return undefined;
-      };
-      await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state === "ready"), "avant retrouvé, Revert possible");
-      // Contrôle de Yusuf : rien d'affiché n'ignore les clics (repli fermé affiché mais `inert`).
-      assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
-      // Le geste de Yusuf : un clic sur la carte telle qu'on la voit. Repliée dans « Worked », elle
-      // n'est pas affichée (« covered ») ; affichée, elle doit répondre, pas être inerte.
-      assert.notEqual((await probeInput({ userClick: "Edited" }))?.clicked, "inert", "carte affichée mais inerte");
-      // Puis tout par des clics d'utilisateur : le travail replié, la carte, le nom du fichier (diff).
-      await openNewWork(workedBefore);
-      await userClicks("Edited", "a.txt");
-      assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché, replis ouverts");
-      const sheet = await shows("Revert", "carte dépliée avec Revert");
-      for (const part of ["DEUX", "nouveau", "a.txt", "neuf.txt"]) assert.ok(sheet.includes(part), `carte dépliée : ${part}`);
-      const diff = await waitFor(() => {
-        for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
-          if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
-        }
-        return undefined;
-      }, "vscode.diff ouvert");
-      assert.equal((await vscode.workspace.openTextDocument(diff.original)).getText(), "un\ndeux\ntrois\n", "avant");
-      assert.equal((await vscode.workspace.openTextDocument(diff.modified)).getText(), "un\nDEUX\ntrois\n", "après");
-      // Revert par les boutons de la carte : applyEdit puis enregistrement ; le fichier créé va à la corbeille (C12).
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-      await vscode.commands.executeCommand("yusagent.open");
-      await userClicks("Revert");
-      await waitFor(async () => (await edits())?.some((edit) => edit.revert?.state === "reverted"), "premier Revert");
-      // Le panneau a remplacé ce bouton par « Reverted » avant le second clic.
-      await shows("Reverted", "premier Revert affiché");
-      await userClicks("Revert");
-      await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state !== "ready" || edit.revert.refused), "Revert traité");
-      assert.deepEqual((await edits())?.map((edit) => edit.revert), [{ state: "reverted" }, { state: "reverted" }]);
-      assert.equal(readFileSync(a, "utf8"), "un\ndeux\ntrois\n", "a.txt restauré et enregistré");
-      assert.equal(existsSync(created), false, "neuf.txt retiré");
-      await post({ type: "send", text: "bonjour", images: [] });
-      await idle();
-      const prompt = received(control, lastPid())
-        .filter((frame) => frame.method === "session/prompt")
-        .at(-1) as { params: { prompt: { text: string }[] } };
-      // Une ligne par fichier, dans l'ordre où les restaurations ont fini (les deux Revert partent ensemble).
-      const [text, lines] = prompt.params.prompt[0].text.split("\n\n");
-      assert.equal(text, "bonjour");
-      assert.deepEqual(lines.split("\n").sort(), ["[user-reverted] a.txt", "[user-reverted] neuf.txt"]);
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-    },
+    async () =>
+      inDetails(async () => {
+        const a = join(workspace, "a.txt");
+        const created = join(workspace, "neuf.txt");
+        writeFileSync(a, "un\ndeux\ntrois\n");
+        const workedBefore = await workedCount();
+        await post({ type: "send", text: "diff", images: [] });
+        await idle();
+        const edits = async () => {
+          for (const entry of (await state()).chat.entries) {
+            if (entry.kind !== "turn") continue;
+            const tool = entry.items.find((item) => item.kind === "tool" && item.id === "call-d");
+            if (tool?.kind === "tool") return tool.edits;
+          }
+          return undefined;
+        };
+        await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state === "ready"), "avant retrouvé, Revert possible");
+        // Contrôle de Yusuf : rien d'affiché n'ignore les clics (repli fermé affiché mais `inert`).
+        assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
+        // Le geste de Yusuf : un clic sur la carte telle qu'on la voit. Repliée dans « Worked », elle
+        // n'est pas affichée (« covered ») ; affichée, elle doit répondre, pas être inerte.
+        assert.notEqual((await probeInput({ userClick: "Edited" }))?.clicked, "inert", "carte affichée mais inerte");
+        // Puis tout par des clics d'utilisateur : le travail replié, la carte, le nom du fichier (diff).
+        await openNewWork(workedBefore);
+        await userClicks("Edited", "a.txt");
+        assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché, replis ouverts");
+        const sheet = await shows("Revert", "carte dépliée avec Revert");
+        for (const part of ["DEUX", "nouveau", "a.txt", "neuf.txt"]) assert.ok(sheet.includes(part), `carte dépliée : ${part}`);
+        const diff = await waitFor(() => {
+          for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
+            if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
+          }
+          return undefined;
+        }, "vscode.diff ouvert");
+        assert.equal((await vscode.workspace.openTextDocument(diff.original)).getText(), "un\ndeux\ntrois\n", "avant");
+        assert.equal((await vscode.workspace.openTextDocument(diff.modified)).getText(), "un\nDEUX\ntrois\n", "après");
+        // Revert par les boutons de la carte : applyEdit puis enregistrement ; le fichier créé va à la corbeille (C12).
+        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+        await vscode.commands.executeCommand("yusagent.open");
+        await userClicks("Revert");
+        await waitFor(async () => (await edits())?.some((edit) => edit.revert?.state === "reverted"), "premier Revert");
+        // Le panneau a remplacé ce bouton par « Reverted » avant le second clic.
+        await shows("Reverted", "premier Revert affiché");
+        await userClicks("Revert");
+        await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state !== "ready" || edit.revert.refused), "Revert traité");
+        assert.deepEqual((await edits())?.map((edit) => edit.revert), [{ state: "reverted" }, { state: "reverted" }]);
+        assert.equal(readFileSync(a, "utf8"), "un\ndeux\ntrois\n", "a.txt restauré et enregistré");
+        assert.equal(existsSync(created), false, "neuf.txt retiré");
+        await post({ type: "send", text: "bonjour", images: [] });
+        await idle();
+        const prompt = received(control, lastPid())
+          .filter((frame) => frame.method === "session/prompt")
+          .at(-1) as { params: { prompt: { text: string }[] } };
+        // Une ligne par fichier, dans l'ordre où les restaurations ont fini (les deux Revert partent ensemble).
+        const [text, lines] = prompt.params.prompt[0].text.split("\n\n");
+        assert.equal(text, "bonjour");
+        assert.deepEqual(lines.split("\n").sort(), ["[user-reverted] a.txt", "[user-reverted] neuf.txt"]);
+        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      }),
   ],
   [
     "cartes (PR 3, étape 2) : édition réelle, code de sortie, cellule refusée",
-    async () => {
-      let workedBefore = await workedCount();
-      await post({ type: "send", text: "carte", images: [] });
-      await idle();
-      // En-tête : type et fichiers d'après les vrais diffs, lignes changées, premier `bash()` en erreur.
-      // Le travail du tour est replié : « Worked » l'ouvre ; `exit 1` n'est que sur cette carte.
-      await openNewWork(workedBefore);
-      const shown = await shows("exit 1", "carte d'une cellule qui édite");
-      for (const part of ["Edited", "a.py", "neuf.txt", "+3", "−1"]) assert.ok(shown.includes(part), `en-tête : ${part}`);
-      // Dépliée par un clic : une ligne par bash(), séparateurs lisibles (contrôle de Yusuf : « exit 0·32 ms »).
-      await userClicks("Edited");
-      const sheet = await shows("$ false", "carte dépliée");
-      assert.ok(sheet.includes("exit 0 · 6 ms") && sheet.includes("exit 1 · 3 ms"), "exit puis durée, séparés");
-      workedBefore = await workedCount();
-      await post({ type: "send", text: "refus", images: [] });
-      await openNewWork(workedBefore);
-      await shows("Declined", "carte d'une cellule refusée");
-    },
+    async () =>
+      inDetails(async () => {
+        let workedBefore = await workedCount();
+        await post({ type: "send", text: "carte", images: [] });
+        await idle();
+        // En-tête : type et fichiers d'après les vrais diffs, lignes changées, premier `bash()` en erreur.
+        // Le travail du tour est replié : « Worked » l'ouvre ; `exit 1` n'est que sur cette carte.
+        await openNewWork(workedBefore);
+        const shown = await shows("exit 1", "carte d'une cellule qui édite");
+        for (const part of ["Edited", "a.py", "neuf.txt", "+3", "−1"]) assert.ok(shown.includes(part), `en-tête : ${part}`);
+        // Dépliée par un clic : une ligne par bash(), séparateurs lisibles (contrôle de Yusuf : « exit 0·32 ms »).
+        await userClicks("Edited");
+        const sheet = await shows("$ false", "carte dépliée");
+        assert.ok(sheet.includes("exit 0 · 6 ms") && sheet.includes("exit 1 · 3 ms"), "exit puis durée, séparés");
+        workedBefore = await workedCount();
+        await post({ type: "send", text: "refus", images: [] });
+        await openNewWork(workedBefore);
+        await shows("Declined", "carte d'une cellule refusée");
+      }),
   ],
   [
     "sélecteurs : modèle affiché, set_config_option seulement sur un changement",
@@ -933,28 +949,29 @@ const tests: [string, () => Promise<void>][] = [
   // Ticket 48, PR A : jetons et défauts connus. Chaque cas fixe son état de départ.
   [
     "ticket 48 (PR A) : en-têtes espacés, « Worked for », « Ran 2 Python cells », « Ran ls » (ticket 24, défaut « Workedfor », « Ranls »)",
-    async () => {
-      setScenario(control, {});
-      await post({ type: "newChat", draft: { text: "", images: [] } });
-      await ready();
-      const before = await workedCount();
-      await post({ type: "send", text: "en-têtes", images: [] });
-      await openNewWork(before);
-      const [worked] = await look({ selector: ".work-head" });
-      assertSpaced(worked, "« Worked for »");
-      const [group] = await look({ selector: ".call-group:not(.is-flat) > .call-head-wrap .call-head", text: "Python cells" });
-      assertSpaced(group, "« Ran 2 Python cells »");
-      for (const lead of await look({ selector: ".call-head .call-lead" })) assertSpaced(lead, "icône et verbe");
-      await userClicks("2 Python cells");
-      const [card] = await look({ selector: ".call > .call-head", text: "ls" });
-      assertSpaced(card, "« Ran ls »");
-      // Contrôle de Yusuf (12/12) : l'écart ne doit pas tenir qu'à la feuille. Le texte même de
-      // l'en-tête porte les espaces (ce qui se copie, ce que lit un lecteur d'écran, ce qui
-      // s'affiche si la feuille manque) ; et une cellule `bash('ls')` se titre « Ran ls » (Q3).
-      assert.match(worked.content, /^Worked for \S+ · 2 cells$/, `texte de l'en-tête du tour : « ${worked.content} »`);
-      assert.equal(group.content, "Ran 2 Python cells", "texte de l'en-tête du groupe");
-      assert.match(card.content, /^Ran ls( |$)/, `texte de l'en-tête de la carte : « ${card.content} »`);
-    },
+    async () =>
+      inDetails(async () => {
+        setScenario(control, {});
+        await post({ type: "newChat", draft: { text: "", images: [] } });
+        await ready();
+        const before = await workedCount();
+        await post({ type: "send", text: "en-têtes", images: [] });
+        await openNewWork(before);
+        const [worked] = await look({ selector: ".work-head" });
+        assertSpaced(worked, "« Worked for »");
+        const [group] = await look({ selector: ".call-group:not(.is-flat) > .call-head-wrap .call-head", text: "Python cells" });
+        assertSpaced(group, "« Ran 2 Python cells »");
+        for (const lead of await look({ selector: ".call-head .call-lead" })) assertSpaced(lead, "icône et verbe");
+        await userClicks("2 Python cells");
+        const [card] = await look({ selector: ".call > .call-head", text: "ls" });
+        assertSpaced(card, "« Ran ls »");
+        // Contrôle de Yusuf (12/12) : l'écart ne doit pas tenir qu'à la feuille. Le texte même de
+        // l'en-tête porte les espaces (ce qui se copie, ce que lit un lecteur d'écran, ce qui
+        // s'affiche si la feuille manque) ; et une cellule `bash('ls')` se titre « Ran ls » (Q3).
+        assert.match(worked.content, /^Worked for \S+ · 2 cells$/, `texte de l'en-tête du tour : « ${worked.content} »`);
+        assert.equal(group.content, "Ran 2 Python cells", "texte de l'en-tête du groupe");
+        assert.match(card.content, /^Ran ls( |$)/, `texte de l'en-tête de la carte : « ${card.content} »`);
+      }),
   ],
   [
     "ticket 48 : menu de l'historique sous son icône, aligné à droite, dans le panneau, titre long entier (contrôle de Yusuf du 12/12)",
@@ -1450,6 +1467,8 @@ const tests: [string, () => Promise<void>][] = [
         for (const step of steps) assert.equal(step.style["padding-left"], "34px", "étape en retrait de 34 px");
         const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
         assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Running pytest"], "titres (Q3), programme seul");
+        // « See changes » une fois l'avant de la cellule retrouvé (lecture du fichier, asynchrone).
+        await look({ selector: ".ya-step .ya-step-detail", text: "See changes" });
         const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
         assert.equal(details[0].content, "Lines 30 to 60", "plage lue dans la sortie de read()");
         assert.equal(details[1].content, "Ended with an error · 2 s | Show output", "commande sortie en erreur, durée de son bash()");
