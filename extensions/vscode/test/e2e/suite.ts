@@ -995,8 +995,14 @@ const tests: [string, () => Promise<void>][] = [
       const lines = Array.from({ length: 80 }, (_, at) => `ligne ${at + 1}`).join("\n");
       await post({ type: "send", text: `vers le haut\n${lines}`, images: [] });
       await idle();
-      await probeInput({ toTop: true });
-      const [button] = await look({ selector: ".to-end", style: ["position", "border-top-left-radius", "background-color"] });
+      // Défilé en haut jusqu'à ce que « Latest » paraisse : un seul défilement, fait avant que le long
+      // message soit mis en page, ne bouge rien et laisse la vue au bout (run 49009855077).
+      const request = { selector: ".to-end", style: ["position", "border-top-left-radius", "background-color"] };
+      const [button] = await waitFor(async () => {
+        await probeInput({ toTop: true });
+        const items = (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
+        return items.length > 0 ? items : undefined;
+      }, "« .to-end » à l'écran après un défilement en haut", 10_000);
       const [shell] = await look({ selector: ".transcript-shell" });
       assert.equal(button.style.position, "absolute", "« Latest » ne prend pas de place dans la page");
       assert.ok(button.rect.width >= 28 && button.rect.height >= 28, `« Latest » de ${button.rect.width}×${button.rect.height} px (28 au moins)`);
