@@ -297,3 +297,37 @@ for f in sorted(set(glob.glob("*.tsx"))-skip):
   - Unharnessed le retirait (`uh:vscode/webview/styles.css:115-117`), la feuille provisoire du ticket 24 non : tout le panneau était en retrait de 20 px de chaque côté depuis le ticket 24.
   - **Défaut de plus, trouvé par le test** : `padding: 0` sur `body` (`styles.css`). Les écrans gagnent 40 px de large.
 - `ci.yml` sur `4dc22ffeb` : tous les checks requis verts, sauf `extension`.
+- **Run vert du push 3** : `ya-extension` 48995067829 (`ee24df99f`), `e2e : 33/33 réussis` ; les 17 checks requis sont verts (`gh pr checks 102 --required`).
+
+### 9.4 Contrôle de Yusuf du 12/12 (`.vsix` du run 48995067829)
+
+Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur du travail). Non conformes : menu de l'historique, espaces des en-têtes, « Searched ls », « New skill ».
+
+**Cause commune des points 1, 2 et 4 : le VS Code de ce Mac n'exécute pas ce `.vsix`.**
+- `~/.vscode/extensions/yusagent.yusagent-0.1.0/dist/webview/` date de 15:18 (heure locale), avant le push 1 (15:43 UTC, soit 16:43).
+  - Il ne contient que `main.css` (28 900 octets, sha256 `d9e8be81…bd71b`) et `main.js` : aucune police, aucune occurrence de `--ya-on-ink`.
+  - Le `main.css` du `.vsix` 48995067829 fait 32 388 octets (sha256 `072e3b9d…a8c5`).
+- Même version (0.1.0) : `code --install-extension` ne remplace pas une extension déjà installée sans `--force`. La fenêtre doit aussi être rechargée.
+- Ce que montre l'ancien build, c'est exactement ce qui a été vu, et ce que les tests du push 1 avaient mesuré rouge :
+  - menu à -223,5 px du bord gauche ;
+  - écart de 0,0 px entre « Worked » et « for 1s » ;
+  - fond `rgba(134, 222, 252, 0.13)` pour « New skill », la pilule cyan de `ya-providers.css:43-60` à `main`.
+
+**Ce que mesurait le test des en-têtes** : l'écart entre les boîtes affichées des enfants (`getBoundingClientRect`), pas le texte. Il est juste sur ce qu'il mesure (6 px). Mais les espaces n'existaient que dans la mise en page, pas dans le texte :
+- ce qui se copie, ce que lit un lecteur d'écran, ce qui s'affiche sans la feuille donne « Workedfor 1s·2 cells » ;
+- renforcé : la sonde rend aussi le `textContent` (`Look.content`) et le débordement (`Look.clipped`) ; le test exige « Worked for … · 2 cells », « Ran 2 Python cells », « Ran ls » ;
+- run 49009855077 : rouge, « texte de l'en-tête du tour : « Workedfor 1s·2 cells » ».
+
+**« Searched ls »** : `readCell` (`src/cell.ts:19`, `:89-90`, repris d'Unharnessed) classait en recherche toute cellule dont les commandes commencent par `ls`, `rg`, `grep`, `find`, `tree`, `git ls-files`… ; `cellOfRuns` (`src/ya/cells.ts:114`) gardait ce classement après le vrai `bash()`.
+- Q3 : une cellule `bash()` se titre « Ran <commande> » ; « Searched » ne reste que pour la recherche en Python (`glob`, `os.walk`…).
+- Test unitaire `cells.test.ts`, rouge : `{ kind: 'search', files: [], command: 'ls' }`.
+
+**Menu de l'historique** : attendu désormais sous son icône, aligné à droite, aussi large que ses titres, titre long à la ligne, rien de coupé. C'est un écart à `History.dc.html` (12 px de chaque bord), à la demande de Yusuf.
+- Run 49009855077, rouge : « titre long coupé dans sa boîte de 141 px » ; « menu de 265 px dans un panneau de 289 px ».
+
+**« New skill »** : dans le `.vsix` 48995067829, c'est déjà le bouton plein des maquettes.
+- Maquette : Allow a `background: var(--ink); color: var(--on-ink)` (`MixedPermission.dc.html:104`), coins de 12 px (`:60`).
+- Notre build : fond `--ya-ink` (le texte du thème), texte `--ya-on-ink` (son fond), coins de 10 px (`ya-providers.css`). Le test e2e mesure ces couleurs calculées et passe.
+- Pas de maquette des réglages. Aucun test rouge possible sur ce build : le défaut vu est celui de l'ancien build.
+
+**« Latest »**, rouge dans le run 49009855077 sans changement de son code : le test ne défilait en haut qu'une fois, peut-être avant la mise en page du long message. Il défile maintenant jusqu'à ce que le bouton paraisse.
