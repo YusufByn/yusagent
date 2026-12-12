@@ -426,3 +426,136 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
   - PR C : symboles de la ligne de métro et vue Details des maquettes (icônes des étapes et Details jugés pauvres).
   - Ticket à ouvrir : carte de question structurée de l'agent (options A, B, C, D), indépendante du mode de permissions. Elle demande un nouvel outil : préfixe et cache à mesurer.
   - Logo de l'en-tête fait à part ; l'orbe reste en attendant.
+
+## 11. PR C : les étapes dans le fil (constat et plan, 12/12)
+
+Référence : `docs/design/design-mixed/` (MixedWorking, MixedDone, MixedPermission et leurs variantes Details). Les variantes Light importent la même planche avec `theme="light"` (`MixedWorkingLight.dc.html:17`).
+
+### 11.1 Ce que montrent les maquettes
+
+- **Ligne (`.stop`, `.seg`, `.node`, `MixedWorking.dc.html:41-48`)** :
+  - chaque étape est en retrait de 34 px, avec 20 px d'écart sous chacune ;
+  - le symbole fait 18 px, posé à gauche ;
+  - le segment fait 2 px, à 8 px du bord, à partir de 20 px du haut ;
+  - entre deux étapes finies, il est plein (`--line`) ; vers l'étape en cours, il est en pointillés de 5 px à la couleur d'état, qui défilent (0,6 s).
+- **Symboles** :
+  - finie : disque plein à l'encre, icône de 11 px en `--on-ink` ;
+  - en erreur : anneau de 2 px `--red-ring`, icône `--red` ;
+  - en cours : carré de 26 px à coins de 8 px, bordé de la couleur d'état, avec un halo et une matrice de 3 × 3 points qui tourne (`.dm`, 1,2 s) ;
+  - en attente d'accord : disque bordé de la couleur d'état, avec un halo (`.node.now`).
+  - icônes : œil (lecture), terminal (commande), crayon (modification), accolades (cellule Python, `MixedDoneDetails`).
+- **Textes (Simple)** :
+  - titre de 14,5 px (500), détail de 12,5 px en `--mute` ;
+  - liens de 12,5 px (500) à la couleur d'état, séparés par un « | » en `--line` ;
+  - « Read parser.py » / « Lines 30 to 60 » ; « Read package.json » / « The whole file » (MixedPermission) ;
+  - « Ran pytest » / « Ended with an error · 2 s » (« Ended with an error » en rouge, 600) ;
+  - « Changed parser.py » / « +2 −1 lines | See changes Undo » ;
+  - en cours : « Running pytest » / « 0:14 so far | Show output » ;
+  - en attente : « Run npm » / « Waiting for you » à la couleur d'état.
+  - Le titre ne garde que le programme (« pytest ») ; la commande entière est dans Details.
+- **Tour fini (MixedDone)** :
+  - les étapes se replient en une pastille de 32 px « See the 5 steps » ›, avec un point de 8 px par étape relié par des traits de 7 px ;
+  - points : encre pour une étape finie, anneau rouge pour une erreur ; le dernier à la couleur d'état avec une lueur ;
+  - puis la réponse (14,5 px, interligne 1,65) ;
+  - puis une carte en verre par fichier modifié : icône, « parser.py », « +2 −1 lines », See, Undo.
+- **Details (MixedWorkingDetails, MixedDoneDetails)** : la même ligne et les mêmes symboles, mais chaque étape montre son code :
+  - `read("src/parser.py", 30, 60)` ; `$ pytest tests/test_parser.py -q` ; `edit src/parser.py` ; `print(summary)` ;
+  - à droite, la durée en mono de 10,5 px (« 0.3s ») ;
+  - une pastille « exit 1 » en rouge ;
+  - le bloc de sortie d'une commande en erreur, avec « FAILED » en rouge ;
+  - le diff en ligne sous la modification, avec « diff » et « undo » ;
+  - l'étape en cours a sa durée à la couleur d'état et sa sortie qui arrive ;
+  - en attente d'accord : « cell 2 », « awaiting permission » et le code.
+  - Tour fini : pas de repli. Après les étapes, une ligne de bilan « 5 cells · 1 edit · 38.2s · 61k↑ 1.2k↓ · cache 99% », puis la réponse, puis la carte du fichier avec son diff.
+
+### 11.2 Ce qui existe déjà, élément par élément
+
+| Élément | Où | État |
+|---|---|---|
+| Type d'action | `Cell.kind` (`src/protocol.ts:242-243`), deviné du code (`src/cell.ts:36-97`) | Existe. Les titres de Q3 sont dans `stepTitle` (`src/ya/turn-state.ts:20-31`), écrit en PR B et encore inutilisé dans le fil : `KINDS` dit toujours « Edited », « Wrote » (`webview/Chat.tsx:770-778`). |
+| État d'une étape | `status`, `declined`, `error` (`src/protocol.ts:309-330`) ; code de sortie des `bash()` (`webview/ya-cells.tsx:24-27`) | Existe. Une commande qui sort en erreur dans une cellule qui réussit (le « Ran pytest » de la maquette) se lit par `runs[].exitCode`. |
+| Durée d'une commande | `BashRun.durationMs` (`src/protocol.ts:259`), du pont (`crates/pa-core/src/tools/ipython.rs:482-490`) | Existe, en direct comme au rejeu. Le rejeu passe par le même `wire_updates` (`crates/pa-daemon/src/acp/ya_history.rs:341-353`). |
+| Durée d'une cellule | `details.durationMs` dans le résultat (`crates/pa-core/src/tools/ipython.rs:458-459`) | **Manque côté extension** : le pont ne l'envoie pas (`crates/pa-daemon/src/acp/wire_events.rs:175-199`, seuls diffs et `_yus/bashRuns`). En direct, l'extension peut la mesurer elle-même ; au rejeu, il faut le pont. |
+| Lignes lues | `read(path, offset=1, limit=2000)` (`prime-agent-runtime/src/rlm/read.py:32`) ; l'extension ne lit que le chemin (`src/cell.ts:278-281`) | **Manque, mais calculable dans l'extension** à partir des arguments littéraux. Sans pont, la fin réelle (fichier plus court) reste inconnue. |
+| +/− par fichier | `FileEdit.added` / `removed` par cellule et par fichier (`src/protocol.ts:265-276`), vrais diffs du pont | Existe. Pour la carte de fin de tour, il faut sommer par fichier sur le tour. |
+| Voir les changements | par cellule : `yaOpenDiff` (`webview/ya-cells.tsx`) ; par tour : `restoreDiff`, le fichier avant le message contre maintenant (`src/chat.ts:1063-1080`, `_yus/session/restore_preview` avec `path`, `crates/pa-daemon/src/acp/ya_turns/checkpoints/restore.rs:104-134`) | Existe des deux façons. |
+| Undo par fichier | par cellule : « Rejeter » (`src/ya/reverts.ts`) ; refusé pendant un tour (`src/ya/reverts.ts:94`) et pour une cellule d'une session précédente (`src/ya/reverts.ts:95`, C13) | Existe par cellule. Pour la carte de fin de tour, voir 11.3. |
+| Sortie de commande | `BashRun.output`, plafonnée à 8 000 caractères (`crates/pa-daemon/src/acp/ya_cell_display.rs:8-9`) ; `output` de la cellule à la fin | Existe une fois l'étape finie. |
+| Sortie pendant l'étape | le cœur envoie les morceaux de sortie d'une cellule en cours (`crates/pa-core/src/tools/ipython.rs:407-415`, `tool_execution_update`) | **Manque côté pont** : `tool_execution_update` n'est pas traduit (`crates/pa-daemon/src/acp/wire_events.rs:116`). Même transmis, ce n'est que ce que la cellule imprime : la sortie d'un `bash()` n'arrive qu'à son retour. |
+| Bilan de Details (jetons, cache) | — | Manque : c'est le `_meta.usage` de la PR D (Q8). |
+| Vue Simple / Details | `.screen.is-simple` / `.is-details` (PR B) | La classe existe, mais rien ne change encore d'une vue à l'autre. |
+
+### 11.3 Ce qui manque : propositions, sans code
+
+1. **Durée des étapes en direct**
+   - L'extension note l'heure de passage à `running` et à la fin, comme pour la réflexion (`src/chat.ts:909-934`).
+   - Au rejeu, sans durée : « Ended with an error » seul, pas de temps (comme « Worked · N cells »).
+   - Ni pont ni prompt.
+2. **Durée au rejeu (option, pont)**
+   - Le pont ajouterait `details.durationMs` dans le `_meta` de la mise à jour, à côté de `_yus/bashRuns`, par une fonction de `ya_cell_display.rs`.
+   - Une ligne changerait dans `wire_events.rs`, fichier d'upstream déjà listé dans `docs/fork-changes.md:1256`.
+   - C'est de l'affichage seul : rien dans le texte du modèle, préfixe inchangé.
+   - PR à part, si tu la veux.
+3. **Lignes lues**
+   - Calculées dans l'extension à partir des arguments littéraux de `read()` :
+     - « Lines 30 to 89 » pour `read(p, 30, 60)` (offset 30, limit 60) ;
+     - « From line 30 » sans limite ;
+     - « The whole file » sans argument.
+   - Écart avec la maquette : elle écrit « Lines 30 to 60 » pour `read(…, 30, 60)`, ce qui ne suit pas la signature réelle (`limit` est un nombre de lignes). Je propose la vraie plage, à valider.
+4. **Sortie pendant l'étape (« Show output », bloc en cours de Details)**
+   - Sans pont : « Show output » n'apparaît qu'une fois l'étape finie, et ouvre la sortie (onglet existant `openCell`).
+   - Avec pont : traduire `tool_execution_update` en `tool_call_update` `in_progress` ; ce serait une modification d'un fichier upstream. Gain limité, puisque la sortie d'un `bash()` n'arrive qu'à la fin.
+   - Je propose sans pont dans la PR C.
+5. **Undo par fichier, carte de fin de tour**
+   - Le fichier est remis tel qu'il était avant le message, à partir de l'instantané du ticket 43 (`restore_preview` avec `path`, déjà utilisé par `restoreDiff`) ; l'écriture se fait dans l'extension.
+   - Gardes reprises de « Rejeter » : pas pendant un tour, et refus si le fichier a changé depuis la fin du tour.
+   - Le modèle est prévenu par le texte fixe `[user-reverted] <chemin>` en tête du message suivant (mécanisme existant, C11). C'est du contenu de conversation, pas le préfixe.
+   - Sans instantané (tour d'un agent précédent : `rewindTo` absent, `src/protocol.ts:363`), repli sur « Rejeter » cellule par cellule, en ordre inverse.
+   - Ni pont ni prompt.
+6. **Undo pendant le tour (maquette Working)** : « Rejeter » est refusé pendant un tour (garde-fou 1). Je propose de garder la garde et d'afficher « Undo » grisé, avec l'infobulle « After the turn ». À trancher (Q-C3).
+7. **Bilan de Details** : en PR C, le bilan dit « 5 cells · 1 edit · 38.2s ». Jetons et cache s'ajoutent avec la PR D, sans retoucher la PR C.
+
+Rien dans la PR C ne touche le prompt, les définitions d'outils, le pont ou le daemon. Seules les options 2 et 4 toucheraient le pont, en affichage seul.
+
+### 11.4 Découpage
+
+- **C1 : ligne et symboles (Simple)**
+  - modèle pur des étapes dans `src/ya/steps.ts` : symbole, état, titre (`stepTitle` élargi : programme seul, impératif en attente), détail, durée, lignes lues ;
+  - rendu de la ligne : nœuds, segments pleins et en pointillés, carré en cours avec matrice, liens See changes, Undo et Show output ;
+  - « Edited » et « Wrote » deviennent « Changed » et « Created ».
+  - Remplace, en Simple, le regroupement « Ran N Python cells » et l'en-tête « Worked for … » pendant le tour.
+- **C2 : repli et cartes de fichier (Simple, tour fini)** :
+  - pastille « See the N steps » avec ses points (elle rouvre la ligne) ;
+  - réponse ;
+  - une carte par fichier modifié, sommée sur le tour, avec See (`restoreDiff`) et Undo (11.3, point 5).
+- **C3 : Details** : la même ligne avec le code de chaque étape, la durée, « exit N », la sortie d'une commande en erreur, le diff en ligne, le bilan, et la carte de fichier avec son diff.
+- **Option, pont** (11.3, points 2 et 4) : PR à part, si tu la demandes.
+
+Chaque PR suit le même ordre : tests rouges d'abord, puis le code, la CI verte, un nouveau .vsix, et ton contrôle en sombre et en clair face aux maquettes.
+
+### 11.5 Tests prévus (rouges avant le code)
+
+- **Unitaires (`test/unit/steps.test.ts`)** :
+  - titre, détail et symbole pour chaque type d'action et chaque état (finie, erreur par exception, erreur par code de sortie, refusée, en attente, en cours) ;
+  - plage de `read()` ;
+  - somme par fichier sur un tour ;
+  - points de la pastille.
+- **e2e (agent factice, scénarios avec `_yus/bashRuns` et diffs)** :
+  - nœuds et classes (fini, erreur, en cours, en attente), segments plein puis en pointillés jusqu'à l'étape en cours ;
+  - titres et détails de la maquette ;
+  - tailles : nœud de 18 px, carré de 26 px, segment de 2 px à 8 px, retrait de 34 px ;
+  - couleurs d'erreur et d'état lues sur les jetons, en sombre et en clair ;
+  - pastille et nombre de points, cartes de fichier, See et Undo (fichier remis, `[user-reverted]` dans le message suivant) ;
+  - Details : code, durée, « exit 1 », bloc de sortie, diff, bilan ;
+  - bascule sans trame vers l'agent.
+
+### 11.6 Questions
+
+- **Q-C1, textes intermédiaires et réflexion** : la maquette n'en montre aucun entre deux étapes. Proposition :
+  - en Simple, un texte de l'agent entre deux étapes reste dans le fil, sur la ligne, comme une étape sans symbole, et la réflexion est masquée ;
+  - en Details, la réflexion se montre repliée, comme aujourd'hui.
+- **Q-C2, détail d'une commande réussie** : la maquette Simple ne montre que l'erreur. Proposition : la durée seule (« 2 s »), sans texte.
+- **Q-C3, Undo pendant le tour** : grisé avec « After the turn » (proposé), ou absent jusqu'à la fin.
+- **Q-C4, dernier point de la pastille** : je le lis comme « dernière étape, à la couleur d'état du tour » (vert pour Done, rouge pour Failed). À confirmer.
+- **Q-C5, plage de `read()`** : vraie plage (« Lines 30 to 89 ») ou texte de la maquette ?
+- **Q-C6, options du pont** (durée au rejeu, sortie en direct) : maintenant en PR à part, plus tard, ou pas du tout ?
