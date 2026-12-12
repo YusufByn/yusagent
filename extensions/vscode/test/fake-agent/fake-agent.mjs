@@ -782,9 +782,10 @@ function onMessage(message) {
       });
     case "session/load":
       return fail(id, -32602, "Invalid params", { details: "The fake agent loads no conversation." });
-    // Ticket 48 : `scenario.sessions`, les conversations listées (`sessionId`, `title`, `updatedAt`).
+    // Ticket 48 : `scenario.sessions`, les conversations listées (`sessionId`, `title`, `updatedAt`) ;
+    // PR B : `sessionId: "$current"` devient l'id de la conversation ouverte (« current » au panneau).
     case "session/list":
-      return respond(id, { sessions: scenario.sessions ?? [] });
+      return respond(id, { sessions: (scenario.sessions ?? []).map((row) => (row.sessionId === "$current" ? { ...row, sessionId: FILE_ID } : row)) });
     case "_yus/sessions/delete":
       return respond(id, {});
     case "session/prompt": {

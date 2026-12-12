@@ -1110,7 +1110,7 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "ticket 48 (PR B) : en-tête de 48 px : orbe de 22 px, « yusAgent » en Geist, bascule Simple / Details, puis History, Providers, Settings, New conversation (Q2)",
+    "ticket 48 (PR B) : en-tête de 48 px : orbe de 22 px, « yusAgent » en Geist (panneau d'au moins 381 px), bascule Simple / Details, puis History, Providers, Settings, New conversation (Q2), rien hors du panneau",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
@@ -1119,21 +1119,33 @@ const tests: [string, () => Promise<void>][] = [
       assert.ok(Math.abs(head.rect.height - 48) <= 1, `en-tête de ${head.rect.height} px (48)`);
       const [orb] = await look({ selector: ".topbar .ya-head-orb" });
       assert.ok(Math.abs(orb.rect.width - 22) <= 1 && Math.abs(orb.rect.height - 22) <= 1, `orbe de ${orb.rect.width}×${orb.rect.height} px (22)`);
-      const [name] = await look({ selector: ".topbar .wordmark", style: ["font-family", "font-size", "font-weight"] });
-      assert.match(name.style["font-family"], /^"?Geist"?(,|$)/, `« yusAgent » en Geist : ${name.style["font-family"]}`);
-      assert.equal(name.style["font-size"], "14.5px", "« yusAgent » de 14,5 px");
-      assert.equal(name.style["font-weight"], "600", "« yusAgent » gras");
+      // Panneau étroit : sous 381 px, le nom s'efface ; sous 301 px, icônes de 28 px (`ya-screen.css`).
+      const width = (await probe())!.viewport.width;
+      let before = orb.rect.right;
+      if (width > 380) {
+        const [name] = await look({ selector: ".topbar .wordmark", style: ["font-family", "font-size", "font-weight"] });
+        assert.match(name.style["font-family"], /^"?Geist"?(,|$)/, `« yusAgent » en Geist : ${name.style["font-family"]}`);
+        assert.equal(name.style["font-size"], "14.5px", "« yusAgent » de 14,5 px");
+        assert.equal(name.style["font-weight"], "600", "« yusAgent » gras");
+        assert.ok(orb.rect.right <= name.rect.left, "orbe, puis nom");
+        before = name.rect.right;
+      } else {
+        assert.equal((await lookNow({ selector: ".topbar .wordmark" })).length, 0, `panneau de ${width} px : le nom s'efface`);
+      }
+      const size = width > 300 ? 32 : 28;
       const [view] = await look({ selector: '.topbar [role="group"][aria-label="View"]' });
       const [simple] = await look({ selector: '.topbar [aria-label="View"] button[aria-pressed="true"]' });
       const [details] = await look({ selector: '.topbar [aria-label="View"] button[aria-pressed="false"]' });
       assert.equal(simple.content, "Simple", "Simple choisi par défaut");
       assert.equal(details.content, "Details", "Details à la demande");
-      assert.ok(orb.rect.right <= name.rect.left && name.rect.right <= view.rect.left, "orbe, nom, puis bascule");
+      assert.ok(before <= view.rect.left, "puis la bascule");
+      assert.ok(orb.rect.left >= 0, "orbe dans le panneau");
       let left = view.rect.right;
       for (const label of ["History", "Providers", "Settings", "New conversation"]) {
         const [icon] = await look({ selector: `.topbar button[aria-label="${label}"]` });
-        assert.ok(Math.abs(icon.rect.width - 32) <= 1 && Math.abs(icon.rect.height - 32) <= 1, `${label} : ${icon.rect.width}×${icon.rect.height} px (32)`);
+        assert.ok(Math.abs(icon.rect.width - size) <= 1 && Math.abs(icon.rect.height - size) <= 1, `${label} : ${icon.rect.width}×${icon.rect.height} px (${size})`);
         assert.ok(icon.rect.left >= left - 0.5, `${label} à droite de ce qui le précède`);
+        assert.ok(icon.rect.right <= width, `${label} dans le panneau (bord droit à ${icon.rect.right.toFixed(0)} px sur ${width})`);
         left = icon.rect.right;
       }
     },
@@ -1308,7 +1320,7 @@ const tests: [string, () => Promise<void>][] = [
       const day = 86_400_000;
       setScenario(control, {
         sessions: [
-          { sessionId: "h-0", title: "Fix parser", updatedAt: new Date().toISOString(), _meta: { "ai.primeintellect.prime-agent": { current: true } } },
+          { sessionId: "$current", title: "Fix parser", updatedAt: new Date().toISOString() },
           { sessionId: "h-1", title: "Explain leases", updatedAt: new Date(Date.now() - day).toISOString() },
           { sessionId: "h-2", title: "Refactor ACP client", updatedAt: new Date(Date.now() - 3 * day).toISOString() },
         ],
