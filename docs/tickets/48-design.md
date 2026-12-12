@@ -307,7 +307,10 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
 - `~/.vscode/extensions/yusagent.yusagent-0.1.0/dist/webview/` date de 15:18 (heure locale), avant le push 1 (15:43 UTC, soit 16:43).
   - Il ne contient que `main.css` (28 900 octets, sha256 `d9e8be81…bd71b`) et `main.js` : aucune police, aucune occurrence de `--ya-on-ink`.
   - Le `main.css` du `.vsix` 48995067829 fait 32 388 octets (sha256 `072e3b9d…a8c5`).
-- Comment l'ancien build est resté en place : non établi. Hypothèse « même version 0.1.0, `code --install-extension` sans `--force` ne remplace rien » **infirmée** : essayée dans un dossier d'extensions jetable (`code --extensions-dir …`), l'installation sans `--force` remplace bien `main.css`. Étapes de contrôle : installer avec `--force`, recharger la fenêtre, comparer le sha256 du `main.css` installé à celui du `.vsix`.
+- **Cause trouvée** : `extensions/vscode/scripts/install-vsix.sh` (liste blanche, `:32` avant correctif) refusait les polices et les notices OFL ajoutées par la PR A. Il sortait sur « ÉCHEC : fichiers inattendus » avant `code --install-extension` : rien n'était installé. Prouvé sur l'artefact 49012155267, dans un dossier isolé : six fichiers inattendus, aucun dossier d'extensions créé.
+  - Corrigé : polices et notices attendues. Le script affiche le sha256 du `main.css` du `.vsix` et celui du `main.css` installé, et échoue s'ils diffèrent.
+  - Lancé par Claude Code (règle 13) : `install-vsix.sh 49012155267 <scratchpad>/ext-isole-48`. Résultat : 332 551 octets, sha256 `129bce26…96b7`, 15 fichiers, `main.css` `1fba8d2d…6d5f` dans le `.vsix` et installé, `yusagent.yusagent@0.1.0`, « installé ».
+- Hypothèse écartée avant la cause : Hypothèse « même version 0.1.0, `code --install-extension` sans `--force` ne remplace rien » **infirmée** : essayée dans un dossier d'extensions jetable (`code --extensions-dir …`), l'installation sans `--force` remplace bien `main.css`. Étapes de contrôle : installer avec `--force`, recharger la fenêtre, comparer le sha256 du `main.css` installé à celui du `.vsix`.
 - Ce que montre l'ancien build, c'est exactement ce qui a été vu, et ce que les tests du push 1 avaient mesuré rouge :
   - menu à -223,5 px du bord gauche ;
   - écart de 0,0 px entre « Worked » et « for 1s » ;
@@ -331,3 +334,14 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
 - Pas de maquette des réglages. Aucun test rouge possible sur ce build : le défaut vu est celui de l'ancien build.
 
 **« Latest »**, rouge dans le run 49009855077 sans changement de son code : le test ne défilait en haut qu'une fois, peut-être avant la mise en page du long message. Il défile maintenant jusqu'à ce que le bouton paraisse.
+
+### 9.5 Contrôle de Yusuf conforme, notes pour la PR B
+
+- **Contrôle conforme** sur le `.vsix` du run 49012155267 (`main.css` `1fba8d2d…`), thèmes clair et sombre :
+  - « Worked for 3s · 1 cell » et « Ran ls » avec espaces ;
+  - chat bord à bord, polices ;
+  - menu de l'historique dans le panneau ;
+  - « New skill » plein.
+- **À traiter en PR B** :
+  - « Worked · N cells » sans durée sur un tour rejoué : attendu, la durée n'est pas rejouée ;
+  - le texte d'un tour lancé par l'agent est en retrait par rapport aux autres réponses.
