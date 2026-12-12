@@ -94,7 +94,78 @@ function probe(): Probe {
       name: button.textContent ?? "",
       disabled: button.disabled,
     })),
+    kernel: kernelProbe(),
   };
+}
+
+/** Ticket 43 (PR 4) : une partie de l'élément à l'écran, hors des parents repliés ou rognés. */
+function onScreen(element: Element): boolean {
+  const rect = element.getBoundingClientRect();
+  let [top, bottom, left, right] = [rect.top, rect.bottom, rect.left, rect.right];
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const box = parent.getBoundingClientRect();
+    [top, bottom, left, right] = [Math.max(top, box.top), Math.min(bottom, box.bottom), Math.max(left, box.left), Math.min(right, box.right)];
+  }
+  return bottom - top >= 1 && right - left >= 1;
+}
+
+/** Ticket 43 (PR 4) : le panneau du kernel (voir `Probe.kernel`). */
+function kernelProbe(): Probe["kernel"] {
+  return {
+    titles: Array.from(document.querySelectorAll(".kernel-title")).map((title) => ({
+      text: title.textContent ?? "",
+      visible: onScreen(title),
+    })),
+    stacks: Array.from(document.querySelectorAll(".kernel-stack")).map((stack) => ({ height: stack.getBoundingClientRect().height })),
+    previews: Array.from(document.querySelectorAll<HTMLElement>(".kernel-preview")).map((preview) => {
+      const lines = Array.from(preview.children);
+      const last = lines.at(-1);
+      const scrolled = preview.scrollTop;
+      preview.scrollTop = preview.scrollHeight;
+      const lastVisible = last !== undefined && onScreen(last);
+      preview.scrollTop = scrolled;
+      return {
+        name: preview.closest(".kernel-row-inner")?.querySelector(".kernel-vname")?.textContent ?? "",
+        open: preview.closest(".kernel-row-inner")?.classList.contains("is-open") ?? false,
+        text: lines.map((line) => line.textContent ?? "").join("\n"),
+        visible: onScreen(preview),
+        height: preview.getBoundingClientRect().height,
+        scrolls: preview.scrollHeight > preview.clientHeight + 1,
+        last: last?.textContent ?? "",
+        lastVisible,
+      };
+    }),
+    end: transcriptEnd(),
+  };
+}
+
+/** Contrôle de Yusuf (défaut 6) : la fin de la conversation et le fondu du panneau (voir `Probe.kernel.end`). */
+function transcriptEnd(): Probe["kernel"]["end"] {
+  const transcript = document.querySelector<HTMLElement>(".transcript");
+  const last = transcript?.lastElementChild;
+  if (!transcript || !last) return null;
+  const dock = document.querySelector<HTMLElement>(".dock");
+  const shown = dock?.querySelector(":scope > .kernel-collapse.is-shown") ? dock : null;
+  return {
+    scrolls: transcript.scrollHeight > transcript.clientHeight + 1,
+    atEnd: transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 1,
+    lastBottom: last.getBoundingClientRect().bottom,
+    fadeTop: shown ? shown.getBoundingClientRect().top - parseFloat(getComputedStyle(shown, "::before").height) : null,
+  };
+}
+
+/** Ticket 43 (PR 4) : l'élément du panneau du kernel que vise `ProbeInput.kernelClick`. */
+function kernelTarget(target: NonNullable<ProbeInput["kernelClick"]>): HTMLElement | undefined {
+  if ("pill" in target) {
+    return Array.from(document.querySelectorAll<HTMLElement>(".kernel-pill")).find((pill) =>
+      (pill.getAttribute("aria-label") ?? "").includes(target.pill === "variables" ? "variable" : "server"),
+    );
+  }
+  return Array.from(document.querySelectorAll<HTMLElement>(".kernel-row.is-var")).find(
+    (row) => row.querySelector(".kernel-vname")?.textContent === target.variable,
+  );
 }
 
 /** Un clic comme celui d'un utilisateur (voir `ProbeInput.userClick`). */
@@ -106,6 +177,11 @@ function userClick(text: string): Probe["clicked"] {
     (candidate) => candidate.textContent?.trim() === text || (!candidate.textContent?.trim() && candidate.getAttribute("aria-label") === text),
   );
   const button = (exact.length > 0 ? exact : buttons.filter((candidate) => candidate.textContent?.includes(text))).at(-1);
+  return clickElement(button);
+}
+
+/** Le clic d'utilisateur sur `button` : amené à l'écran, élément réellement sous le pointeur. */
+function clickElement(button: HTMLElement | undefined): Probe["clicked"] {
   if (!button) return "missing";
   button.scrollIntoView({ block: "center" });
   const rect = button.getBoundingClientRect();
@@ -125,7 +201,7 @@ function userClick(text: string): Probe["clicked"] {
   return "clicked";
 }
 
-function act({ type, focus, keys, click, userClick: clickText, atBoxOpen }: ProbeInput): void {
+function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick, toEnd }: ProbeInput): void {
   // Ticket 31 : jouées dans l'appel qui ouvre la prochaine boîte (son `useEffect`), après son focus.
   if (atBoxOpen) {
     onNextBoxOpen(() => {
@@ -134,6 +210,14 @@ function act({ type, focus, keys, click, userClick: clickText, atBoxOpen }: Prob
     });
   }
   if (clickText !== undefined) clicked = userClick(clickText);
+  if (kernelClick !== undefined) clicked = clickElement(kernelTarget(kernelClick));
+  if (toEnd) {
+    const transcript = document.querySelector<HTMLElement>(".transcript");
+    if (transcript) {
+      transcript.scrollTop = transcript.scrollHeight;
+      transcript.dispatchEvent(new Event("scroll"));
+    }
+  }
   if (type !== undefined) {
     // Comme une frappe dans un champ contrôlé par React : la valeur, puis l'événement `input`.
     const composer = document.querySelector<HTMLTextAreaElement>(COMPOSER);

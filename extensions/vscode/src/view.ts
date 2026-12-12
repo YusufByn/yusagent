@@ -27,6 +27,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private splashPlayed = false;
   /** yusAgent (PR 3, C4) : demandes d'accord ouvertes par conversation, pour le badge de la vue. */
   private readonly asking = new Map<Conversation, number>();
+  /** yusAgent (ticket 43, PR 4): the conversation whose kernel was last told the view's visibility. */
+  private watching: Conversation | undefined;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -50,6 +52,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         draft,
       });
       this.post({ type: "yaPermissions", asks: agent.permissions.asks }); // yusAgent (PR 3)
+      this.watchKernel(); // yusAgent (ticket 43, PR 4)
     });
     providers.onChange(() =>
       this.post({ type: "providers", providers: providers.providers, login: providers.signIn }),
@@ -93,10 +96,24 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     view.webview.onDidReceiveMessage((message: WebviewMessage) => this.receive(message));
     view.onDidDispose(() => {
       if (this.view === view) this.view = undefined;
+      this.watchKernel(); // yusAgent (ticket 43, PR 4)
     });
+    view.onDidChangeVisibility(() => this.watchKernel()); // yusAgent (ticket 43, PR 4)
     view.webview.html = renderHtml(view.webview, dist);
     this.view = view;
     this.badge(); // yusAgent (PR 3)
+    this.watchKernel(); // yusAgent (ticket 43, PR 4)
+  }
+
+  /**
+   * yusAgent (YA-18, ticket 43, PR 4, answer 3): « panneau ouvert » is the yusAgent view visible
+   * (§Q.12). The shown conversation's kernel follows it; the one shown before is told it is hidden.
+   */
+  private watchKernel(): void {
+    const shown = this.conversations.shown;
+    if (this.watching && this.watching !== shown) this.watching.kernel.setVisible(false);
+    this.watching = shown;
+    shown.kernel.setVisible(this.view?.visible ?? false);
   }
 
   receive(message: WebviewMessage): void {

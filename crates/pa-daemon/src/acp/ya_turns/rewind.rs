@@ -29,9 +29,10 @@ use crate::ya_permissions::COMMAND;
 pub(crate) const METHOD: &str = "_yus/session/rewind";
 
 /// yusAgent (YA-18, ticket 43, PR 3a): the methods the bridge's arm routes here, the rewind and
-/// the workspace snapshots' (`super::checkpoints`), so that the bridge keeps one arm.
+/// the workspace snapshots' (`super::checkpoints`), so that the bridge keeps one arm; PR 4: the
+/// kernel panel's (`super::kernel`).
 pub(crate) fn serves(method: &str) -> bool {
-    method == METHOD || super::checkpoints::serves(method)
+    method == METHOD || super::checkpoints::serves(method) || super::kernel::serves(method)
 }
 
 /// The refusal when another window answers this session (answer 9, text of Q-I3).
@@ -167,6 +168,10 @@ pub(crate) async fn serve(
 ) {
     if super::checkpoints::serves(method) {
         super::checkpoints::serve(method, id, params, link, state, tx).await;
+        return;
+    }
+    if super::kernel::serves(method) {
+        super::kernel::serve(method, id, params, link, state, tx).await;
         return;
     }
     let to = params.get("to").and_then(Value::as_str).unwrap_or_default();

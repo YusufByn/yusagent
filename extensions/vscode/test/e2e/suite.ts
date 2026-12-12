@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-import type { AgentState, ChatState, Probe, ProbeInput, SessionState, WebviewMessage } from "../../src/protocol";
+import type { AgentState, ChatState, KernelState, Probe, ProbeInput, SessionState, WebviewMessage } from "../../src/protocol";
 import { fixtureFrames, noticesOf, normalize, permissionsOf, received, setScenario, starts, waitFor } from "../helpers";
 
 interface State {
@@ -16,6 +16,7 @@ interface State {
   html: string;
   rendered: boolean;
   badge?: number;
+  kernel: KernelState; // Ticket 43 (PR 4)
 }
 
 const control = process.env.FAKE_ACP_DIR as string;
@@ -26,6 +27,22 @@ const post = (message: WebviewMessage) => vscode.commands.executeCommand("yusage
 const probe = () => vscode.commands.executeCommand<Probe | undefined>("yusagent._test.probe");
 const probeInput = (input: ProbeInput) => vscode.commands.executeCommand<Probe | undefined>("yusagent._test.probeInput", input);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// Ticket 43 (PR 4, défauts 1 à 4) : le panneau du kernel, tel que la sonde le voit.
+const visibleTitles = async () => (await probe())!.kernel.titles.filter((title) => title.visible).map((title) => title.text);
+const kernelPreview = async (name: string) => (await probe())!.kernel.previews.find((shown) => shown.name === name);
+const kernelClick = async (target: NonNullable<ProbeInput["kernelClick"]>) =>
+  assert.equal((await probeInput({ kernelClick: target }))?.clicked, "clicked", JSON.stringify(target));
+/** La liste des trois variables ouverte ou fermée (pastille « 3 »), quel que soit l'état laissé avant. */
+async function variablesList(open: boolean): Promise<void> {
+  const expanded = async () => (await probe())?.toggles.find((toggle) => toggle.text === "3")?.expanded;
+  if ((await expanded()) !== open) await kernelClick({ pill: "variables" });
+  await waitFor(async () => (await expanded()) === open, `liste des variables ${open ? "ouverte" : "fermée"}`, 3000);
+}
+/** La ligne d'une variable ouverte ou fermée, quel que soit l'état laissé avant. */
+async function variableRow(name: string, open: boolean): Promise<void> {
+  if ((await kernelPreview(name))?.open !== open) await kernelClick({ variable: name });
+  await waitFor(async () => (await kernelPreview(name))?.open === open, `ligne ${name} ${open ? "ouverte" : "fermée"}`, 3000);
+}
 const BOX = "Allow this Python cell to run?";
 // Ticket 30 (C1, option B) : l'étiquette discrète de « auto » sans sandbox, comme le TUI ; plus de bandeau d'alerte.
 const AUTO_BADGE = "auto · no sandbox";
@@ -207,17 +224,25 @@ const tests: [string, () => Promise<void>][] = [
       console.log(`CSP : ${csp.replace(/'nonce-[^']+'/, "'nonce-…'")}`);
       assert.equal(starts(control).at(-1)!.cwd, workspace, "processus lancé dans le workspace");
       // Réglages, historique : rien ne part à l'ouverture. Ticket 40 (X5) : la liste des fournisseurs, oui.
-      await waitFor(() => received(control, lastPid()).length >= 3, "trames de l'ouverture");
-      assert.deepEqual(received(control, lastPid()).map((frame) => frame.method), ["initialize", "session/new", "_yus/providers/list"]);
+      // Ticket 43 (PR 4) : `_yus/kernel/watch` aussi (vue visible), notification sans réponse, ordre libre.
+      await waitFor(() => received(control, lastPid()).length >= 4, "trames de l'ouverture");
+      assert.deepEqual(
+        received(control, lastPid()).map((frame) => frame.method).sort(),
+        ["_yus/kernel/watch", "_yus/providers/list", "initialize", "session/new"],
+      );
       await post({ type: "send", text: "bonjour", images: [] });
       await idle();
-      assert.deepEqual(normalize(received(control, lastPid()), { cwd: workspace, sessionId: "fake-session-1", prompt: "bonjour" }), fixtureFrames());
+      // Ticket 43 (PR 4) : la notification `_yus/kernel/watch` de la vue n'est pas dans le fixture du protocole.
+      const acpFrames = received(control, lastPid()).filter((frame) => frame.method !== "_yus/kernel/watch");
+      assert.deepEqual(normalize(acpFrames, { cwd: workspace, sessionId: "fake-session-1", prompt: "bonjour" }), fixtureFrames());
       const shown = await shows("Bonjour", "texte streamé affiché");
       assert.ok(shown.includes("bonjour"), "message de l'utilisateur affiché");
       assert.ok(!shown.includes(AUTO_BADGE) && !shown.includes(OLD_BANNER), "ni étiquette ni bandeau en manuel");
-      // PR 3, défauts 1 et 2 : aucun « Unharnessed » visible ; panneau du kernel masqué (non servi).
+      // PR 3, défauts 1 et 2 : aucun « Unharnessed » visible. Ticket 43 (PR 4) : panneau du kernel servi,
+      // vide tant que l'agent n'a ni commande ni variable : aucune pastille (ses titres, repliés, restent
+      // dans `innerText`).
       assert.doesNotMatch(shown, /unharnessed/i);
-      assert.ok(!shown.includes("Running servers") && !shown.includes("REPL variables"), "panneau du kernel masqué");
+      assert.deepEqual((await state()).kernel, { commands: [], variables: [] }, "panneau du kernel vide");
       assert.equal((await probe())?.input, "Ask yusAgent");
     },
   ],
@@ -228,7 +253,8 @@ const tests: [string, () => Promise<void>][] = [
       await shows(BOX, "boîte de permission");
       // PR 3, défaut 3 : la carte attend l'accord, elle ne tourne pas.
       const waiting = await shows("Awaiting permission", "carte en attente d'accord");
-      assert.ok(!waiting.includes("Running"), "pas de « Running » avant l'accord");
+      // Ticket 43 (PR 4) : sans le titre du panneau du kernel replié (« Running servers », `Kernel.tsx`).
+      assert.ok(!waiting.replaceAll("Running servers", "").includes("Running"), "pas de « Running » avant l'accord");
       await post({ type: "cancel" });
       await idle();
       const frames = received(control, lastPid());
@@ -690,6 +716,135 @@ const tests: [string, () => Promise<void>][] = [
         if ((await state()).chat.busy) await post({ type: "cancel" });
         await idle();
       }
+    },
+  ],
+  [
+    "panneau du kernel (ticket 43, PR 4, X5) : vue visible, watch ouvert ; serveur au panneau, tail et kill partent",
+    async () => {
+      const kernelFrames = () => received(control, lastPid()).filter((frame) => String(frame.method).startsWith("_yus/kernel/"));
+      await waitFor(
+        () => kernelFrames().some((frame) => frame.method === "_yus/kernel/watch" && (frame.params as { open?: boolean }).open === true),
+        "watch open:true (vue visible)",
+      );
+      await post({ type: "send", text: "serveur", images: [] });
+      await idle();
+      // Les deux pastilles (`Kernel.tsx`) : la commande et la variable, chacune avec son compte.
+      await waitFor(
+        async () => ((await probe())?.toggles.filter((toggle) => toggle.visible && toggle.text === "1").length ?? 0) >= 2,
+        "pastilles du kernel affichées",
+      );
+      await post({ type: "kernelTail", id: "cmd-1" });
+      await post({ type: "kernelKill", id: "cmd-1" });
+      await waitFor(
+        () => kernelFrames().filter((frame) => frame.method === "_yus/kernel/tail" || frame.method === "_yus/kernel/kill").length === 2,
+        "tail et kill envoyés",
+      );
+      assert.deepEqual(
+        kernelFrames()
+          .filter((frame) => frame.method !== "_yus/kernel/watch")
+          .map((frame) => [frame.method, frame.params]),
+        [
+          ["_yus/kernel/tail", { sessionId: "fake-session-1", id: "cmd-1", lines: 7 }],
+          ["_yus/kernel/kill", { sessionId: "fake-session-1", id: "cmd-1" }],
+        ],
+      );
+    },
+  ],
+  [
+    "panneau du kernel (ticket 43, PR 4, défaut 4) : listes repliées, aucun titre à l'écran ; « Running servers » absent sans commande",
+    async () => {
+      await post({ type: "send", text: "variables", images: [] });
+      await idle();
+      await waitFor(async () => (await probe())?.toggles.some((toggle) => toggle.visible && toggle.text === "3"), "pastille des trois variables");
+      await variablesList(false);
+      await sleep(500); // la fin du repli (420 ms)
+      assert.deepEqual(await visibleTitles(), [], "aucun titre, listes repliées");
+      await variablesList(true);
+      await sleep(500);
+      assert.deepEqual(await visibleTitles(), ["Agent's REPL variables"], "« Running servers » absent, aucune commande");
+      await variablesList(false);
+    },
+  ],
+  [
+    "panneau du kernel (ticket 43, PR 4, défaut 3) : un second clic sur une variable referme son aperçu",
+    async () => {
+      await variablesList(true);
+      await variableRow("gamma", false);
+      await kernelClick({ variable: "gamma" });
+      await waitFor(async () => (await kernelPreview("gamma"))?.visible && (await kernelPreview("gamma"))?.text === "3", "aperçu de gamma");
+      await kernelClick({ variable: "gamma" });
+      await waitFor(async () => (await kernelPreview("gamma"))?.visible === false, "aperçu de gamma refermé par un second clic", 3000);
+      await variablesList(false);
+    },
+  ],
+  [
+    "panneau du kernel (ticket 43, PR 4, défaut 2) : aperçu long borné, qui défile, marque de coupe visible en bas ; liste bornée",
+    async () => {
+      await variablesList(true);
+      await variableRow("alpha", true);
+      await waitFor(async () => (await kernelPreview("alpha"))?.text.startsWith("[0, ..., 124]"), "aperçu d'alpha");
+      await sleep(500); // la fin de l'ouverture (360 ms)
+      const alpha = (await kernelPreview("alpha"))!;
+      assert.ok(alpha.height < 200, `aperçu borné : ${alpha.height} px`);
+      assert.ok(alpha.scrolls, "l'aperçu défile");
+      assert.equal(alpha.last, "…", "marque de coupe en dernière ligne");
+      assert.ok(alpha.lastVisible, "marque de coupe visible, aperçu défilé jusqu'en bas");
+      for (const stack of (await probe())!.kernel.stacks) assert.ok(stack.height <= 300, `liste bornée : ${stack.height} px`);
+      await variableRow("alpha", false);
+      await variablesList(false);
+    },
+  ],
+  [
+    "panneau du kernel (ticket 43, PR 4, défaut 1) : aperçus ouverts refusés busy et redemandés, clic sur une autre variable pendant la redemande : « occupé » en moins d'une seconde",
+    async () => {
+      const asked = () =>
+        received(control, lastPid())
+          .filter((frame) => frame.method === "_yus/kernel/preview")
+          .map((frame) => (frame.params as { name: string }).name);
+      // Comme le journal du contrôle : beta et gamma ouverts, liste refermée, cellule lancée, liste
+      // rouverte : beta et gamma redemandés, refusés (`busy`), redemandés 1,5 s plus tard ; entre-temps,
+      // un clic sur alpha.
+      await variablesList(true);
+      await variableRow("alpha", false);
+      await variableRow("beta", true);
+      await variableRow("gamma", true);
+      await waitFor(async () => (await kernelPreview("beta"))?.text === "2" && (await kernelPreview("gamma"))?.text === "3", "aperçus de beta et gamma");
+      await variablesList(false);
+      await post({ type: "send", text: "cellule lente", images: [] });
+      await idle();
+      const from = asked().length;
+      await variablesList(true);
+      await waitFor(() => ["beta", "gamma"].every((name) => asked().slice(from).includes(name)), "aperçus ouverts redemandés");
+      await sleep(300);
+      const clickedAt = Date.now();
+      await kernelClick({ variable: "alpha" });
+      await waitFor(() => asked().slice(from).includes("alpha"), "aperçu d'alpha demandé pendant la cellule", 3000);
+      const sent = Date.now() - clickedAt;
+      assert.ok(sent < 1000, `aperçu d'alpha demandé ${sent} ms après le clic`);
+      await waitFor(async () => (await kernelPreview("alpha"))?.text === "Shown once the agent's code is done", "aperçu d'alpha : occupé", 3000);
+      const took = Date.now() - clickedAt;
+      assert.ok(took < 1000, `« occupé » affiché ${took} ms après le clic`);
+      await waitFor(async () => (await kernelPreview("alpha"))?.text.startsWith("[0, ..., 124]"), "aperçu d'alpha après la cellule", 8000);
+      await variablesList(false);
+    },
+  ],
+  [
+    "panneau du kernel (contrôle de Yusuf, défaut 6) : panneau affiché, la conversation défile jusqu'à son dernier message, hors du panneau et de son fondu",
+    async () => {
+      await variablesList(false);
+      // Une réponse plus haute que la vue : la conversation défile.
+      const lines = Array.from({ length: 80 }, (_, at) => `ligne ${at + 1}`).join("\n");
+      await post({ type: "send", text: `fin du fil\n${lines}\ndernière ligne`, images: [] });
+      await idle();
+      await sleep(500);
+      const end = (await probeInput({ toEnd: true }))!.kernel.end!;
+      assert.ok(end.scrolls, "la conversation défile");
+      assert.ok(end.atEnd, "défilée jusqu'au bout");
+      assert.ok(end.fadeTop !== null, "panneau du kernel affiché");
+      assert.ok(
+        end.lastBottom <= end.fadeTop!,
+        `dernier message au-dessus du panneau et de son fondu : bas ${end.lastBottom} px, fondu dès ${end.fadeTop} px`,
+      );
     },
   ],
 ];

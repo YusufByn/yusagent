@@ -30,7 +30,7 @@ import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import * as vscode from "vscode";
 
-import type { AgentState, ChatState, HistoryState, Probe, ProbeInput, SessionState, TurnItem, WebviewMessage } from "../../src/protocol";
+import type { AgentState, ChatState, HistoryState, KernelState, Probe, ProbeInput, SessionState, TurnItem, WebviewMessage } from "../../src/protocol";
 import { noticesOf, permissionsOf, waitFor } from "../helpers";
 
 interface State {
@@ -42,6 +42,8 @@ interface State {
   pid?: number;
   saved?: { id: string; path: string };
   history: HistoryState;
+  /** Ticket 43 (PR 4) : le kernel de la conversation montrée, tel que le panneau le reçoit. */
+  kernel?: KernelState;
 }
 
 type Tool = Extract<TurnItem, { kind: "tool" }>;
@@ -826,7 +828,13 @@ const REWOUND =
   "[conversation-rewound] The conversation went back to an earlier point; the turns after it are gone from your context. The Python kernel kept its state: variables, imports and background commands from those turns may still exist.";
 
 /** Le modèle local : chaque corps de requête gardé, une réponse texte `answer <n>` en flux SSE. */
-async function modelServer(): Promise<{ port: number; bodies: { tools?: unknown[]; messages?: unknown[] }[]; close: () => Promise<void> }> {
+/**
+ * Ticket 43 (PR 4) : `cell` donne le code d'une cellule `python_repl` à demander quand le dernier message est un
+ * prompt de l'utilisateur (pas un résultat d'outil) ; sinon, un texte.
+ */
+async function modelServer(
+  cell?: (prompt: string) => string | undefined,
+): Promise<{ port: number; bodies: { tools?: unknown[]; messages?: unknown[] }[]; close: () => Promise<void> }> {
   const bodies: { tools?: unknown[]; messages?: unknown[] }[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
@@ -839,12 +847,22 @@ async function modelServer(): Promise<{ port: number; bodies: { tools?: unknown[
       }
       const n = bodies.length;
       const usage = { input_tokens: 10, output_tokens: 2 };
+      const last = (bodies[n - 1].messages as { role?: string; content?: unknown }[] | undefined)?.at(-1);
+      const answersTool = Array.isArray(last?.content) && last.content.some((block: { type?: string }) => block.type === "tool_result");
+      const code = cell && last?.role === "user" && !answersTool ? cell(JSON.stringify(last.content)) : undefined;
+      const block = code === undefined
+        ? { start: { type: "text", text: "" }, delta: { type: "text_delta", text: `answer ${n}` }, stop: "end_turn" }
+        : {
+            start: { type: "tool_use", id: `toolu_ya43_${n}`, name: "python_repl", input: {} },
+            delta: { type: "input_json_delta", partial_json: JSON.stringify({ code }) },
+            stop: "tool_use",
+          };
       const events: [string, unknown][] = [
         ["message_start", { type: "message_start", message: { id: `msg_ya43_${n}`, type: "message", role: "assistant", model: "ya43-model", content: [], stop_reason: null, stop_sequence: null, usage } }],
-        ["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }],
-        ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: `answer ${n}` } }],
+        ["content_block_start", { type: "content_block_start", index: 0, content_block: block.start }],
+        ["content_block_delta", { type: "content_block_delta", index: 0, delta: block.delta }],
         ["content_block_stop", { type: "content_block_stop", index: 0 }],
-        ["message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage }],
+        ["message_delta", { type: "message_delta", delta: { stop_reason: block.stop, stop_sequence: null }, usage }],
         ["message_stop", { type: "message_stop" }],
       ];
       const payload = events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
@@ -990,7 +1008,62 @@ const restoreTests: [string, () => Promise<void>][] = [
     },
   ],
 ];
-tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests);
+// Ticket 43 (PR 4, X6) : le panneau du kernel sur le vrai binaire, vue visible (`docs/tickets/43-retour-arriere.md`, §Q).
+const kernelTests: [string, () => Promise<void>][] = [
+  [
+    "panneau du kernel (ticket 43, PR 4, X6) : serveur laissé par une cellule, listé avec son port ; variable ; arrêt par le panneau",
+    async () => {
+      const model = await modelServer((prompt) =>
+        prompt.includes("KERNEL")
+          ? "import sys\nh = bash(f'exec {sys.executable} -u -m http.server 0 --bind 127.0.0.1')\nx = 41\nprint('started')"
+          : undefined,
+      );
+      const models = join(home, ".yusagent", "models.json");
+      const settingsBefore = existsSync(SETTINGS()) ? readFileSync(SETTINGS(), "utf8") : null;
+      try {
+        writeFileSync(
+          models,
+          JSON.stringify({
+            providers: {
+              ya43: {
+                baseUrl: `http://127.0.0.1:${model.port}`,
+                apiKey: "ya43-dummy",
+                api: "anthropic-messages",
+                models: [{ id: "ya43-model", name: "ya43", reasoning: false, input: ["text"], contextWindow: 200000, maxTokens: 32000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+              },
+            },
+          }),
+        );
+        const settings = settingsBefore ? (JSON.parse(settingsBefore) as Record<string, unknown>) : {};
+        writeFileSync(SETTINGS(), JSON.stringify({ ...settings, defaultProvider: "ya43", defaultModel: "ya43-model", permissions: "auto" }));
+        rmSync(script, { force: true });
+        await post({ type: "newChat", draft: { text: "", images: [] } });
+        await ready();
+        await post({ type: "send", text: "KERNEL", images: [] });
+        await idle();
+        const server = await waitFor(async () => {
+          const command = (await state()).kernel?.commands.find((candidate) => candidate.command.includes("http.server"));
+          return command && command.ports.length > 0 ? command : undefined;
+        }, "serveur listé avec son port (vue visible)", SLOW);
+        assert.equal(server.status, "running");
+        assert.equal((await state()).kernel?.commands.length, 1, "seule la commande laissée tourner");
+        await waitFor(async () => (await state()).kernel?.variables.some((variable) => variable.name === "x" && variable.value === "41"), "variable x", SLOW);
+        await post({ type: "kernelKill", id: server.id });
+        const ended = await waitFor(async () => {
+          const command = (await state()).kernel?.commands.find((candidate) => candidate.id === server.id);
+          return command?.status === "finished" ? command : undefined;
+        }, "serveur arrêté par le panneau", SLOW);
+        assert.equal(ended.killed, true);
+      } finally {
+        if (settingsBefore === null) rmSync(SETTINGS(), { force: true });
+        else writeFileSync(SETTINGS(), settingsBefore);
+        rmSync(models, { force: true });
+        await model.close();
+      }
+    },
+  ],
+];
+tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests, ...kernelTests);
 
 /** Après un échec : chaque cellule de la conversation (statut, sortie, fichiers), et le workspace. */
 async function diagnose(): Promise<void> {

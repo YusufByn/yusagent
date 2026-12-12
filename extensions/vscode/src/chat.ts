@@ -1362,10 +1362,14 @@ function toolInput(raw: unknown): string {
 }
 
 /** For the log: `edit src/a.ts +2 -1`, `read /etc/hosts (in /etc/)`, `shell \`npm test\``. */
-function cellText({ kind, files, away, command, diff }: Cell): string {
+/**
+ * yusAgent (ticket 43, PR 4, défaut 5, Q-4-7) : sans le texte de la commande, comme les lignes
+ * « kernel: » du panneau. Exportée pour son test.
+ */
+export function cellText({ kind, files, away, diff }: Cell): string {
   const changed = !diff ? "" : kind === "write" ? `+${diff.added}` : `+${diff.added} -${diff.removed}`;
   const named = files.map((path) => (away?.[path] ? `${path} (in ${away[path]})` : path));
-  return [kind, ...named, command === undefined ? "" : `\`${command}\``, changed].filter(Boolean).join(" ");
+  return [kind, ...named, changed].filter(Boolean).join(" ");
 }
 
 /** `1 image`, `2 images`. */

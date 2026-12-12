@@ -34,6 +34,8 @@ pub(super) mod steer;
 pub(super) mod rewind;
 // yusAgent (YA-18, ticket 43, PR 3a): workspace snapshots, their preview and their restore.
 pub(super) mod checkpoints;
+// yusAgent (YA-18, ticket 43, PR 4): the kernel panel (`_yus/kernel/*`).
+pub(super) mod kernel;
 
 /// How often a prompt of this client checks whether a turn it did not start ended (the
 /// Unharnessed admission retry, `prompt.rs:38-61`).

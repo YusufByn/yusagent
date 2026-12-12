@@ -416,6 +416,8 @@ mod requests;
 mod snapshot;
 mod startup;
 mod teardown;
+// yusAgent (YA-18, ticket 43, PR 4): the kernel panel's variables (`ya_variables`).
+mod ya_variables;
 
 use requests::{append_truncated, describe_failure, HeadTailBuffer, Signal};
 

@@ -22,6 +22,13 @@ import { FILES_RESTORED, RESTORE, RESTORE_PREVIEW, setRestoreAsk } from "../../s
 import { fakeAgentPath, fixtureFrames, newControlDir, noticesOf, normalize, permissionsOf, received, starts, waitFor } from "../helpers";
 
 const log = new Proxy({} as Record<string, unknown>, { get: () => () => undefined }) as never;
+const quiet = log;
+/** Ticket 43 (PR 4, X8) : un journal qui garde chaque ligne écrite, tous niveaux confondus. */
+function capturing(): { log: never; lines: string[] } {
+  const lines: string[] = [];
+  const write = (...args: unknown[]) => lines.push(args.map(String).join(" "));
+  return { log: new Proxy({} as Record<string, unknown>, { get: () => write }) as never, lines };
+}
 const files = { cwd: "", links: () => [], list: async () => ({ files: [], open: [] }) } as unknown as Files;
 
 interface Harness {
@@ -35,10 +42,11 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((conversations) => conversations.stopAll()));
 });
 
-function open(scenario: object = {}, overrides: { binary?: string; cwd?: string } = {}): Harness {
+function open(scenario: object = {}, overrides: { binary?: string; cwd?: string; log?: never } = {}): Harness {
   const dir = newControlDir(scenario);
   process.env.FAKE_ACP_DIR = dir;
   const cwd = overrides.cwd ?? realpathSync(mkdtempSync(join(tmpdir(), "yusagent-ws-")));
+  const log = overrides.log ?? quiet;
   const shown = new ShownAgent(log);
   // Comme `activate` : ces modules écoutent l'agent montré et l'interrogent à son démarrage.
   new Providers(shown, log);
@@ -84,10 +92,11 @@ test("méthode non servie : rejet sur place, aucune trame", async () => {
   const h = open();
   await ready(h);
   const before = received(h.dir, lastPid(h)).length;
-  // Ticket 28 : `session/list` est servie ; `_yus/kernel/tail` ne l'est pas encore (noms du ticket 32).
+  // Ticket 28 : `session/list` est servie ; `_yus/providers/local_list` ne l'est pas (écran Local masqué).
   // Ticket 39 : `_yus/session/steer` est servie (tests « message pendant un tour » plus bas).
-  // Ticket 43 : `_yus/session/rewind` est servie (tests « retour en arrière » plus bas).
-  await assert.rejects(shown(h).agent.request("_yus/kernel/tail", {}), /pas encore servie/);
+  // Ticket 43 : `_yus/session/rewind` est servie (tests « retour en arrière » plus bas) ; PR 4 :
+  // `_yus/kernel/*` aussi (tests « panneau du kernel » plus bas).
+  await assert.rejects(shown(h).agent.request("_yus/providers/local_list", {}), /pas encore servie/);
   shown(h).agent.notify("_yus/whatever", {});
   assert.equal(received(h.dir, lastPid(h)).length, before);
 });
@@ -732,4 +741,88 @@ test("restauration (X2d) : restoreDiff ouvre le diff avec le texte d'avant de l'
   } finally {
     setDiffFiles(original);
   }
+});
+
+// Ticket 43 (PR 4) : le panneau du kernel (`docs/tickets/43-retour-arriere.md`, §Q, §Q.12).
+const KERNEL_METHODS = ["_yus/kernel/tail", "_yus/kernel/kill", "_yus/kernel/preview", "_yus/kernel/watch"];
+const kernelFrames = (h: Harness) => received(h.dir, lastPid(h)).filter((frame) => String(frame.method).startsWith("_yus/kernel/"));
+
+test("panneau du kernel (X4) : servi (features().kernel), ses quatre méthodes", () => {
+  assert.equal(features().kernel, true);
+  for (const method of KERNEL_METHODS) assert.equal(served(method), true, method);
+});
+
+test("panneau du kernel (X5) : la liste du pont, tail, kill puis la ligne finie, aperçu et refus busy", async () => {
+  const h = open();
+  await ready(h);
+  shown(h).chat.send("serveur", []);
+  await idle(h);
+  const kernel = shown(h).kernel;
+  await waitFor(() => kernel.current.commands.length === 1, "le serveur au panneau");
+  assert.deepEqual(kernel.current.commands[0].ports, [8000]);
+  assert.deepEqual(kernel.current.variables.map((variable) => variable.name), ["x"]);
+  assert.equal(kernel.running, true);
+  assert.equal(await kernel.tail("cmd-1"), "Serving HTTP on 127.0.0.1 port 8000\n");
+  await kernel.kill("cmd-1");
+  await waitFor(() => kernel.current.commands[0]?.status === "finished", "la ligne finie");
+  assert.equal(kernel.current.commands[0].killed, true);
+  assert.equal(kernel.running, false);
+  assert.deepEqual(await kernel.preview("x"), { text: "1", style: "code", truncated: false });
+  assert.deepEqual(await kernel.preview("nope"), { error: "Unknown variable" });
+  const frames = kernelFrames(h);
+  assert.deepEqual(
+    frames.map((frame) => [frame.method, frame.params]),
+    [
+      ["_yus/kernel/tail", { sessionId: "fake-session-1", id: "cmd-1", lines: 7 }],
+      ["_yus/kernel/kill", { sessionId: "fake-session-1", id: "cmd-1" }],
+      ["_yus/kernel/preview", { sessionId: "fake-session-1", name: "x" }],
+      ["_yus/kernel/preview", { sessionId: "fake-session-1", name: "nope" }],
+    ],
+  );
+});
+
+test("panneau du kernel (X5) : un aperçu pendant une cellule est refusé avec la raison du pont", async () => {
+  const h = open({ kernelBusy: true });
+  await ready(h);
+  assert.deepEqual(await shown(h).kernel.preview("x"), { error: "busy" });
+});
+
+test("panneau du kernel (X7) : watch suit la visibilité de la vue, une trame par changement", async () => {
+  const h = open();
+  await ready(h);
+  const kernel = shown(h).kernel;
+  kernel.setVisible(false); // jamais dit visible : rien ne part
+  kernel.setVisible(true);
+  kernel.setVisible(true);
+  kernel.setVisible(false);
+  kernel.setVisible(true);
+  await waitFor(() => kernelFrames(h).length === 3, "trois watch");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.deepEqual(
+    kernelFrames(h).map((frame) => [frame.method, frame.params, frame.id]),
+    [
+      ["_yus/kernel/watch", { sessionId: "fake-session-1", open: true }, undefined],
+      ["_yus/kernel/watch", { sessionId: "fake-session-1", open: false }, undefined],
+      ["_yus/kernel/watch", { sessionId: "fake-session-1", open: true }, undefined],
+    ],
+  );
+});
+
+test("panneau du kernel (X7) : vue visible avant la session : watch part à l'ouverture de la session", async () => {
+  const h = open();
+  shown(h).kernel.setVisible(true);
+  await ready(h);
+  await waitFor(() => kernelFrames(h).length === 1, "watch à l'ouverture");
+  assert.deepEqual(kernelFrames(h)[0].params, { sessionId: "fake-session-1", open: true });
+});
+
+test("panneau du kernel (X8, réponse 7) : le journal ne porte pas le texte des commandes", async () => {
+  const { log: logged, lines } = capturing();
+  const h = open({}, { log: logged });
+  await ready(h);
+  shown(h).chat.send("serveur", []);
+  await idle(h);
+  await waitFor(() => shown(h).kernel.current.commands.length === 1, "le serveur au panneau");
+  assert.ok(lines.some((line) => line.includes("cmd-1")), `l'identifiant au journal : ${lines.join("\n")}`);
+  assert.ok(!lines.some((line) => line.includes("ya43-command-text") || line.includes("http.server")), lines.join("\n"));
 });

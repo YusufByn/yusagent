@@ -42,6 +42,7 @@ Sources :
   
   Détail au §G. Questions au §G.7 ; réponses de Yusuf au §H ; plan de code de la PR 1 au §I.
 - **PR 3 (instantanés du workspace)** : constat, mesures sur `~/Desktop/yusagent` et plan de code au §P, questions au §P.10. Réponses au §P.11 ; plan de code de 3a (pont) au §P.12, questions au §P.12.9.
+- **PR 4 (panneau du kernel)** : constat, lignes upstream exactes (13 et 1 modifiée, dans 4 fichiers) et plan de code au §Q, questions au §Q.11.
 
 ## A. Ce qui existe déjà
 
@@ -2175,3 +2176,711 @@ stash@{0}: WIP on main: 5a17896 un
    10002
 identique
 ```
+
+### P.21 Contrôle manuel de Yusuf, merge de la PR #99, build de `main` (29/11/2026)
+
+**Contrôle manuel de la 3b (§P.20.1), fait par Yusuf : conforme.** Binaire `4b59edba5` (run `ya-build-macos-arm64` 46157660150) et `.vsix` du run `ya-extension` 46157665963, projet `/tmp/ya43-3b` de 10 000 fichiers :
+1. « Taking the first snapshot of this folder… » affiché au premier message, puis réponse normale.
+2. Message qui modifie 3 fichiers et en crée un : « Working », +4 −0.
+3. `d50/f50.txt` modifié à la main.
+4. Panneau : `M d00/f00.txt`, `M d01/f01.txt`, `M d50/f50.txt`, `D nouveau.txt`, `M src/main.py` ; « Changed outside the agent » : `d50/f50.txt`.
+5. « Files and conversation » : boîte de confirmation avant la restauration, puis « Restore ».
+6. Relevé git avant/après identique, `src/main.py` = `print('bonjour, utilisateur')`, `nouveau.txt` absent ; message retiré du fil, texte revenu dans la boîte de saisie.
+7. Diff vérifié sur un tour suivant : clic sur `d00/f00.txt` dans le panneau, onglet « d00/f00.txt (before this message ↔ now) » avec la ligne ajoutée, puis « Cancel ».
+
+Compte rendu en commentaire de la PR : https://github.com/YusufByn/yusagent/pull/99#issuecomment-7256848300.
+
+**Merge** :
+- `gh pr checks 99 --required` sur `fd5865b24` (dernier commit de la PR) : 17 checks requis en succès, aucun sauté ;
+- PR #99 mergée le 29/11/2026 à 13:50:49 UTC avec `--match-head-commit fd5865b2490a5e6cfc7a2fafc8dd7b358a5ec528` (`git rev-parse origin/ya-43-restauration-3b`) ;
+- **`main` = `0489a6699e7dba79bc9125248d7ac1ce4276f123`.**
+
+**Build macOS de `main`** : run `ya-build-macos-arm64` **46269630317**, lancé à la main (`workflow_dispatch`) sur `0489a6699` : **success**.
+
+**Branche de doc à reporter** : `ya-43-doc-a-reporter-3b`, locale, non poussée, depuis `main` à `0489a6699`. Elle porte ce §P.21. À reporter par cherry-pick au premier commit de doc de la PR 4 (panneau du kernel).
+
+**Branches à supprimer à la main** (locales et distantes) : `ya-43-restauration-3b` (tous ses commits sont dans `main`), `ya-43-doc-a-reporter-3a` (locale, reportée par cherry-pick en `1e1e07cb5`), et celles du §P.17 (`ya-43-instantanes`, `ya-43-instantanes-3a`).
+
+## Q. PR 4 : panneau du kernel (YA-18), constat et plan de code, sans code (11/12/2026)
+
+Branche `ya-43-panneau-kernel`, depuis `main` à `0489a6699`. Premier commit : report de `f7f16b406` (`ya-43-doc-a-reporter-3b`, §P.21) par cherry-pick sans conflit, en `2b333a2ee`. La branche `ya-43-doc-a-reporter-3b` reste à supprimer à la main.
+
+**Constat et plan seulement** : aucun code produit, rien compilé, aucun appel de modèle. Lignes citées : `main` à `0489a6699`, sauf mention.
+
+Sources :
+- **Upstream** : `upstream/main` récupéré le 11/12/2026, à `f357580d4`, 141 commits après `32f83edb1` (relevé du ticket 42).
+- **Unharnessed** : clone jetable à `ea68b19f9`, lecture seule, rien exécuté. `git diff --stat 93b4baf62..HEAD` est vide sur `uh:crates/uh-daemon/src/acp/kernel.rs`, `uh:crates/uh-core/src/kernel/`, `uh:unharnessed-runtime/src/rlm/variables.py`, `repl.py` et `bash.py`, `uh:vscode/src/kernel.ts` et `uh:vscode/webview/Kernel.tsx` : le §B.5 vaut toujours.
+
+### Q.1 Unharnessed : ce que fait le panneau
+
+- **Pont** (`uh:crates/uh-daemon/src/acp/kernel.rs`, spécification `:1-21`) :
+  - `watch` (`:51-129`) écoute `engine.watch_kernel` (`uh:crates/uh-core/src/session_engine/engine.rs:812-814`). Il reçoit `KernelChange::Bash` à chaque début ou fin de commande (`uh:crates/uh-core/src/kernel/manager/events.rs:53`), et `KernelChange::Cell` à la fin de chaque cellule (`uh:.../manager/mod.rs:649`) ;
+  - rafale regroupée pendant 40 ms (`:76-79`). Variables relues après une cellule seulement (`:89-99`), commandes à chaque réveil ;
+  - sonde toutes les 2 s pendant 60 s pour une commande jeune sans port, battement de 20 s tant qu'une commande tourne (`:42-47`, `:100-121`) ;
+  - chaque liste n'est envoyée que si elle a changé (`:93`, `:123`).
+- **Commandes** (`commands`, `:162-198`) :
+  - `bash_activity("list")`, filtré sur `background == true` ;
+  - champs `killed` et `ports`, `durationMs` pour une commande finie seulement (`:190-194`).
+- **Ports** (`listening_ports`, `:203-245`) :
+  - un seul `lsof -nP -a -iTCP -sTCP:LISTEN -g <pgids> -Fgn` pour toutes les commandes en cours ;
+  - délai de 1,5 s, rien sous Windows, lancé par `tokio::process::Command` directement.
+- **Requêtes** (`handle_request`, `:248-318`) :
+  - `tail`, `kill` et `preview`, chacune dans sa tâche ;
+  - session inconnue : `-32603`. Un échec donne `internal_error` avec le texte de l'erreur, dont `busy` pour un aperçu demandé pendant une cellule.
+- **Restauration** : `kernel/restored` une fois par réveil du namespace (`report_restore`, `:134-158`). Il ne compte que les variables listées, pas les handles du runtime.
+- **Cœur** : `variables` et `variable_preview` (`uh:.../manager/mod.rs:725-763`) passent par `side_request` (`:765-797`), hors de la file des cellules, avec une table de waiters commune.
+- **Runtime** :
+  - les lignes de `list` portent `background` et `killed` (`uh:unharnessed-runtime/src/rlm/bash.py:1361-1362`) ;
+  - `_is_background` (`:1001-1008`) est vrai si l'API du handle a servi avant tout `await`, ou si la cellule qui l'a créé a fini sans l'attendre. Un `await bash(cmd)` n'est jamais une commande en arrière-plan ;
+  - un arrêt par le panneau garde l'avis de fin au modèle (`:1393-1398`, « The user's stop, not the agent's: the completion notice still goes out ») ;
+  - `variables.py` (229 lignes), routé dans `repl.py` (`:1461-1484`, `:1528-1529`, `:1583-1588`), sur un thread à part ;
+  - aperçu refusé (`busy`) tant qu'une requête est en vol (`repl.py:1475-1478`).
+
+### Q.2 L'extension : ce qu'elle appelle déjà
+
+- **Client** `src/kernel.ts` :
+  - notification `_yus/kernel/changed` (`:8`, `:33`) ;
+  - requêtes `tail` (`:60`, 7 lignes, `:13`), `kill` (`:72`) et `preview` (`:89-93`) ;
+  - listes vidées quand le processus de l'agent change (`:34-39`).
+- **Formes** : `KernelCommand` (`src/protocol.ts:480`), `KernelVariable` (`:500`), `VariablePreview` (`:516`), `Features.kernel` (`:555`).
+- **Méthodes servies** : `features().kernel = served("_yus/kernel/tail")` (`src/ya/methods.ts:65`). Les trois requêtes sont absentes de `REQUESTS` (`:10-46`), donc refusées sur place. Le test `test/unit/agent.test.ts:87-90` vérifie ce refus.
+- **Vue** :
+  - `KernelTray` rendu si `features.kernel` (`webview/Composer.tsx:385`) ;
+  - pastille des commandes s'il y en a (`webview/Kernel.tsx:255`), pastille des variables s'il y en a (`:272`) ;
+  - « Shown once the agent's code is done » sur `busy` (`:425-442`).
+- **`_yus/kernel/restored`** : déjà écouté (`src/chat.ts:40`, `:558-568`). Il affiche la ligne « Python kernel restored » (`webview/Chat.tsx:217-219`).
+- **Conséquence pour une coupe** : sans variables envoyées, la pastille des variables n'apparaît pas et `preview` n'est jamais appelé. Le lot « commandes et ports » peut donc partir seul, sans toucher la vue.
+
+### Q.3 Ce qu'upstream offre déjà (cherché d'abord)
+
+**Commandes `bash()`** : le chemin complet existe, hors de la file des cellules.
+- **Chaîne d'appel** :
+  - commandes du worker `list_kernel_bash`, `tail_kernel_bash` et `kill_kernel_bash` (`crates/pa-daemon/src/protocol.rs:156-158`, `worker/commands.rs:130-133`, `user_bash.rs:131-185`) ;
+  - `AgentSessionEngine::bash_activity` (`agent_engine/lifecycle.rs:850-862`), puis `SessionEngine::bash_activity` (`crates/pa-core/src/session_engine/engine.rs:1370-1381`) ;
+  - `ReplKernelManager::bash_activity` (`crates/pa-core/src/kernel/manager/mod.rs:643-696`) : délai de 3 s, ne démarre pas un kernel arrêté ;
+  - côté runtime, `activity_request` (`prime-agent-runtime/src/rlm/bash.py:1880-1936`).
+- Le pont peut envoyer ces commandes telles quelles (`DaemonCommand::ListKernelBash` et voisines, `crates/pa-types/src/daemon/command.rs:535`).
+- **Manquent dans les lignes** (`bash.py:1888-1900`) : `background` et `killed`.
+  - Le registre garde **tous** les handles, y compris les `await bash(cmd)` d'un coup (`bash.py:526`), et les 64 derniers finis (`:144`, `:741-742`). Sans filtre, le panneau listerait chaque `await bash("ls")`.
+  - La notion « background » du cœur (`background_bash_handles`, `manager/mod.rs:310`, `events.rs:15-48`) ne convient pas : le runtime l'émet pour tout handle créé dans une cellule (`bash.py:877`).
+  - `killed` n'est pas gardé : `kill()` met seulement `_released` (`bash.py:583-586`). Le fork garde `_ya_timed_out` pour une commande arrêtée à son délai (`ya_timeout.py:63`).
+- Chaque fils de `bash()` mène son groupe de processus (`start_new_session=True`, `bash.py:504`, `:1652`) : `lsof -g <pid>` vise la commande et ses enfants, comme chez Unharnessed.
+
+**Ports** : rien. À `f357580d4`, upstream n'appelle `lsof` que pour trouver les sockets unix des démons (`crates/pa-cli/src/daemon_discovery/scan.rs`, absent de `main`).
+
+**Variables** :
+- **`list_names`** (`prime-agent-runtime/src/rlm/repl.py:1318-1327`) donne les noms seulement, dans la file des cellules (`:1443-1444`). Il est lu par `list_namespace_names` (`crates/pa-core/src/session_engine/ipython_state.rs:35-105`) :
+  - ni type, ni taille, ni aperçu ;
+  - il attend la fin de la cellule en cours.
+  
+  Il ne suffit pas à la forme `KernelVariable`.
+- **Namespace des cellules** : c'est `sys.modules["__main__"].__dict__` (`repl.py:1764-1766`, `:1776`). Un module du fork peut le lire sans ligne upstream pour s'y lier.
+- **Voie hors file de `bash_activity` dans le cœur** :
+  - un waiter par requête dans `bash_activity_waiters` (`manager/mod.rs:316`), réglé par l'événement `done` de même id (`events.rs:95-98`) ;
+  - waiters vidés quand le kernel meurt (`teardown.rs:166`).
+  
+  Un module enfant de `manager` peut s'en servir pour une autre requête, sans toucher `events.rs`.
+- **Rien chez upstream** à `f357580d4` : `git grep` de `lsof`, `"variables"`, `variable_preview`, `change_listener`, `KernelChange` et `list_names` dans `crates/` et `prime-agent-runtime/src` ne trouve que `list_names` et la découverte des démons.
+
+**Événements vers le pont** : il n'y a aucun écouteur du kernel. Le pont voit seulement les événements du worker :
+- la fin de `python_repl` (`tool_execution_end`) ;
+- le `message_start` des lignes custom, dont :
+  - les avis `[bash-done]` (`async_bash_completion`, `crates/pa-core/src/session_engine/messages.rs:36`) ;
+  - l'avis de restauration du namespace (`ipython_state_restored`, `crates/pa-core/src/session_engine/state_restore_notice.rs:10`), avec `details.restored` (`:52-66`).
+
+Les avis `[bash-done]` d'un agent au repos sont retenus puis groupés (YA-09, journal du CDC du 16/11/2026). La fin d'une commande n'est donc pas vue tout de suite.
+
+**Voies du fork, sans ligne upstream** :
+- **Worker** : la commande du fork `ya_permissions` (`worker/commands.rs:163`). Ses actions sont aiguillées dans `crates/pa-daemon/src/ya_permissions.rs:344-361` (`leaf`, `rewind`, `restored`).
+- **Accès au manager du kernel depuis le worker** :
+  - `AgentSessionEngine.session` est `pub(crate)` (`agent_engine.rs:210`) ;
+  - `SessionEngine::kernel_provisioner_weak` est public (`engine.rs:1217-1221`), comme `IpythonKernelProvisioner::manager` (`crates/pa-core/src/kernel/provisioner.rs:291`).
+- **Pont** :
+  - les méthodes du fork passent par un bras existant (`daemon.rs:1176-1178`), qui sert déjà la 3a par `rewind::serves` (`ya_turns/rewind.rs:31-35`) ;
+  - aucun module du fork n'envoie encore de notification à lui. L'outil existe : `jsonrpc::notification` (`jsonrpc.rs:91`), sur l'émetteur du client.
+
+**Upstream depuis notre base, dans les mêmes zones** (risque pour les reprises par cherry-pick) :
+- `c85c1b242` (plafonds des trames de `bash_activity`) et `200aae801` (`acp/daemon.rs`, +2 562 lignes) ;
+- `git diff --stat main upstream/main` sur `acp/daemon.rs`, `manager/mod.rs`, `bash.py` et `repl.py` : 5 021 insertions, 1 064 suppressions ;
+- les points d'insertion prévus existent encore à `f357580d4` : `repl.py:1775`, et la liste des `mod` de `manager/mod.rs:582-591`.
+
+### Q.4 Lignes upstream exactes
+
+**Lot 1, commandes et ports** :
+
+| Fichier | Lignes | Où et quoi |
+|---|---|---|
+| `crates/pa-daemon/src/acp/daemon.rs` | +4 (2 de code, 2 de commentaire) | Dans le bloc de la tâche des trames, après `:357` : `let ya_kernel = super::ya_turns::kernel::Watch::new(&tx, &link);`. Dans la boucle, après `after_publish` (`:420-424`) : `ya_kernel.event(&event, &current.acp_session_id, &current.daemon_active_session_id);` |
+| `prime-agent-runtime/src/rlm/bash.py` | +2, 1 modifiée (option C-2) | `:27` : `ya_kernel_rows` ajouté à l'import des modules du fork. Après `:1899` : `"background": ya_kernel_rows.background(handle),` et `"killed": ya_kernel_rows.killed(handle),` |
+| aiguillage des méthodes | 0 | `rewind::serves` étend sa liste, comme à la 3a |
+
+**Lot 2, variables** :
+
+| Fichier | Lignes | Où et quoi |
+|---|---|---|
+| `crates/pa-core/src/kernel/manager/mod.rs` | +2 (1 de code, 1 de commentaire) | Après `:418` : `mod ya_variables;`. Méthodes `variables` et `variable_preview` du manager, sur la voie de `bash_activity_waiters` |
+| `prime-agent-runtime/src/rlm/repl.py` | +5 (4 de code, 1 de commentaire) | Dans `_handle_request_line`, avant `:1537` : `if rtype in ("variables", "variable_preview"):`, import local de `ya_variables.request`, appel, `return`. Hors de la file, comme `bash_activity` |
+
+**Lot 3, `kernel/restored`** : 0 ligne (ligne custom `ipython_state_restored`, §Q.3).
+
+**Total** : +13 lignes et 1 modifiée, dans 4 fichiers upstream, avec C-2. Avec C-1 : +11 dans 3 fichiers. Aucune ligne dans `events.rs`, `engine.rs`, `agent_engine*.rs`, `protocol.rs`, `worker/commands.rs` ni `acp/mod.rs`.
+
+**Écarts au §G.3, signalés** :
+- le §G.3 estimait 40 à 70 lignes, avec des lignes dans le moteur et le worker (commande, aiguillage). La commande du fork `ya_permissions` et les accesseurs publics les évitent ;
+- le §G.3 laissait ouvert le choix entre `bash.py` et le pont pour `background` et `killed` : c'est la question Q-4-1.
+
+**Option C-1 (0 ligne dans `bash.py`)** : le pont déduit les deux champs.
+- `background` : une commande vue `running` à une lecture faite hors d'une cellule (fin de `python_repl`, battement). Écart à Unharnessed : une commande non attendue qui finit dans sa propre cellule n'apparaît pas.
+- `killed` : seulement pour un id arrêté par le panneau, ou arrêté à son délai. Une commande arrêtée par `h.kill()` de l'agent apparaît « ended » avec son code, au lieu de « killed ».
+
+**Option C-2** : les deux champs viennent du runtime.
+- `ya_kernel_rows.background(handle)` reprend la règle d'Unharnessed sur nos champs (`_released`, `_creating_cell_finished`, `_awaited_by_creating_cell`, `bash.py:428-430`, `:523`). Le résultat est mémorisé sur le handle.
+- `killed(handle)` : délai dépassé (`_ya_timed_out`). Le pont ajoute les ids arrêtés par le panneau. `h.kill()` de l'agent reste « ended », faute de ligne dans `kill()` (`bash.py:583`, `:1256`).
+
+**Fichiers du fork, nouveaux** :
+- `crates/pa-daemon/src/acp/ya_turns/kernel.rs` : veilleur, méthodes et ports. Déclaré dans `ya_turns.rs` (fichier du fork), comme `checkpoints` ;
+- `crates/pa-daemon/src/ya_permissions/kernel.rs` : actions `kernel_variables` et `kernel_preview` du worker. Déclaré dans `ya_permissions.rs` (fichier du fork) ;
+- `crates/pa-core/src/kernel/manager/ya_variables.rs` ;
+- `prime-agent-runtime/src/rlm/ya_variables.py`, repris de `uh:variables.py` (MIT). Les remplaçants `_Unharnessed*` deviennent nos `_PrimeAgent*` (`crates/pa-core/src/kernel/bootstrap/runtime_code.rs:57`, `:126`, `:133`) ;
+- `prime-agent-runtime/src/rlm/ya_kernel_rows.py` (C-2 seulement) ;
+- les tests (§Q.8) et `bench/tools/capture/ya43_4_control.py`.
+
+**Extension** : `src/ya/methods.ts` (`tail` et `kill` au lot 1, `preview` au lot 2) ; le test `agent.test.ts:87-90` est inversé. Après le §Q.12 : notification `_yus/kernel/watch` envoyée par l'hôte selon la visibilité de la vue (`src/kernel.ts`, `src/view.ts`) et journal sans le texte de la commande (`kernel.ts:128`).
+
+### Q.5 Comportement prévu
+
+**Pont** (`ya_turns/kernel.rs`) :
+- **Veilleur** : `Watch::new(&tx, &link)` lance une tâche par connexion, nourrie par un canal. `event()` rend la main tout de suite : il est appelé sous le verrou de l'état.
+- **Réveils** :
+  - fin de `python_repl` : commandes et variables ;
+  - `message_start` d'un `async_bash_completion` et `agent_end` : commandes ;
+  - `message_start` d'un `ipython_state_restored` : `kernel/restored`.
+- **Minuteries, panneau ouvert seulement** (réponse 3, §Q.12) :
+  - sonde toutes les 2 s pendant 60 s pour une commande jeune sans port (comme Unharnessed) ;
+  - battement de 5 s tant qu'une commande tourne ;
+  - `_yus/kernel/watch { sessionId, open }` (vue yusAgent visible) les arme et les arrête ; lecture quand la vue redevient visible.
+- **Lecture des commandes** :
+  - `list_kernel_bash`, filtre `background` ;
+  - `lsof` lancé par `ya_guard::tokio` (`crates/pa-types/src/platform/ya_guard.rs:110`) sur les pids des commandes en cours, délai de 1,5 s ;
+  - `killed` : champ du runtime, ou id arrêté par le panneau (le pont s'en souvient).
+- **Envoi** : `changed { sessionId, commands }` ou `{ sessionId, variables }`, chaque liste seule et seulement si elle a changé. `sessionId` est l'id ACP. « Kernel is not running » donne une liste de commandes vide ; les variables sont gardées, comme chez Unharnessed (`uh:kernel.rs:90-91`).
+- **Méthodes** :
+  - `tail` (`TailKernelBash`, `lines` du client, 50 par défaut) ;
+  - `kill` (`KillKernelBash`, réponse `{ killed }`) ;
+  - `preview` (action `kernel_preview` du worker) ;
+  - chacune dans sa tâche. Session inconnue : `-32603` « Unknown ACP session: {id} ». Un échec donne `-32603` avec `data.details` = texte du worker : `busy` arrive tel quel à `errorText` (`src/agent.ts:304-311`).
+- **`kernel/restored { sessionId, restored }`** : `restored` vient de `details.restored` de la ligne custom.
+  - Écart à Unharnessed : la ligne est montrée au premier prompt après la reprise, pas à la reprise elle-même (la ligne custom part avec ce prompt, `state_restore_notice.rs:52-53`).
+  - `restored` compte tout nom revenu, handles du runtime compris.
+
+**Worker** (`ya_permissions/kernel.rs`) :
+- actions `kernel_variables` (réponse `{ variables }`) et `kernel_preview { name }` (réponse `{ preview, style, truncated }`) ;
+- « Kernel is not running » sans démarrer de kernel.
+
+**Cœur** (`manager/ya_variables.rs`) : `variables()` (délai de 3 s) et `variable_preview(name)` (délai de 5 s, nom de 256 caractères au plus), sur `bash_activity_waiters`.
+
+**Runtime** (`ya_variables.py`) :
+- `request(req)` tourne sur un thread à part ;
+- `variables` : `describe(ns, repl._ALWAYS_SKIP)` ;
+- `variable_preview` : `busy` si `repl._inflight` n'est pas vide (lu sous `repl._interrupt_lock`, `repl.py:106-107`). Sinon, un aperçu de 40 lignes ou 6 000 caractères au plus, en 2 s au plus ;
+- réponse par `repl._send` (`:114`), trame sous 16 Kio.
+
+Noms des requêtes du runtime : `variables` et `variable_preview`, ceux d'Unharnessed. Si upstream ajoute un jour une requête du même nom, la reprise bute sur la même ligne et le conflit est visible.
+
+### Q.6 Préfixe : rien ne part au modèle
+
+- **Trames** : les `_yus/kernel/*` vont du pont au client seulement. Aucune ligne n'est écrite dans le fichier de session ni dans le journal d'usage.
+- **Lectures** : `list`, `variables` et l'aperçu passent hors de la file des cellules. Il n'y a ni cellule, ni `In`/`Out`, ni instantané du namespace (`schedule_snapshot` ne suit qu'un `execute`, `manager/mod.rs:615`).
+- **Préfixe** : prompt système, tools et `yaRequest` ne sont pas touchés.
+- **Une exception, dans l'historique et pas dans le préfixe** : une commande arrêtée par le panneau envoie son avis `[bash-done]` au modèle, comme toute fin de commande en arrière-plan. C'est le comportement d'upstream, gardé exprès par Unharnessed (`uh:bash.py:1396`). L'avis porte le code de sortie, pas la cause (Q-4-4).
+- **Limite** : un aperçu exécute le `__repr__` d'un objet du modèle. Un `__repr__` qui modifie le namespace le modifie hors d'un tour, sans que le modèle le sache.
+- **Preuves** :
+  - T41 (§Q.8) ;
+  - capture : `compare.py` sur une session avec et sans lectures du panneau ;
+  - fichier de session identique octet pour octet avant et après `list`, `tail` et `preview`.
+
+### Q.7 Protection des secrets
+
+- **Origine des données** : tout ce que lit le panneau vient du kernel ou de ses fils `bash()`, sous l'enveloppe.
+  - La lecture de `auth.json` et `models.json` est refusée (`ya_guard.rs:294-300`).
+  - L'environnement du kernel est en liste blanche, et les identifiants provider sont retirés en dernier (`docs/fork-changes.md:30-32`).
+  
+  Le panneau ne montre donc que ce que le kernel peut lire, c'est-à-dire ce que le modèle peut déjà lire.
+- **Reste** : une variable d'allure secrète que l'utilisateur nomme exactement dans `kernel.envAllowlist`, par exemple `GITHUB_TOKEN` (`apply_user_allowlist`, `crates/pa-core/src/kernel/env_allowlist.rs:192-200` ; marqueurs `SECRET_MARKERS`, `:104-114`). `SERPER_API_KEY` n'atteint jamais le kernel, même nommée (`:131-133`).
+  - Elle apparaît dans l'aperçu d'une variable qui la contient (`env = dict(os.environ)`), et dans la suite d'une commande qui l'affiche.
+  - Une valeur de 40 caractères au plus apparaît même dans la liste (`value`).
+  - Options (Q-4-5) :
+    - S-a, comme Unharnessed : rien de masqué ;
+    - S-b : `ya_variables.py` (fichier du fork, 0 ligne upstream) remplace par `***` toute valeur égale à une variable d'environnement du kernel dont le nom porte un des marqueurs de `SECRET_MARKERS` (`KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `AUTH`…), dans la liste et dans l'aperçu. La suite des commandes n'est pas masquée.
+- **Rien d'écrit** :
+  - ni le pont ni le worker ne journalisent une valeur, une suite ou une commande : ids et comptes seulement ;
+  - côté extension, `kernel.ts:118` ne journalise que des noms et `:94` que des longueurs ;
+  - `kernel.ts:128` journalise la commande entière (texte écrit par le modèle) : proposé, ne journaliser que l'id et l'état (Q-4-7).
+- **`lsof`** : lancé par `ya_guard::tokio`, sous le même profil. Il est couvert par le scan des lancements sans nouvelle exception (`crates/pa-core/tests/ya_process_launch_scan.rs`, `ya_secret_guard/launch_exceptions.txt` inchangé). Seuls le groupe et le port sont gardés de sa sortie.
+- **Aperçu** : un `__repr__` écrit par le modèle tourne au clic de l'utilisateur, hors d'un tour, avec les droits du kernel, sans rien de plus. C'est la classe « exécution différée » (ticket 41, §J), à documenter dans `docs/fork-changes.md`.
+
+### Q.8 Tests (rouges sur leur assertion avant le code)
+
+**Rust, e2e** : nouveau fichier du fork `crates/pa-cli/tests/ya_acp_kernel_e2e.rs`. `ModelServer` comme `ya_acp_checkpoints_e2e.rs`, vrai kernel, enveloppe active sur macOS.
+- **T37** (§G.5, point 17) : une cellule lance `h = bash("python3 -m http.server 0 --bind 127.0.0.1")`, puis `await bash("true")`. Attendu : une notification `changed` qui porte une seule commande, `running`, avec un port non nul ; `true` n'y est pas. Rouge : aucune notification dans le délai.
+- **T38** (point 18) : `kill` répond `{ killed: true }`, puis `changed` porte la commande `finished` avec `killed: true`. Rouge : `-32601`.
+- **T39** : `tail` contient la ligne « Serving HTTP ». Rouge : `-32601`.
+- **T40** (point 19) : une cellule fait `x = 1`, `data = list(range(500))` et `def f(a, b=2): ...`.
+  - Attendu : `changed` avec `variables` : `x` (`int`, `value: "1"`), `data` (`len: 500`, `unit: "items"`), `f` (`signature`) ; ni module, ni skill, ni `edit`.
+  - `preview` de `data` donne `truncated: true`.
+  - Pendant une cellule qui dort 3 s, `preview` répond `-32603` avec `details: "busy"`.
+  - Rouge : aucune notification, `-32601`.
+- **T41** (préfixe) : deux sessions avec le même script du modèle ; l'une fait `list`, `tail` et `preview` entre les prompts.
+  - Attendu : requêtes reçues par le `ModelServer` identiques, et fichier de session identique avant et après les lectures. Avec un `kill`, seule différence : l'avis `[bash-done]`.
+  - Aujourd'hui, il échoue dès la première lecture (`-32601`), pas sur son assertion d'égalité. C'est un garde-fou, signalé comme tel.
+- **T42** (secrets) : un faux `auth.json` dans le dossier agent, une fausse clé provider dans l'environnement du démon, une fausse clé autorisée par `kernel.envAllowlist`. Une cellule fait `env = dict(os.environ)` et `bash("env")`.
+  - Attendu : aucune trame reçue par le client, aucun fichier écrit sous le dossier agent ne contient la fausse clé provider ni le contenu de `auth.json` ;
+  - la clé autorisée est visible avec S-a, masquée avec S-b.
+- **T43** (`kernel/restored`, si Q-4-6) : session reprise avec un namespace sauvé (`x = 1`). Attendu : une seule notification `{ restored: true }`, au premier prompt. Rouge : aucune.
+- **T44** (point 20) : le scan des lancements reste vert, sans exception ajoutée (test existant).
+- Tests unitaires du module du pont : lecture de la sortie `lsof -Fgn`.
+
+**Runtime** (fichier du fork `prime-agent-runtime/test/test_ya_variables.py`) :
+- plafonds de la liste et de l'aperçu ;
+- un `__repr__` lent donne `TimeoutError` en 2 s ;
+- `busy` ;
+- remplaçants `_PrimeAgent*` exclus ;
+- avec C-2 : `background` faux pour `await bash()`, vrai pour un handle laissé ; `killed` vrai après le délai.
+
+**Extension** :
+- X4 (unitaire) : `features().kernel` vrai, et `_yus/kernel/tail` part sur le fil (inverse `agent.test.ts:87-90`) ;
+- X5 (agent factice) :
+  - `changed` affiche la pastille « 1 running server » avec `:port`, puis la suite ; « stop » envoie `kill` ;
+  - les variables affichent leur pastille et l'aperçu ; `busy` affiche « Shown once the agent's code is done » ;
+- X6 (vrai binaire) : la pastille et le port apparaissent dans la page après la cellule du serveur, puis l'arrêt.
+
+### Q.9 Mesures et contrôles
+
+**Mesuré le 11/12/2026** (Apple M5, macOS 27.0.1, **sans l'enveloppe**) : `lsof` sur le groupe d'un `http.server`, 20 appels : médiane 15 ms, minimum 15, maximum 36, port trouvé. Sous l'enveloppe, ajouter environ 5 ms par lancement (`sandbox-exec`, passation du 28/11/2026, estimation non remesurée ici).
+
+```
+$ python3 -I lsof_cost.py
+pgid 16478 ports ['53477'] ; 20 appels : médiane 15 ms, min 15, max 36
+```
+
+```python
+# lsof_cost.py : coût de la sonde des ports d'Unharnessed, sans enveloppe.
+import os, signal, subprocess, sys, time, statistics
+srv = subprocess.Popen([sys.executable, "-I", "-m", "http.server", "0", "--bind", "127.0.0.1"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+try:
+    time.sleep(1.0)
+    pg = os.getpgid(srv.pid)
+    times, out = [], ""
+    for _ in range(20):
+        t = time.perf_counter()
+        out = subprocess.run(["lsof", "-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-g", str(pg), "-Fgn"],
+                             capture_output=True, text=True).stdout
+        times.append((time.perf_counter() - t) * 1000)
+    ports = [l.rsplit(":", 1)[1] for l in out.splitlines() if l.startswith("n")]
+    print(f"pgid {pg} ports {ports} ; 20 appels : médiane {statistics.median(times):.0f} ms, min {min(times):.0f}, max {max(times):.0f}")
+finally:
+    os.killpg(srv.pid, signal.SIGTERM)
+```
+
+**À mesurer sur le binaire** :
+- le coût d'une relecture : aller-retour `list_kernel_bash` et `lsof` enveloppé ;
+- la durée d'un tour avec le veilleur actif, contre sans (le veilleur ne doit pas ralentir les cellules) ;
+- `variables` sur 200 noms.
+
+**Contrôle sur le binaire** (règle 13) : `bench/tools/capture/ya43_4_control.py`, avec une cellule `CTRL-4` dans le serveur de capture. Il vérifie : serveur lancé, port, suite, arrêt, variables, aperçu, `busy`, requête suivante au modèle, et la recherche de la fausse clé dans les trames.
+
+**Contrôle manuel pour Yusuf** (§G.6, PR 4) :
+1. demander au modèle de lancer un serveur depuis le kernel ;
+2. vérifier la pastille « 1 running server » et son port ;
+3. l'ouvrir, voir la suite, arrêter le serveur ;
+4. ouvrir la pastille des variables, puis une variable.
+
+### Q.10 Découpage
+
+La réponse 7 permet de couper la PR 4 :
+- **4a**, commandes et ports, avec `kernel/restored` : `daemon.rs` +4, `bash.py` +2 et 1 modifiée, `tail` et `kill` dans l'extension ;
+- **4b**, variables : `manager/mod.rs` +2, `repl.py` +5, `preview` dans l'extension.
+
+Recommandation : **une seule PR**. Elle fait 13 lignes upstream au total, et chaque lot se teste seul. Push A avec les tests rouges et le squelette, puis push B.
+
+### Q.11 Questions
+
+1. **Q-4-1** : `background` et `killed` :
+   - C-2, recommandé : `bash.py` +2 et 1 modifiée, champs exacts ;
+   - ou C-1 : 0 ligne, déduction dans le pont, avec les deux écarts du §Q.4 ?
+2. **Q-4-2** : une PR (13 lignes upstream), ou deux (4a puis 4b) ?
+3. **Q-4-3** : battement tant qu'une commande tourne :
+   - 5 s, proposé faute d'événement de fin ;
+   - ou 20 s comme Unharnessed : la fin d'une commande serait vue jusqu'à 20 s plus tard ?
+4. **Q-4-4** : commande arrêtée par le panneau :
+   - avis `[bash-done]` tel quel, comme Unharnessed (code de sortie seul) ;
+   - ou avec la cause « stopped by the user » : texte au modèle, dans l'historique, depuis un fichier du fork ?
+5. **Q-4-5** : clés autorisées dans `kernel.envAllowlist` : S-a (comme Unharnessed) ou S-b (masquées dans la liste et l'aperçu des variables) ?
+6. **Q-4-6** : `kernel/restored` dans cette PR ? Il coûte 0 ligne upstream, mais apparaît au premier prompt après la reprise, pas à la reprise elle-même.
+7. **Q-4-7** : retirer le texte de la commande du journal de l'extension (`kernel.ts:128`), écart à Unharnessed ?
+
+### Q.12 Réponses de Yusuf au §Q.11 (11/12/2026)
+
+1. **Q-4-1 : C-2.** `background` et `killed` viennent du runtime (`bash.py` +2 et 1 modifiée).
+2. **Q-4-2 : une seule PR.**
+3. **Q-4-3 : battement de 5 s, seulement quand le panneau est ouvert ; aucun quand il est fermé.** Exigence ajoutée : la lecture des variables n'attend jamais une cellule en cours et ne s'insère jamais dans la file des cellules.
+4. **Q-4-4 : avis `[bash-done]` tel quel**, comme Unharnessed.
+5. **Q-4-5 : S-a**, rien de masqué. Limite notée au §Q.7 : une variable d'allure secrète nommée exactement dans `kernel.envAllowlist` peut apparaître dans la liste (valeur de 40 caractères au plus) et dans l'aperçu d'une variable, comme dans la suite d'une commande.
+6. **Q-4-6 : `kernel/restored` dans cette PR.** Limite d'affichage notée : la ligne « Python kernel restored » apparaît au premier prompt après la reprise, quand la ligne custom `ipython_state_restored` part avec ce prompt (`state_restore_notice.rs:52-53`), et pas au moment de la reprise.
+7. **Q-4-7 : le texte de la commande sort du journal de l'extension** (`kernel.ts:128` : id et état seulement). Écart à Unharnessed, justifié par la sécurité : une commande peut porter un secret écrit en clair.
+8. **T41 accepté comme garde-fou**, avec un contrôle positif au push B : le même comparateur, appliqué à deux sessions dont le préfixe diffère, doit signaler l'écart.
+
+**Changements au plan qu'entraîne la réponse 3, signalés** (§Q.5 corrigé ci-dessous) :
+- **Nouvelle notification du client vers le pont** : `_yus/kernel/watch { sessionId, open }`. Elle n'existe pas chez Unharnessed : c'est un écart. Elle est envoyée par l'hôte de l'extension (`src/kernel.ts`, `src/view.ts`) ; la vue (`webview/Kernel.tsx`) ne change pas.
+  - **« Panneau ouvert » = la vue yusAgent est visible dans VS Code** (`WebviewView.visible`), décision de Yusuf du 11/12/2026, prise au début du push A.
+  - **Écart à ma première lecture, signalé** : le premier texte de ce §Q.12 disait « une liste du plateau dépliée ». C'était impraticable : le plateau ne liste qu'une commande qui a déjà un port (`webview/Kernel.tsx:162-163`, « Not serving (yet) ») et il reste caché tant qu'il n'a rien à montrer. Un serveur qui ouvre son port après la fin de sa cellule n'aurait donc jamais été vu.
+  - L'hôte envoie l'état à l'ouverture de la session, puis à chaque changement de visibilité. Au changement de processus de l'agent, l'état est envoyé de nouveau.
+- **Minuteries seulement vue visible** : sonde des ports (2 s pendant 60 s pour une commande jeune sans port) et battement de 5 s. Vue masquée ou fermée : aucune minuterie.
+- **Lectures sur événement, toujours** : fin de `python_repl`, avis `[bash-done]`, `agent_end` et `ipython_state_restored`. Une lecture supplémentaire est faite quand la vue redevient visible.
+- **Variables** : lues à la fin de chaque `python_repl` et quand la vue redevient visible, jamais par une minuterie.
+
+**Comment la lecture des variables reste hors de la file des cellules** :
+- **Runtime** : une requête `variables` ou `variable_preview` est reconnue dans `_handle_request_line`, sur le thread de lecture de stdin (`repl.py:1605`, lancé `:1772`). Elle est traitée par un thread à part, avant `queue.put_nowait` (`:1602`), seule entrée de la file que sert `_serve` (`:1404`). Elle ne passe donc jamais par la file.
+- **Cœur** : `variables()` écrit sa trame par `write_line`, qui ne tient le verrou de stdin que le temps d'écrire une ligne (`crates/pa-core/src/kernel/manager/execution.rs:15-31`, la voie de l'interruption pendant une cellule). Elle attend sa réponse dans `bash_activity_waiters`, jamais par `enqueue_request` (`requests.rs:174`), qui est la voie des cellules.
+- **Worker** : chaque commande d'un client tourne dans sa propre tâche (`crates/pa-daemon/src/worker/connection.rs:504-512`, `:537-556`). Le pont traite aussi chaque requête dans sa tâche.
+- **Limite** : la lecture prend le GIL. Une cellule qui garde le GIL dans du code C sans le rendre (un calcul natif long) retarde la lecture jusqu'à ce qu'elle le rende. En Python pur, l'interpréteur passe d'un thread à l'autre toutes les 5 ms (`sys.getswitchinterval()`).
+- **Preuve, test T40b** : `variables` demandé pendant une cellule qui dort 3 s doit répondre en moins de 1 s, et la cellule doit rendre le même résultat.
+
+### Q.13 PR 4 (PR #100) : relevé du push A (11/12/2026)
+
+Branche `ya-43-panneau-kernel`, depuis `main` à `2b333a2ee`. Doc : `495808ba2` (§Q), `4f79ff72a` (§Q.12), `dfa102047` (« panneau ouvert » = vue visible). Push A : `545c800ab` (runtime), `bbd1c476e` (e2e ACP), `96776790e` (extension), `6e80bb346` (fork-changes). PR #100 ouverte prête (compte gh actif passé sur YusufByn, accord de Yusuf).
+
+**Lignes upstream réelles** (`git diff origin/main..6e80bb346`, fichiers présents dans `upstream/main` d'après `git cat-file -e upstream/main:<fichier>`) :
+
+| Fichier | Lignes | Prévu au §Q.4 |
+|---|---|---|
+| `prime-agent-runtime/src/rlm/bash.py` | +3 / −1 : import de `ya_kernel_rows` (−1 +1), deux champs avec leur commentaire (+2 +1) | +2 et 1 modifiée ; écart : la ligne de commentaire |
+| `prime-agent-runtime/src/rlm/repl.py` | +5 | +5 |
+| `crates/pa-daemon/src/acp/daemon.rs` | 0 (push B) | +4 |
+| `crates/pa-core/src/kernel/manager/mod.rs` | 0 (push B) | +2 |
+
+Les autres fichiers du diff sont du fork (absents d'upstream) : `ya_kernel_rows.py`, `ya_variables.py`, leurs tests, `ya_acp_kernel_e2e.rs`, l'extension, la doc.
+
+Squelette : `ya_kernel_rows.background` et `killed` toujours faux ; `ya_variables.request` répond `not served yet` ; `describe` vide, `preview` vide ; `Kernel.setVisible` et `ChatViewProvider.watchKernel` en place, la notification `_yus/kernel/watch` refusée sur place (`methods.ts` inchangé, `agent.ts:104-108`). Aucun code Rust produit (le pont et le worker arrivent au push B).
+
+| Run | Résultat |
+|---|---|
+| `ci` 48833771795 | `fmt`, `check + clippy (workspace)`, `windows cross-check + clippy`, shards 1 à 5, 7 et 8 verts. **Shard 6/8** : `ya_acp_kernel_e2e`, 8 en échec. **`runtime suite`** : 832 tests, 9 en échec. **`deny`** : en échec, sans lien avec la PR (plus bas) |
+| `ya-extension` 48833771777 | unitaires : 98 tests, 91 réussis, 7 en échec (X4, X5 ×2, X7 ×2, X8, et le test d'identité, plus bas) ; e2e agent factice : 21/22 (X5) ; e2e vrai binaire : 21/22 (X6) |
+| `ya-build-macos-arm64` 48833460734, `ya-secret-guard-macos` 48833771778 | verts |
+| `codebase-health`, `windows-runtime-triage` | verts |
+| `Changelog fragment` 48833771704 | en échec, attendu : le fragment arrive au push B |
+| `Contribution gate` 48833771698 | `startup_failure` (« This run likely failed because of a workflow file issue ») ; vert sur les quatre PR précédentes (`ya-42-jeton-session-vivante`, `ya-43-retour-arriere-pr1`, `ya-43-instantanes-3a`, `ya-43-restauration-3b`) ; aucun fichier de `.github/` touché par la PR ; pas dans les contrôles requis de `protect-main` |
+
+**Rouges, chacun sur son assertion** :
+
+| Test | Ligne | Assertion |
+|---|---|---|
+| T37 | `ya_acp_kernel_e2e.rs:567` (`wait_within`) | « timed out waiting for the server listed with its port » : aucun `_yus/kernel/changed` |
+| T37b | `:567` | « timed out waiting for the server listed » |
+| T38, T39 | `:567` | « the server listed with its port » |
+| T40 | `:567` | « the variable f » |
+| T40b | `:917` | aperçu pendant la cellule : `-32601` (« Method not found: _yus/kernel/preview ») au lieu de `-32603` `busy` |
+| T41 | `:567` | « the variable x » : la garde échoue à la première lecture du panneau, comme prévu (§Q.12) |
+| T42 | `:567` | « the variable token » |
+| T43 | `:393` | **pas sur son assertion** : « the daemon did not stop » dans `shutdown_daemon` (défaut du harnais, plus bas) |
+| `test_ya_kernel_rows` ×2 | runtime | `background` faux pour `sleep 30` laissé tourner ; `killed` faux après la limite (`exitCode -15`) |
+| `test_ya_variables` ×7 | runtime | listes vides (`[] != ['x', …]`, `0 != 200`), `preview` vide, `TimeoutError not raised`, `'error' != 'ok'` pour `variables` pendant la cellule |
+| X4 | `agent.test.ts` | `features().kernel` : `false` |
+| X5, X5 busy | `agent.test.ts` | « méthode pas encore servie par yusAgent » au lieu de la réponse du faux agent |
+| X7 ×2 | `agent.test.ts` | « délai dépassé : trois watch », « watch à l'ouverture » : aucune trame `watch` |
+| X8 | `agent.test.ts` | le journal porte `python3 -m http.server 8000 --token ya43-command-text` (`kernel.ts`, `describe`) |
+| X5 (e2e) | `suite.ts` | « délai dépassé : watch open:true (vue visible) » |
+| X6 (e2e) | `suite-real.ts` | « délai dépassé : serveur listé avec son port (vue visible) » |
+
+**Deux défauts du push A, corrigés au push A2** (un push, sans code produit) :
+- **T43** : `shutdown_daemon` fermait sa connexion juste après la commande `shutdown` ; le démon répondait encore. Repris de `ya_acp_rewind_e2e.rs:242-270` : la connexion reste ouverte jusqu'à la réponse. T43 doit échouer ensuite sur `_yus/kernel/restored` absent ; résultat au relevé du push B.
+- **Test d'identité** (`identity.test.ts:127`, ticket 32) : `unharnessed-runtime/src/rlm/…` dans les docstrings de `ya_kernel_rows.py:3` et `ya_variables.py:2` ; remplacé par « Unharnessed's runtime, `src/rlm/…` ». En local, le test passait : il ne lit que les fichiers suivis par git, et les deux fichiers ne l'étaient pas encore.
+
+**`deny` (hors périmètre, à décider par Yusuf)** : `advisories FAILED, licenses ok`. Avis publiés après le dernier run vert de `main` (46269611915, 29/11) : RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659 (serde_json, serde), et crates retirées (`pin-project-lite`, `serde`, `serde_core`, `serde_derive`). La PR ne touche ni `Cargo.lock` ni `deny.toml`. `deny` est requis par `protect-main` : il bloquera le merge du push B tant qu'il échoue.
+
+**Écarts au plan, acceptés par Yusuf** : `YA43_SERVICE_TOKEN` pour S-a dans T42 (`GITHUB_TOKEN` est la clé de github-copilot, `env_api_keys.rs:8`, jamais passée au kernel, `env_allowlist.rs:218-223`) ; T42b abandonné, témoin `auth.json` dans T42 ; code Rust au push B ; variante kill de T41 retirée ; test « méthode non servie » sur `_yus/providers/local_list`. À reprendre au push B : `suite.ts:211` (trames à l'ouverture) et `:219` (panneau masqué), quand `watch` partira. Autres : `kernel` ajouté à la commande de test `yusagent._test.state` ; X8 lit le journal dès que le serveur est affiché.
+
+**Push A2 (`02a496a4d`)** : `ci` 48837315485, `ya-extension` 48837315291. Chaque test rouge échoue maintenant sur son assertion :
+- T43 : « timed out waiting for the kernel restored » (`ya_acp_kernel_e2e.rs:580`, `wait_within`) ;
+- les sept autres tests de `ya_acp_kernel_e2e` : mêmes messages qu'au push A ;
+- runtime : 9 en échec sur 832 ;
+- unitaires de l'extension : 98 tests, 92 réussis, 6 en échec (X4, X5 ×2, X7 ×2, X8), le test d'identité passe ;
+- e2e : 21/22 avec l'agent factice (X5) et 21/22 sur le vrai binaire (X6).
+
+`deny` et `Changelog fragment` restent en échec, pour les mêmes raisons qu'au push A.
+
+### Q.14 PR 4 (PR #100) : push B, décisions et relevé (11/12/2026)
+
+**Décisions de Yusuf (11/12/2026)**
+
+1. **T43 et `_yus/kernel/restored` sont retirés de la PR 4** et deviennent un ticket à part. Aucune ligne n'est ajoutée dans `engine.rs`.
+   - Constat sur le binaire `ee9305def`, scénario `ya43-control` avec reprise par `--resume` : l'avis `[python-state-restored]` arrive bien au modèle, aux requêtes « use x » puis « again ».
+   - Il passe par les lignes du tour suivant du moteur : `crates/pa-core/src/session_engine/admission.rs:48,149`, `take_next_turn_rows`. Ces lignes ne produisent aucun `message_start` du worker et ne sont pas écrites dans le fichier de session. Le pont ne peut donc pas les voir.
+   - Le plan du §Q.5 supposait une ligne custom `ipython_state_restored` publiée par le worker. Ce n'est vrai que pour les lignes de `core.pending_next_turn` (`crates/pa-daemon/src/worker/turn.rs:1036-1047`), pas pour la boîte du moteur.
+   - Le dire au client demande 1 ou 2 lignes dans la fermeture `on_restore` de `crates/pa-core/src/session_engine/engine.rs` (~l. 544-556).
+   - L'extension garde son traitement de `_yus/kernel/restored` (code repris d'Unharnessed, ticket 32) ; le pont ne l'envoie jamais.
+2. **Build macOS** : pas de relance sur `84f86d473`. Le build part sur le commit qui retire T43, dès que les runners macOS répondent (un essai toutes les 30 min environ). Le script de contrôle et ce relevé suivent.
+3. **Écarts de B2 à B4 validés** :
+   - fin de cellule reconnue par l'id de son `tool_execution_start` ;
+   - file de stdout et lien tenus en `Weak` par le veilleur ;
+   - pas de liste vide au premier envoi ;
+   - mesures directes de l'action `kernel_variables` dans le script de contrôle.
+4. **Test instable à noter** : `tui_two_back_to_back_submits_reach_the_daemon_in_order` (`crates/pa-cli/tests/interactive_daemon_e2e.rs:5160`).
+   - Échec une fois, run `ci` 48857546132 de B3 (`3c871174f`), shard 4/8, job 150239874006 : « the queued second turn rendered » sans « second scripted reply ».
+   - Vert au run suivant, 48860704456 de B4 (`84f86d473`).
+   - La PR ne touche pas la TUI. S'il échoue de nouveau, faire un constat.
+
+**Corrections après le push B** (chaque cause relevée dans la CI ou sur le binaire de la CI) :
+
+| Push | Commit | Défaut | Preuve | Correction |
+|---|---|---|---|---|
+| B2 | `d76aceab2` | Variables jamais listées | `tool_execution_end` du worker sans `toolName` (`worker/turn.rs:831-836`) ; T40 et T42 rouges (shard 6, run 48844729047) ; contrôle sur `ee9305def` : aucune trame `variables` | Id de la cellule noté à son `tool_execution_start` |
+| B2 | `d76aceab2` | ACP qui ne sort pas à EOF (shard 3 annulé après 41 min, `acp_daemon_attached_default_session_persists_and_resumes`) | `drop(tx); writer.await` (`daemon.rs:654-655`) ; veilleur jamais fini | Entrée partagée en `Weak` (insuffisant, voir B3) |
+| B2 | `eb381e706` | e2e de l'extension, 5 échecs | Panneau replié dans le DOM : « Running servers » dans `innerText` (`webview/ya-probe.ts:58`) | « Panneau vide » lu sur l'état de test ; « pas de Running » sans le titre |
+| B3 | `e807e50e9` | EOF toujours bloqué | `dbgeof` : A2 `02a496a4d` sort en 0,0 s, B2 `116bae370` ne sort pas en 20 s | File de stdout tenue faible (`WeakUnboundedSender`, comme `AcpPermissions`, `acp/ya_permissions.rs:105-106`) ; B3 `3c871174f` sort en 0,0 s |
+| B4 | `84f86d473` | `acp_daemon_attached_cancels_mid_turn` rouge (shard 3, run 48857546132) | `_yus/kernel/changed { commands: [] }` publié pendant un prompt annulé, sans kernel | Liste vide envoyée seulement pour vider une liste montrée |
+
+**CI de B4 (`84f86d473`, run `ci` 48860704456)** :
+- verts : les shards 1 à 5, 7 et 8, clippy, fmt, la vérification croisée Windows, la suite runtime, les deux jobs de l'extension (run 48860704380) ;
+- shard 6 : seul T43 échoue (retiré ici) ;
+- `deny` rouge : ticket 44.
+
+Panne d'infrastructure sur B4, aucun runner macOS attribué (« The job was not acquired by Runner of type hosted even after multiple attempts ») :
+- `secret guard (macos-15)` : relancé une fois, vert ;
+- `build-aarch64-apple-darwin` : relancé une fois, échec identique, donc arrêt et décision ci-dessus.
+
+Relance notée sur la PR (commentaire 7632851686).
+
+Le contrôle sur le binaire et la fin de ce relevé suivront au commit qui retire T43.
+
+**Push B5 (`a2792b71e`), relevé** :
+
+T43 et `_yus/kernel/restored` sont retirés (commits `ee2e4edac`, `a4b2fedff`) ; les décisions et corrections ci-dessus sont dans `a2792b71e`.
+
+**CI** (`gh pr checks 100`) :
+- run `ci` 48867394232 :
+  - shards 1 à 8 et `test summary` : verts, y compris le shard 6, sans T43, et le shard 4, `tui_two_back_to_back_submits_reach_the_daemon_in_order` compris ;
+  - verts aussi : `check + clippy`, `fmt`, la vérification croisée Windows, `runtime suite`, `historical upgrade packaging`, `trust gate audit` ;
+  - `deny` rouge : ticket 44, branche `ya-44-deny`.
+- `ya-extension` 48867394253 vert : `extension` et `e2e vrai binaire`.
+- `ya-secret-guard-macos` 48867394081 vert.
+- `Changelog fragment` vert.
+- Build macOS 48867380911 vert, au premier essai (runner attribué).
+- Sautés, et non requis par `protect-main` : `bench`, `build release binaries`, `report + regression gate`, `windows battery (on-demand)`.
+
+**Contrôle sur le binaire** (règle 13). Binaire de la CI, run 48867380911, `0.10.2-continuous.a2792b71e3d6a937fb7c60d75ec60f2a8c31e0c7`, SHA256 vérifié (`shasum -a 256 -c SHA256SUMS`). Commande :
+`DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya43_4_control.py --binary <yusagent> --out <dossier neuf>`
+Sortie :
+
+```
+binaire 0.10.2-continuous.a2792b71e3d6a937fb7c60d75ec60f2a8c31e0c7 ; enveloppe active ; projet /private/tmp/ya43-control/projet
+1. commandes listées 1 ; serveur running, ports [54741] ; port 49 ms après la fin du prompt ; il répond True
+2. suite : ['Serving HTTP on 127.0.0.1 port 54741 (http://127.0.0.1:54741/) ...']
+3. variables ['h', 'r', 'x', 'data'] ; aperçu x {'preview': '41', 'style': 'code', 'truncated': False} ; aperçu data 1934 caractères, truncated True
+4. pendant la cellule : aperçu -32603 'busy' ; variables lues en 0.4 ms (5 noms, slow présent True) ; fin du prompt {'stopReason': 'end_turn'}
+5. liste envoyée par le pont : 200 noms ; une lecture : 200 noms en 0.7 ms
+6. arrêt : {'killed': True} ; ligne finished, killed True, durationMs 4506 ; port libre True
+7. fausse clé de fournisseur dans les trames : False (41 trames)
+serveur_seul_liste_avec_son_port : oui
+suite_du_serveur : oui
+variables_et_apercus : oui
+apercu_busy_pendant_la_cellule : oui
+variables_hors_file_moins_d_une_seconde : oui
+deux_cents_variables : oui
+arret_par_le_panneau : oui
+aucune_cle_de_fournisseur : oui
+CONFORME
+```
+
+Durées des étapes 4 et 5 : aller-retour de l'action `kernel_variables` du worker par la socket du démon, une seule mesure chacune (pas une moyenne).
+
+Sortie à EOF du processus ACP, session résidente :
+
+| Binaire | Sortie à EOF |
+|---|---|
+| A2 `02a496a4d` | 0,0 s |
+| B2 `116bae370` | aucune en 20 s |
+| B3 `3c871174f` | 0,0 s |
+| B5 `a2792b71e` | 0,0 s, code 0 |
+
+Script de cette mesure : copie du script de contrôle réduite à une ouverture de session, un prompt puis la fermeture de stdin, lancée sur chacun de ces quatre binaires.
+
+**Lignes upstream finales** (`git diff --numstat main...HEAD`) :
+- `crates/pa-daemon/src/acp/daemon.rs` : +8 ;
+- `crates/pa-core/src/kernel/manager/mod.rs` : +2 ;
+- `prime-agent-runtime/src/rlm/bash.py` : +4 / −1 ;
+- `prime-agent-runtime/src/rlm/repl.py` : +5.
+
+Aucune ligne dans `engine.rs`.
+
+**Préfixe de prompt** : inchangé. Aucun fichier du prompt système ni des définitions de tools n'est touché. T41 et son contrôle positif sont verts.
+
+**Reste avant le merge** :
+- le ticket 44 (`deny`), un check requis ;
+- le contrôle manuel de Yusuf dans l'extension.
+
+### Q.15 PR 4 (PR #100) : contrôle manuel de Yusuf, défauts 1 à 5, correctifs (12/12/2026)
+
+**Contrôle de Yusuf** (binaire `58d75fcbd`, `.vsix` du run 48961445670, dossier `/tmp/ya43-4`, modèle `gpt-6-luna`) : non conforme.
+- Conformes : étapes 1, 3, 5, 6 et 7. L'étape 2 est refaite par Yusuf avec `h = bash("python3 -m http.server 8765 --bind 127.0.0.1")`.
+- Défauts :
+  1. un aperçu de `slow` pendant une cellule `time.sleep(20)` ne dit pas « occupé » ; la valeur apparaît après la cellule ;
+  2. l'aperçu long n'est pas borné, et sa marque de coupe ne se voit pas ;
+  3. un second clic ne referme pas l'aperçu ;
+  4. le titre « Running servers » s'affiche quand la liste est vide ;
+  5. les lignes « chat: turn N cell: shell `…` » du journal contiennent le texte de la commande (Q-4-7).
+
+**Constat du défaut 1**
+
+Sources : le journal de l'extension de Yusuf (`yusAgent.log`, 12/12/2026) et la session `01a269d3`.
+- Le tour 11 joue deux fois la cellule `import time | slow = 1 | time.sleep(20)` : la première de 12:04:35.875 à 12:04:55.883, la seconde à partir de 12:04:57.949.
+- Pendant la première cellule, `slow` n'est pas dans la liste : il apparaît à 12:04:55.926. Le pont ne relit les variables qu'en fin de cellule (`input_of`, `kernel.rs:178-200`) ou au retour de la vue.
+- À 12:04:54.517, les aperçus ouverts de `server`, `data` et `h` sont refusés `busy`, puis redemandés 1,5 s plus tard avec succès.
+- Pendant la seconde cellule, aucune ligne d'aperçu de `slow` n'est écrite. Le journal n'écrivait une demande qu'à son retour.
+
+Où se produit l'attente :
+- **Pas dans le pont, le worker ni le kernel.** Les essais sont faits sur le binaire `58d75fcbd` avec le provider factice : un tour de deux cellules lentes, d'abord seul, puis avec un serveur en arrière-plan et la vue surveillée. L'aperçu de `slow` répond `busy` en 0 à 1 ms pendant chacune des cellules (scripts de reproduction dans le dossier temporaire de la session).
+- **Dans le webview, un cas rouge trouvé.** Sur une réponse `busy`, `Kernel.tsx` gardait sans rien dire la valeur affichée avant (« the value shown before stays »). Une variable déjà affichée une fois montrait donc son ancienne valeur, sans « occupé », jusqu'à la fin de la cellule.
+- **Le cas exact de `slow` n'est pas expliqué.** `slow` n'avait jamais été affiché, et aucune demande n'est journalisée pendant la seconde cellule. La ligne « kernel: preview of <nom> asked », écrite à l'envoi, permettra de dater le clic au prochain contrôle.
+
+Pourquoi T40b ne l'a pas vu : il couvre une seule cellule, au niveau du pont. Ni une seconde cellule du même tour, ni le webview.
+
+**Écart accepté : `slow` absent de la liste pendant la cellule.** Unharnessed fait pareil, vérifié à `93b4baf62` : la liste n'est relue qu'à la fin d'une cellule. Le signal part après l'exécution (`uh:crates/uh-core/src/kernel/manager/mod.rs:649`) et la relecture se fait dans `uh:crates/uh-daemon/src/acp/kernel.rs:89-98`. Nous relisons aussi au retour de la vue. Décision de Yusuf (12/12/2026) : accepté, pas de code, étape 4 du contrôle corrigée.
+
+**Cause des défauts 2 à 4.** `webview/Kernel.tsx` est celui d'Unharnessed, identique ligne pour ligne. L'import `622b4293e` s'est fait « sans styles.css », et aucune règle `kernel-*` n'existait chez nous. Les listes et aperçus repliés restaient donc affichés, et rien n'était borné.
+
+**Tests rouges, puis correctifs** (un test rouge par défaut, observé en CI sur le code non corrigé, run `ya-extension` 48971155915) :
+
+| Défaut | Test | Échec sur le code non corrigé | Correctif |
+|---|---|---|---|
+| 1 | e2e « défaut 1 » : `beta` et `gamma` ouverts, liste refermée, « cellule lente » (agent factice, aperçus `busy` pendant 4 s), liste rouverte. Les deux aperçus sont redemandés, refusés `busy`, redemandés 1,5 s plus tard. Pendant ce temps, un clic sur `alpha` : demande partie, puis « Shown once the agent's code is done » en moins d'1 s | « aperçu d'alpha : occupé », délai dépassé : l'ancienne valeur restait | `Kernel.tsx` : `setPreview(next)` sur `busy`, avec le texte « occupé » ; ligne « kernel: preview of <nom> asked » à l'envoi (`kernel.ts`) |
+| 2 | e2e « défaut 2 » : aperçu de 40 lignes coupé, haut de moins de 200 px, qui défile, dernière ligne « … » visible une fois défilé ; liste de 300 px au plus | « aperçu borné : 615 px » | `webview/ya-kernel.css` : règles d'Unharnessed (aperçu de 136 px et liste de 300 px qui défilent) |
+| 3 | e2e « défaut 3 » : un second clic sur `gamma` referme son aperçu, qui n'est plus à l'écran | « aperçu de gamma refermé par un second clic », délai dépassé | même feuille (`.kernel-tail-wrap` replié tant que la ligne est fermée) |
+| 4 | e2e « défaut 4 » : listes repliées, aucun titre à l'écran ; liste des variables ouverte sans commande, seul « Agent's REPL variables » | « aucun titre, listes repliées » | même feuille (`.kernel-collapse` replié) |
+| 5 | unitaire `chat-log.test.ts` : `cellText` d'une cellule shell ne contient pas la commande | `not ok 54` | `chat.ts` : `cellText` sans la commande |
+
+Pour ces tests :
+- la sonde du webview lit le panneau du kernel (`Probe.kernel` : titres, listes, aperçus, à l'écran ou non) ;
+- elle clique comme un utilisateur sur une pastille ou une variable (`ProbeInput.kernelClick`) ;
+- l'agent factice a deux nouveaux prompts, « variables » et « cellule lente ».
+
+**T40c**, garde-fou du cas exact du défaut 1 au niveau du pont (`ya_acp_kernel_e2e.rs`) : un serveur en arrière-plan, la vue montrée, puis un tour de deux cellules lentes. Pendant la seconde cellule, l'aperçu de `slow` doit être refusé `busy` en moins d'1 s. Il est vert dès le départ (décision de Yusuf du 12/12/2026 : garde-fou).
+
+**Pushs, écart au « même push »** :
+- trois pushs de tests seuls, pour un test rouge observé par défaut :
+  - `fd6cb8af0` : l'e2e s'arrêtait au premier défaut ;
+  - `4e91a5fa6` : un test par défaut, mais les échecs se répercutaient d'un test à l'autre ;
+  - `4e1b4e862` : chaque test fixe l'état du panneau ;
+- les correctifs ensemble (`fd51497a2` à `ce9acc50c`) ;
+- `3daa3743c` : exception du test d'identité pour la notice MIT de `ya-kernel.css`. Le push précédent était parti malgré cet échec local ;
+- `d87237fd1` : `.dock { position: relative; }` d'Unharnessed. Sans elle, le panneau posé en absolu se plaçait hors de la vue, et le clic sur la pastille tombait sur un autre élément (`covered`).
+
+**Lignes upstream** : aucune de plus. Tous les fichiers touchés sont du fork ou du code de l'extension repris d'Unharnessed.
+
+**Préfixe** : inchangé. Rien de ce qui part au modèle ne change.
+
+**Incident local** : un essai de l'e2e en local (`npm run test:e2e`) a fait effacer par `@vscode/test-electron` la copie de VS Code de test en cache (`extensions/vscode/.vscode-test`, hors suivi git), jugée incomplète, puis le retéléchargement a échoué. L'e2e se lance en CI (`run.ts:1`).
+
+**CI de `d87237fd1`, verte** (`gh pr checks 100` : les 17 checks requis en succès, aucun sauté) :
+- `ci` 48972009507 : verte. Dans son shard (job 150624999320), T40c `a_preview_during_the_second_slow_cell_of_a_turn_is_busy_at_once ... ok` et T40b `ok`.
+- `ya-extension` 48972009520 : unitaires 100/100, e2e agent factice 26/26, dont les tests des défauts 1 à 4.
+- `ya-secret-guard-macos` 48972009460 : vert.
+
+Le build macOS ne part que sur un changement de `crates/`, `prime-agent-runtime/` ou `Cargo.*` (`ya-build-macos-arm64.yml:16-24`). Il a donc été lancé à la main sur `d87237fd1` : run 48972421242, en succès.
+
+**Contrôle sur le binaire `d87237fd1`** (règle 13, lancé par Claude Code le 12/12/2026) :
+
+```
+$ DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya43_4_control.py --binary <d87237fd1>/yusagent --out <dossier neuf>
+binaire 0.10.2-continuous.d87237fd1d59f9cdecdb575b5ff741f959708ef2 ; enveloppe active ; projet /private/tmp/ya43-control/projet
+1. commandes listées 1 ; serveur running, ports [56148] ; port 50 ms après la fin du prompt ; il répond True
+2. suite : ['Serving HTTP on 127.0.0.1 port 56148 (http://127.0.0.1:56148/) ...']
+3. variables ['h', 'r', 'x', 'data'] ; aperçu x {'preview': '41', 'style': 'code', 'truncated': False} ; aperçu data 1934 caractères, truncated True
+4. pendant la cellule : aperçu de slow -32603 'busy' en 0.4 ms ; variables lues en 0.3 ms (5 noms, slow présent True) ; fin du prompt {'stopReason': 'end_turn'}
+5. liste envoyée par le pont : 200 noms ; une lecture : 200 noms en 0.7 ms
+6. arrêt : {'killed': True} ; ligne finished, killed True, durationMs 4508 ; port libre True
+7. fausse clé de fournisseur dans les trames : False (41 trames)
+(8 contrôles : oui)
+CONFORME
+```
+
+Sur le même binaire :
+- sortie à EOF en 0,0 s ;
+- reproduction du tour de deux cellules lentes avec un serveur en arrière-plan : aperçu de `slow` refusé `busy` en 0 ms pendant la cellule 1 et en 1 ms pendant la cellule 2.
+
+#### Q.15.1 Contrôle manuel pour Yusuf (défauts 1 à 5)
+
+0. **Binaire et extension** :
+   ```
+   D=$(mktemp -d) && gh run download 48972421242 --repo YusufByn/yusagent --dir "$D" \
+     && tar -xzf "$D"/yusagent-*/prime-agent-*.tar.gz -C "$D" && "$D"/yusagent --version
+   gh run download 48972009520 --repo YusufByn/yusagent --name yusagent-vsix-22e5cbaeb98d594b0faa75303c9171143b50b60c --dir "$D" \
+     && code --install-extension "$D"/yusagent.vsix --force
+   ```
+   - Version attendue : `0.10.2-continuous.d87237fd1d59f9cdecdb575b5ff741f959708ef2`.
+   - Réglage `"yusagent.binaryPath": "<D>/yusagent"`, puis « Developer: Reload Window ».
+   - Si le démon d'une autre version tourne encore : `"$D"/yusagent shutdown`, puis recharger.
+1. **Préparation** : dans un dossier neuf, envoyer « Avec bash(), lance `python3 -m http.server 8765 --bind 127.0.0.1` avec `persistent=True`, sans l'attendre, puis crée `x = 41` et `data = list(range(5000))`. »
+2. **Défaut 4** :
+   - les deux listes fermées : aucun titre au-dessus des pastilles ;
+   - ouvrir la liste des variables : seul « Agent's REPL variables » s'affiche, pas « Running servers » ;
+   - ouvrir la liste des commandes : « Running servers » s'affiche, au-dessus de la ligne du serveur.
+3. **Défaut 3** : clic sur `x`, son aperçu `41` s'ouvre ; second clic sur `x`, l'aperçu se referme.
+4. **Défaut 2** : clic sur `data` :
+   - l'aperçu reste dans une boîte d'environ 136 px de haut et défile ;
+   - en bas, après défilement, la dernière ligne est `…` ;
+   - la liste elle-même ne dépasse pas 300 px et défile.
+5. **Défaut 1, étape 4 corrigée** :
+   1. envoyer « Crée `slow = 1`, puis `time.sleep(20)` dans la même cellule, et refais la même cellule une deuxième fois. » ;
+   2. pendant la première cellule, `slow` n'est pas dans la liste (écart accepté, comme Unharnessed) ;
+   3. `slow` apparaît à la fin de la première cellule ;
+   4. pendant la deuxième cellule, un clic sur `slow` affiche « Shown once the agent's code is done » en moins d'une seconde ;
+   5. après la cellule, l'aperçu affiche `1` ;
+   6. idem pour `x` s'il était déjà ouvert : « occupé » pendant la cellule, plus l'ancienne valeur.
+   
+   Dans le canal de sortie yusAgent, chaque clic donne une ligne « kernel: preview of slow asked » avec son heure, suivie de « kernel: no preview of slow: busy ».
+6. **Défaut 5** : dans le canal de sortie, les lignes « chat: turn N cell: … » donnent le genre de la cellule (`shell`, `python`…), les fichiers et les lignes changées, jamais le texte d'une commande. Chercher `8765` dans le canal : aucune ligne ne doit le contenir.
+
+#### Q.15.2 Contrôle de Yusuf des défauts 1 à 5, défaut 6 (12/12/2026)
+
+**Contrôle de Yusuf** (binaire `d87237fd1`, `.vsix` du run 48972009520, dossier `/tmp/ya43-4b`) : défauts 1 à 5 conformes.
+- Défaut 1 : le modèle (`gpt-6-luna`) a d'abord refusé deux fois de bloquer le tour (`time.sleep`, règle du prompt v2) et lancé le travail en arrière-plan. L'essai a réussi avec « N'utilise pas bash(). Calcule directement dans le kernel… ».
+- Défaut 5 : les lignes « preview of <nom> asked » sont présentes.
+
+**Défaut 6** : quand le panneau du kernel est affiché, il recouvre la fin de la conversation. La dernière réponse passe dessous, et on ne peut pas défiler assez pour la lire.
+
+**Cause.** `ya-kernel.css` a repris les règles du panneau d'Unharnessed, mais pas sa règle « The kernel's pills over its end » (`uh:vscode/webview/styles.css:2967-2971`, commit `93b4baf62`). Elle garde de la place au bas de la conversation tant que les pastilles sont affichées. `Chat.tsx`, repris d'Unharnessed, suit déjà ce changement de place (« Its own room at the end changing (the kernel's pills coming over it) too »).
+
+**Test rouge, puis correctif** :
+
+| Test | Échec sur le code non corrigé (run `ya-extension` 48980550138, commit `3d3865a63`) | Correctif (`35e070510`) |
+|---|---|---|
+| e2e « défaut 6 » : panneau affiché, listes fermées, réponse plus haute que la vue, conversation défilée au bout (`ProbeInput.toEnd`). Le bas du dernier élément doit être au-dessus du haut du fondu du panneau (`.dock::before`) (`Probe.kernel.end`) | « dernier message au-dessus du panneau et de son fondu : bas 590 px, fondu dès 553.5 px » (e2e 26/27) | `webview/ya-kernel.css` : `.screen:has(> .dock > .kernel-collapse.is-shown) .transcript { padding-bottom: calc(22px + 27px + 16px); }`, la règle d'Unharnessed telle quelle, sans sa transition (sa courbe est posée sur `body` chez Unharnessed, ici sur `.dock`) |
+
+**Comportement repris tel quel d'Unharnessed** : la place gardée est celle de la bande des pastilles. Une liste ouverte (commandes ou variables, jusqu'à 300 px) se pose encore par-dessus la fin de la conversation, comme chez Unharnessed. La refermer rend la fin lisible.
+
+**CI de `35e070510`, verte** (`gh pr checks 100` : les 17 checks requis en succès, aucun sauté) :
+- `ya-extension` 48980851829 : unitaires 100/100, e2e agent factice 27/27, dont « défaut 6 » ;
+- `ci` 48980851812 et `ya-secret-guard-macos` 48980851901 : verts.
+
+**Binaire inchangé** : aucun commit sur `crates/`, `prime-agent-runtime/` ou `Cargo.*` depuis `d87237fd1`. Le binaire du run 48972421242 et son contrôle (§Q.15) restent valables. Seul le `.vsix` change.
+
+**Lignes upstream** : aucune de plus. **Préfixe** : inchangé.
+
+#### Q.15.3 Contrôle manuel pour Yusuf (défaut 6)
+
+0. **Extension** (binaire inchangé, celui du §Q.15.1) :
+   ```
+   D=$(mktemp -d) && gh run download 48980851829 --repo YusufByn/yusagent --name yusagent-vsix-6ff95fb5bae9ec0054102bcda6b6e4159935a862 --dir "$D" \
+     && code --install-extension "$D"/yusagent.vsix --force
+   ```
+   Puis « Developer: Reload Window ».
+1. **Préparation** : une conversation où le panneau du kernel est affiché (au moins une variable, par exemple « Crée `x = 41` dans le kernel. »). Les deux listes sont fermées.
+2. **Réponse longue** : envoyer « Écris les nombres de 1 à 80, un par ligne, sans code, puis la ligne « dernière ligne ». »
+3. **Attendu** :
+   - à la fin de la réponse, la conversation suit jusqu'en bas ;
+   - « dernière ligne » se lit en entier, au-dessus des pastilles et de leur fondu, avec un peu d'espace ;
+   - remonter puis redescendre à la molette : le défilement va jusqu'à « dernière ligne ».
+4. **Liste ouverte**, comportement d'Unharnessed, pour information : avec la liste des variables ouverte, elle se pose par-dessus la fin de la conversation. Une fois refermée, « dernière ligne » se lit de nouveau.

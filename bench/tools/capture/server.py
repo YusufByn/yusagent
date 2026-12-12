@@ -419,6 +419,17 @@ YA43_CONTROL_CELLS = {
         "    open(p, 'a').write('agent\\n')\n"
         "open('nouveau.txt', 'w').write('agent\\n')\nprint('CTRL_3B_DONE')"
     ),
+    # YA-18 (ticket 43, PR 4) : contrôle du panneau du kernel (`ya43_4_control.py`, §Q.9) : un serveur
+    # laissé tourner, une commande attendue, des variables ; une cellule lente ; 200 variables.
+    "CTRL-4-SLOW": (
+        "import time\nslow = 1\nopen('ctrl4-started', 'w').write('x')\ntime.sleep(4)\nprint('CTRL_4_SLOW_DONE')"
+    ),
+    "CTRL-4-MANY": "for i in range(200):\n    globals()[f'v{i:03d}'] = i\nprint('CTRL_4_MANY_DONE')",
+    "CTRL-4": (
+        "import sys\n"
+        "h = bash(f'exec {sys.executable} -u -m http.server 0 --bind 127.0.0.1')\n"
+        "r = await bash('true')\nx = 41\ndata = list(range(5000))\nprint('CTRL_4_DONE', r.exit_code)"
+    ),
 }
 
 

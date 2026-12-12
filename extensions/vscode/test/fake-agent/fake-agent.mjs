@@ -182,6 +182,21 @@ async function onPrompt(id, text) {
       await later(400);
       chunk("Instantané pris");
       return finish(id);
+    // Ticket 43 (PR 4, défauts 1 à 4) : trois variables, aucune commande ; puis une cellule de 4 s,
+    // pendant laquelle chaque aperçu est refusé (`busy`), comme le kernel.
+    case "variables":
+      kernelChanged({ commands: [], variables: KERNEL_VARIABLES });
+      chunk("Variables créées");
+      return finish(id);
+    case "cellule lente":
+      kernelBusyUntil = Date.now() + 4000;
+      chunk("Cellule lancée");
+      return finish(id);
+    // Ticket 43 (PR 4) : un serveur laissé tourner et une variable, au panneau du kernel.
+    case "serveur":
+      kernelChanged({ commands: [KERNEL_SERVER], variables: [{ name: "x", type: "int", rev: "1", value: "1" }] });
+      chunk("Serveur lancé");
+      return finish(id);
     case "bonjour":
       chunk("Bon");
       await later(20);
@@ -659,6 +674,57 @@ function announce() {
   if (any) update({ sessionUpdate: "session_info_update", _meta: { "_yus/notice": { kind: "resources", details } } });
 }
 
+// Ticket 43 (PR 4) : le panneau du kernel (`crates/pa-daemon/src/acp/ya_turns/kernel.rs`), de la forme du
+// pont : un serveur laissé tourner, une variable. `scenario.kernelBusy` : un aperçu refusé (`busy`).
+const KERNEL_SERVER = {
+  id: "cmd-1",
+  command: "python3 -m http.server 8000 --token ya43-command-text",
+  startedAt: "2026-01-01T00:00:00Z",
+  status: "running",
+  exitCode: null,
+  killed: false,
+  ports: [8000],
+};
+let kernelKilled = false;
+/** Ticket 43 (PR 4, défauts 1 à 4) : `alpha` long (40 lignes, coupé), `beta` et `gamma` courts. */
+const KERNEL_VARIABLES = [
+  { name: "alpha", type: "list", rev: "a1", value: "list of 5000" },
+  { name: "beta", type: "int", rev: "b1", value: "2" },
+  { name: "gamma", type: "int", rev: "c1", value: "3" },
+];
+const KERNEL_PREVIEWS = {
+  x: { preview: "1", style: "code", truncated: false },
+  alpha: { preview: Array.from({ length: 40 }, (_, i) => `[${i * 125}, ..., ${i * 125 + 124}]`).join("\n"), style: "code", truncated: true },
+  beta: { preview: "2", style: "code", truncated: false },
+  gamma: { preview: "3", style: "code", truncated: false },
+};
+/** La fin de la « cellule lente » : jusque-là, un aperçu est refusé (`busy`). */
+let kernelBusyUntil = 0;
+const kernelChanged = (lists) => send({ method: "_yus/kernel/changed", params: { sessionId: SESSION_ID, ...lists } });
+
+function kernel(id, method, params = {}) {
+  if (method === "_yus/kernel/watch") return;
+  if (params.sessionId !== SESSION_ID) return fail(id, -32603, "Internal error", { details: "Session not found" });
+  switch (method) {
+    case "_yus/kernel/tail":
+      if (params.id !== KERNEL_SERVER.id) return fail(id, -32603, "Internal error", { details: "Unknown command" });
+      return respond(id, { tail: "Serving HTTP on 127.0.0.1 port 8000\n" });
+    case "_yus/kernel/kill": {
+      const killed = params.id === KERNEL_SERVER.id && !kernelKilled;
+      kernelKilled = kernelKilled || killed;
+      respond(id, { killed });
+      if (killed) kernelChanged({ commands: [{ ...KERNEL_SERVER, status: "finished", exitCode: -15, killed: true, ports: [], durationMs: 1200 }] });
+      return;
+    }
+    case "_yus/kernel/preview":
+      if (scenario.kernelBusy || Date.now() < kernelBusyUntil) return fail(id, -32603, "Internal error", { details: "busy" });
+      if (!(params.name in KERNEL_PREVIEWS)) return fail(id, -32603, "Internal error", { details: "Unknown variable" });
+      return respond(id, KERNEL_PREVIEWS[params.name]);
+    default:
+      if (id !== undefined) fail(id, -32601, "Method not found");
+  }
+}
+
 function onMessage(message) {
   const { id, method, params } = message;
   if (method === undefined) {
@@ -754,6 +820,7 @@ function onMessage(message) {
     default:
       if (RESOURCE_METHODS.has(method) && id !== undefined) return resources(id, method, params);
       if (method.startsWith("_yus/providers/") && method !== "_yus/providers/login_update") return providers(id, method, params);
+      if (method.startsWith("_yus/kernel/")) return kernel(id, method, params);
       if (id !== undefined) fail(id, -32601, "Method not found");
   }
 }

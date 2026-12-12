@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, NoReturn, cast
 
-from . import _winjob, ya_hints, ya_timeout
+from . import _winjob, ya_hints, ya_kernel_rows, ya_timeout
 
 _IS_POSIX = os.name == "posix"
 
@@ -1897,6 +1897,9 @@ def activity_request(action: str, activity_id: str | None = None, lines: int = 5
                 "status": "finished" if handle._reaped else "running",
                 "exitCode": handle._result.exit_code if handle._result else None,
                 "persistent": isinstance(handle, PersistentBashHandle),
+                # yusAgent (YA-18, ticket 43, PR 4): the kernel panel's fields (`ya_kernel_rows`).
+                "background": ya_kernel_rows.background(handle),
+                "killed": ya_kernel_rows.killed(handle),
             }
             for key, handle in handles
         ]

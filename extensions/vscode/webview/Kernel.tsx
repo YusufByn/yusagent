@@ -423,8 +423,9 @@ function VariableLine({ row, active }: { row: VariableRow; active: boolean }) {
         if (message.type !== "kernelPreview" || message.name !== variable.name) return;
         const next = message.preview;
         const busy = "error" in next && next.error === "busy";
-        // A cell runs: the value shown before stays, and it is asked again soon.
-        setPreview((before) => (busy && before && "text" in before ? before : next));
+        // A cell runs: it is asked again soon. yusAgent (ticket 43, PR 4, contrôle de Yusuf, défaut 1) :
+        // the panel says so, in place of the value shown before, which the cell may be changing.
+        setPreview(next);
         if (busy) setTimeout(() => setRetry((retry) => retry + 1), BUSY_RETRY_MS);
       }),
     [variable.name],
