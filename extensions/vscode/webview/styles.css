@@ -13,6 +13,9 @@ body,
 }
 
 body {
+  /* Ticket 48 (PR A) : VS Code pose `padding: 0 20px` sur le body d'une webview ; Unharnessed le
+     retirait (`styles.css:115-117` à 93b4baf62), pas la feuille provisoire : tout était en retrait de 20 px. */
+  padding: 0;
   background: var(--ya-bg);
   color: var(--ya-text);
   font-family: var(--ya-font);

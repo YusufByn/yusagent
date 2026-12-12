@@ -288,3 +288,12 @@ for f in sorted(set(glob.glob("*.tsx"))-skip):
   - menu de l'historique à 12 px des bords ;
   - « Latest » rond et centré (règles d'Unharnessed, `uh:vscode/webview/styles.css:2982-3014`, aux jetons).
 - **`--ya-accent`** (focus d'un réglage, interrupteur allumé) : la couleur du travail. Il n'y a plus de cyan.
+
+### 9.3 Run du push 2 et correctif
+
+- **Run `ya-extension` 48993581714** (`4dc22ffeb`) : `e2e : 32/33 réussis`. Les cinq autres cas de la PR A passent, ainsi que tous les anciens.
+- **Seul échec** : « bord gauche du menu à 32.0 px du panneau (8 à 16) ».
+  - Le menu est bien à 12 px de l'en-tête, mais VS Code pose `padding: 0 20px` sur le `body` des webviews.
+  - Unharnessed le retirait (`uh:vscode/webview/styles.css:115-117`), la feuille provisoire du ticket 24 non : tout le panneau était en retrait de 20 px de chaque côté depuis le ticket 24.
+  - **Défaut de plus, trouvé par le test** : `padding: 0` sur `body` (`styles.css`). Les écrans gagnent 40 px de large.
+- `ci.yml` sur `4dc22ffeb` : tous les checks requis verts, sauf `extension`.
