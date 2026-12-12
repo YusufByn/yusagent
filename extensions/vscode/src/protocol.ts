@@ -718,6 +718,10 @@ export type Look = {
   selector: string;
   items: {
     text: string;
+    /** Le texte du DOM (`textContent`), espaces regroupés : ce qui se copie et se lit sans la mise en page. */
+    content: string;
+    /** Le texte déborde de la boîte en largeur (`scrollWidth > clientWidth`) : il est coupé. */
+    clipped: boolean;
     rect: LookRect;
     visible: boolean;
     children: (LookRect & { text: string })[];

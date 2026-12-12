@@ -920,16 +920,23 @@ const tests: [string, () => Promise<void>][] = [
       await userClicks("2 Python cells");
       const [card] = await look({ selector: ".call > .call-head", text: "ls" });
       assertSpaced(card, "« Ran ls »");
+      // Contrôle de Yusuf (12/12) : l'écart ne doit pas tenir qu'à la feuille. Le texte même de
+      // l'en-tête porte les espaces (ce qui se copie, ce que lit un lecteur d'écran, ce qui
+      // s'affiche si la feuille manque) ; et une cellule `bash('ls')` se titre « Ran ls » (Q3).
+      assert.match(worked.content, /^Worked for \S+ · 2 cells$/, `texte de l'en-tête du tour : « ${worked.content} »`);
+      assert.equal(group.content, "Ran 2 Python cells", "texte de l'en-tête du groupe");
+      assert.match(card.content, /^Ran ls( |$)/, `texte de l'en-tête de la carte : « ${card.content} »`);
     },
   ],
   [
-    "ticket 48 (PR A) : menu de l'historique dans le panneau, à 8 à 16 px de chaque bord, titre long lisible (tickets 28 et 39)",
+    "ticket 48 : menu de l'historique sous son icône, aligné à droite, dans le panneau, titre long entier (contrôle de Yusuf du 12/12)",
     async () => {
       const day = 86_400_000;
+      const long = "Lance le serveur 8765 --bind 127.0.0.1 avec persistent sessions, puis vérifie la reprise après redémarrage du démon";
       setScenario(control, {
         sessions: [
           { sessionId: "h-1", title: "Fix parser", updatedAt: new Date().toISOString() },
-          { sessionId: "h-2", title: "Refactor ACP client reconnect logic after daemon restart", updatedAt: new Date(Date.now() - day).toISOString() },
+          { sessionId: "h-2", title: long, updatedAt: new Date(Date.now() - day).toISOString() },
           { sessionId: "h-3", title: "Explain leases", updatedAt: new Date(Date.now() - 3 * day).toISOString() },
         ],
       });
@@ -938,12 +945,41 @@ const tests: [string, () => Promise<void>][] = [
       try {
         await userClicks("History");
         const [menu] = await look({ selector: ".history-menu" });
+        const [icon] = await look({ selector: '.topbar button[aria-label="History"]' });
         const width = (await probe())!.viewport.width;
         const [left, right] = [menu.rect.left, width - menu.rect.right];
-        assert.ok(left >= 8 && left <= 16, `bord gauche du menu à ${left.toFixed(1)} px du panneau (8 à 16)`);
         assert.ok(right >= 8 && right <= 16, `bord droit du menu à ${right.toFixed(1)} px du panneau (8 à 16)`);
-        const [long] = await look({ selector: ".history-row .menu-row-name", text: "Refactor ACP" });
-        assert.ok(long.rect.width >= menu.rect.width * 0.5, `titre long sur ${long.rect.width.toFixed(0)} px d'un menu de ${menu.rect.width.toFixed(0)} px`);
+        assert.ok(left >= 8, `bord gauche du menu à ${left.toFixed(1)} px du panneau (8 au moins : rien hors du panneau)`);
+        assert.ok(menu.rect.right >= icon.rect.right, "le menu passe sous l'icône de l'historique");
+        const gap = menu.rect.top - icon.rect.bottom;
+        assert.ok(gap >= 0 && gap <= 12, `menu à ${gap.toFixed(1)} px sous l'icône (0 à 12)`);
+        const [name] = await look({ selector: ".history-row .menu-row-name", text: "Lance le serveur" });
+        assert.ok(!name.clipped, `titre long coupé dans sa boîte de ${name.rect.width.toFixed(0)} px`);
+        assert.ok(name.rect.left >= menu.rect.left && name.rect.right <= menu.rect.right, "titre long entièrement dans le menu");
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        setScenario(control, {});
+      }
+    },
+  ],
+  [
+    "ticket 48 : titres courts : le menu de l'historique reste à droite sous son icône, sans prendre toute la largeur du panneau",
+    async () => {
+      setScenario(control, {
+        sessions: [
+          { sessionId: "h-1", title: "Fix parser", updatedAt: new Date().toISOString() },
+          { sessionId: "h-3", title: "Explain leases", updatedAt: new Date(Date.now() - 86_400_000).toISOString() },
+        ],
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        await userClicks("History");
+        const [menu] = await look({ selector: ".history-menu" });
+        const width = (await probe())!.viewport.width;
+        const right = width - menu.rect.right;
+        assert.ok(right >= 8 && right <= 16, `bord droit du menu à ${right.toFixed(1)} px du panneau (8 à 16)`);
+        assert.ok(menu.rect.width < width - 32, `menu de ${menu.rect.width.toFixed(0)} px dans un panneau de ${width} px : il prend toute la largeur`);
       } finally {
         await probeInput({ keys: ["Escape"] });
         setScenario(control, {});
