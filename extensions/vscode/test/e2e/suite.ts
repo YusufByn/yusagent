@@ -48,6 +48,7 @@ const BOX = "Allow yusAgent to run this Python cell?";
 // Ticket 30 (C1, option B) : l'étiquette discrète de « auto » sans sandbox, comme le TUI ; plus de bandeau d'alerte.
 // Ticket 48 (PR B, Q5) : textes de la ligne sous la saisie, comme les maquettes (écart à C1 B du ticket 30).
 const AUTO_BADGE = "Acts without asking · no sandbox";
+const MANUAL_LABEL = "Asks before each action";
 const OLD_BANNER = "Mode auto sans sandbox";
 
 /** Contrôle de Yusuf : des clics d'utilisateur, dans l'ordre ; chacun doit atteindre son bouton. */
@@ -752,9 +753,9 @@ const tests: [string, () => Promise<void>][] = [
       await permissionsIs("manual");
       await waitFor(() => sets().length === 1, "set_config_option reçu");
       assert.deepEqual(sets()[0].params, { sessionId: "fake-session-1", configId: "permissions", value: "manual" });
-      const shown = await shows("manual", "étiquette manual");
+      const shown = await shows(MANUAL_LABEL, "étiquette manual");
       assert.ok(!shown.includes(AUTO_BADGE), "plus d'étiquette auto");
-      await userClicks("manual", "Run tool calls without asking (no sandbox)");
+      await userClicks(MANUAL_LABEL, "Run tool calls without asking (no sandbox)");
       await permissionsIs("auto");
       await waitFor(() => sets().length === 2, "second set_config_option");
       assert.deepEqual(sets()[1].params, { sessionId: "fake-session-1", configId: "permissions", value: "auto" });
@@ -1355,8 +1356,11 @@ const tests: [string, () => Promise<void>][] = [
       await ready();
       await post({ type: "send", text: "serveur", images: [] });
       await idle();
-      const [pill] = await look({ selector: ".kernel-pill", style: ["border-top-width"] });
-      assert.ok(Math.abs(pill.rect.height - 26) <= 1, `pastille de ${pill.rect.height} px (26)`);
+      // Mesurée une fois son apparition finie (`ya-pill-pop`, une échelle de 360 ms).
+      const pill = await waitFor(async () => {
+        const [shown] = await lookNow({ selector: ".kernel-pill", style: ["border-top-width"] });
+        return shown && Math.abs(shown.rect.height - 26) <= 1 ? shown : undefined;
+      }, "pastille de 26 px une fois apparue", 5_000);
       assert.equal(pill.style["border-top-width"], "1px", "pastille bordée");
       await kernelClick({ pill: "commands" });
       try {

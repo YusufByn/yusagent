@@ -60,6 +60,7 @@ const BOX = "Allow yusAgent to run this";
 // Ticket 30 (C1, option B) : l'étiquette discrète de « auto » sans sandbox, comme le TUI.
 // Ticket 48 (PR B, Q5) : texte de la ligne sous la saisie en auto.
 const AUTO_BADGE = "Acts without asking · no sandbox";
+const MANUAL_LABEL = "Asks before each action";
 const OLD_BANNER = "Mode auto sans sandbox";
 const SETTINGS = () => join(home, ".yusagent", "settings.json");
 
@@ -763,12 +764,12 @@ const x3Tests: [string, () => Promise<void>][] = [
         const s = (await state()).session;
         return s?.kind === "open" && permissionsOf(s.config) === "manual";
       }, "permissions = manual", SLOW);
-      await shows("manual", "étiquette manual");
+      await shows(MANUAL_LABEL, "étiquette manual");
       await post({ type: "send", text: "x3 manuel", images: [] });
       await answer("call-x3m", "allow-once");
       await idle();
       assert.ok(existsSync(join(workspace, "x3m.txt")), "cellule exécutée après l'accord");
-      await userClicks("manual", "Run tool calls without asking (no sandbox)");
+      await userClicks(MANUAL_LABEL, "Run tool calls without asking (no sandbox)");
       await waitFor(async () => {
         const s = (await state()).session;
         return s?.kind === "open" && permissionsOf(s.config) === "auto";
