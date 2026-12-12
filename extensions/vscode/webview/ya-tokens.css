@@ -1,0 +1,116 @@
+/*
+ * yusAgent (YA-10, ticket 48, PR A) : les jetons de la passe de design (direction du 23/11/2026,
+ * maquettes `docs/design/design-mixed/`). Chargée avant toutes les autres feuilles.
+ * - Fonds, textes et filets viennent du thème de VS Code (`--vscode-*`) : jamais un noir à nous.
+ *   Surfaces, voiles et verre en sont dérivés (`color-mix`).
+ * - Les couleurs d'état sont à nous, par thème : travail, attente, fini, erreur (`--ya-work`…,
+ *   `-text` pour un texte de cette couleur).
+ * - Polices embarquées (`media/fonts/`, licence OFL) : Inter (texte), Geist (titres), JetBrains Mono.
+ * Toutes les variables sont posées sur `body` : chat, panneau du kernel, réglages et Providers les lisent.
+ */
+
+@font-face {
+  font-family: "Inter";
+  src: url("../media/fonts/inter-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("../media/fonts/geist-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../media/fonts/jetbrains-mono-latin-wght.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+body {
+  /* Du thème. */
+  --ya-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --ya-text: var(--vscode-foreground);
+  --ya-muted: var(--vscode-descriptionForeground, color-mix(in srgb, var(--ya-text) 62%, transparent));
+  --ya-faint: color-mix(in srgb, var(--ya-text) 46%, transparent);
+  --ya-focus: var(--vscode-focusBorder);
+  /* Dérivés : voiles du texte sur le fond. */
+  --ya-tint: color-mix(in srgb, var(--ya-text) 6%, transparent);
+  --ya-tint-strong: color-mix(in srgb, var(--ya-text) 10%, transparent);
+  --ya-hair: color-mix(in srgb, var(--ya-text) 8%, transparent);
+  --ya-line: color-mix(in srgb, var(--ya-text) 10%, transparent);
+  --ya-line-strong: color-mix(in srgb, var(--ya-text) 16%, transparent);
+  --ya-raised: color-mix(in srgb, var(--ya-text) 5%, var(--ya-bg));
+  --ya-raised-2: color-mix(in srgb, var(--ya-text) 9%, var(--ya-bg));
+  --ya-code: color-mix(in srgb, var(--ya-text) 2.25%, var(--ya-bg));
+  --ya-code-head: color-mix(in srgb, var(--ya-text) 7%, var(--ya-bg));
+  --ya-sunk: color-mix(in srgb, #000 22%, var(--ya-bg));
+  --ya-well: color-mix(in srgb, #000 35%, transparent);
+  --ya-highlight: rgb(255 255 255 / 0.04);
+  --ya-shadow: rgb(0 0 0 / 0.42);
+  --ya-glass: linear-gradient(180deg, color-mix(in srgb, var(--ya-text) 6.5%, transparent), color-mix(in srgb, var(--ya-text) 3%, transparent));
+  --ya-glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.45);
+  /* Bouton plein (Allow, Send, New skill) : le texte du thème en fond, le fond du thème en texte. */
+  --ya-ink: var(--ya-text);
+  --ya-on-ink: var(--ya-bg);
+  /* Couleurs d'état, thème sombre. */
+  --ya-work: #9db8ff;
+  --ya-work-text: #9db8ff;
+  --ya-wait: #e8c27a;
+  --ya-wait-text: #e8c27a;
+  --ya-done: #86d3a3;
+  --ya-done-text: #9eddb6;
+  --ya-error: #ff8a7a;
+  --ya-error-text: #ffb4a8;
+  --ya-add: #c6eed5;
+  --ya-del: #ffcfc7;
+  --ya-glow-alpha: 16%;
+  /* Ce qui est vivant (focus d'un réglage, interrupteur allumé, lien) : la couleur du travail. */
+  --ya-accent: var(--ya-work-text);
+  --ya-on-accent: var(--ya-bg);
+  --ya-danger: var(--ya-error-text);
+  /* Polices. */
+  --ya-font: "Inter", system-ui, sans-serif;
+  --ya-head: "Geist", "Inter", system-ui, sans-serif;
+  --ya-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Mouvements. */
+  --ya-ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --ya-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ya-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  color-scheme: dark;
+}
+
+body.vscode-light,
+body.vscode-high-contrast-light {
+  --ya-sunk: color-mix(in srgb, var(--ya-text) 5%, var(--ya-bg));
+  --ya-well: color-mix(in srgb, var(--ya-text) 4%, transparent);
+  --ya-highlight: rgb(255 255 255 / 0);
+  --ya-shadow: rgb(14 14 16 / 0.08);
+  --ya-glass: linear-gradient(180deg, var(--ya-bg), color-mix(in srgb, var(--ya-text) 1%, var(--ya-bg)));
+  --ya-glass-shadow: 0 1px 2px rgb(14 14 16 / 0.04), 0 10px 28px rgb(14 14 16 / 0.08);
+  --ya-work: #2b45ff;
+  --ya-work-text: #2b45ff;
+  --ya-wait: #ffc400;
+  --ya-wait-text: #8a6200;
+  --ya-done: #00a35b;
+  --ya-done-text: #00874b;
+  --ya-error: #e5361a;
+  --ya-error-text: #c4321a;
+  --ya-add: #1c5e3a;
+  --ya-del: #8e2b20;
+  --ya-glow-alpha: 10%;
+  color-scheme: light;
+}
+
+/* Contraste élevé : les bordures du thème, plus marquées. */
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --ya-line: var(--vscode-contrastBorder, color-mix(in srgb, var(--ya-text) 45%, transparent));
+  --ya-line-strong: var(--vscode-contrastActiveBorder, color-mix(in srgb, var(--ya-text) 70%, transparent));
+}

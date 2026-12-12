@@ -253,3 +253,38 @@ for f in sorted(set(glob.glob("*.tsx"))-skip):
     miss=sorted(t for t in toks if t not in od)
     print(f, len(toks), len(miss), len([t for t in miss if t in ud]))
 ```
+
+## 9. PR A (PR #102)
+
+### 9.1 Push 1 : tests seuls, rouges
+
+- **Commit** `bf9573ac7` (plus le fragment du changelog `3aeb8a584`). Six cas e2e « ticket 48 (PR A) » (`test/e2e/suite.ts`).
+- **Sonde** : `Probe.looks` (boîtes, enfants affichés, styles calculés, couleurs de variables résolues en `rgb(…)`), `Probe.fonts` (`document.fonts`), `Probe.theme` (classes de `body`), `ProbeInput.toTop` et `loadFonts`.
+- **Agent factice** : scénario « en-têtes » (deux cellules puis la réponse), `scenario.sessions` pour `session/list`.
+- **Run `ya-extension` 48993055406**, job `extension` : `e2e : 27/33 réussis`. Les seuls échecs sont les six cas, chacun sur son assertion :
+  - en-têtes : « Worked » puis « for 1s » écartés de 0.0 px (3 au moins) ;
+  - historique : bord gauche du menu à -223.5 px du panneau (8 à 16) ; le menu déborde du panneau (ticket 28) ;
+  - « Latest » : jamais à l'écran (délai dépassé) ;
+  - couleurs : `--ya-bg` absente sur la page, attendue `rgb(24, 24, 24)` (fond de la barre latérale de Default Dark Modern) ;
+  - polices : aucune déclarée (`document.fonts` vide) ;
+  - « New skill » : fond `rgba(134, 222, 252, 0.13)` (cyan d'Unharnessed, `ya-providers.css:43-60`), attendu `rgb(204, 204, 204)` (texte du thème).
+- Job `e2e vrai binaire` : vert. Les autres checks requis sont sautés en brouillon.
+
+### 9.2 Push 2 : le code
+
+- **`webview/ya-tokens.css`** (nouveau, chargé en premier) :
+  - fonds, textes et filets tirés de `--vscode-*`, sur `body` ; voiles, surfaces et verre en `color-mix` ;
+  - couleurs d'état sombre et claire ; contraste élevé sur `--vscode-contrastBorder` ;
+  - `@font-face` des trois polices.
+- **Polices** : `media/fonts/` (woff2 variables réduits au latin, notices OFL, sources et sha256 dans `media/fonts/README.md`). Copiées par esbuild (`loader` `.woff2`, `esbuild.mjs`) ; embarquées (`.vscodeignore`). `.vsix` de 332 449 octets avec `npm run package`.
+- **Feuilles reprises** :
+  - `ya-settings.css` et `ya-kernel.css` : palettes fixes retirées ;
+  - `rgb(var(--…-rgb) / a)` devient `color-mix(…)` dans les trois feuilles reprises ;
+  - `ya-providers.css` : bouton principal plein (le texte du thème en fond).
+- **`styles.css`** :
+  - police et couleurs des jetons ;
+  - en-têtes en flex espacés (`.work-head`, `.call-head`, `.call-lead`, `.sep`) ;
+  - `.button` plein ;
+  - menu de l'historique à 12 px des bords ;
+  - « Latest » rond et centré (règles d'Unharnessed, `uh:vscode/webview/styles.css:2982-3014`, aux jetons).
+- **`--ya-accent`** (focus d'un réglage, interrupteur allumé) : la couleur du travail. Il n'y a plus de cyan.

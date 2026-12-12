@@ -2,6 +2,8 @@
  * yusAgent (YA-10, ticket 24, PR I) : feuille minimale, provisoire. Le visuel viendra plus tard
  * (outil de design) ; le styles.css d'Unharnessed n'est pas repris. Seulement la structure, aux
  * couleurs du thème VS Code, sur les classes de son balisage (157dcdc1d).
+ * Ticket 48 (PR A) : couleurs et polices tirées des jetons (`ya-tokens.css`) ; en-têtes espacés,
+ * boutons, menu de l'historique et « Latest » stylés. Le reste de la passe de design suit (PR B, C).
  */
 html,
 body,
@@ -11,9 +13,9 @@ body,
 }
 
 body {
-  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
-  color: var(--vscode-foreground);
-  font-family: var(--vscode-font-family);
+  background: var(--ya-bg);
+  color: var(--ya-text);
+  font-family: var(--ya-font);
   font-size: var(--vscode-font-size);
 }
 
@@ -37,7 +39,7 @@ svg {
 
 pre,
 code {
-  font-family: var(--vscode-editor-font-family);
+  font-family: var(--ya-mono);
 }
 
 pre {
@@ -137,19 +139,30 @@ pre {
   background: var(--vscode-textCodeBlock-background);
 }
 
+/* Ticket 48 (PR A) : bouton plein des maquettes (Allow, New skill) : le texte du thème en fond. */
 .button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 4px 10px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 14px;
   border: none;
-  color: var(--vscode-button-foreground);
-  background: var(--vscode-button-background);
+  border-radius: 10px;
+  color: var(--ya-on-ink);
+  background: var(--ya-ink);
+  font-weight: 600;
   cursor: pointer;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--vscode-button-hoverBackground);
+  background: color-mix(in srgb, var(--ya-ink) 86%, var(--ya-bg));
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
 }
 
 .composer-glow {
@@ -240,7 +253,7 @@ pre {
 
 /* yusAgent (PR 3) : cartes de cellule, lisibles en attendant le visuel. */
 .call-lines {
-  font-family: var(--vscode-editor-font-family);
+  font-family: var(--ya-mono);
   font-size: 0.9em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -272,7 +285,7 @@ button.ya-run-head {
 }
 
 .ya-run-command {
-  font-family: var(--vscode-editor-font-family);
+  font-family: var(--ya-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -297,7 +310,7 @@ button.ya-run-head {
   padding: 6px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: var(--vscode-editor-font-family);
+  font-family: var(--ya-mono);
   background: var(--vscode-textCodeBlock-background);
 }
 
@@ -317,8 +330,13 @@ button.ya-run-head {
 }
 
 .button.is-secondary {
-  color: var(--vscode-button-secondaryForeground);
-  background: var(--vscode-button-secondaryBackground);
+  color: var(--ya-text);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ya-line-strong);
+}
+
+.button.is-secondary:hover:not(:disabled) {
+  background: var(--ya-tint);
 }
 
 .ya-permission-keys {
@@ -444,4 +462,186 @@ button.ya-run-head {
 
 .ya-permissions-picker {
   position: relative;
+}
+
+/*
+ * Ticket 48 (PR A) : en-têtes du travail d'un tour, d'un groupe de cellules et d'une carte. Verbe,
+ * cible et détails côte à côte, espacés (ticket 24 : « Workedfor », « Ranls », « Ran2 Python cells »).
+ */
+.work-head,
+.call-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 0;
+  border: none;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.work-head-wrap > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.work-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--ya-hair);
+}
+
+.work-head {
+  width: auto;
+  flex: none;
+  color: var(--ya-muted);
+}
+
+.call-lead {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.call-icon,
+.work-chevron,
+.call-chevron {
+  color: var(--ya-muted);
+}
+
+.call-verb,
+.work-verb {
+  font-weight: 500;
+}
+
+.call-target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-target.is-mono {
+  font-family: var(--ya-mono);
+  font-size: 0.92em;
+}
+
+.call-meta {
+  flex: none;
+  color: var(--ya-muted);
+  white-space: nowrap;
+}
+
+.sep {
+  margin: 0 4px;
+  color: var(--ya-faint);
+}
+
+.call-chevron {
+  margin-left: auto;
+}
+
+.work-chevron,
+.call-chevron {
+  transition: rotate 200ms var(--ya-soft);
+}
+
+.work-group.is-open .work-chevron,
+.call-group.is-open > .call-head-wrap .call-chevron,
+.call.is-open > .call-head .call-chevron {
+  rotate: 90deg;
+}
+
+.call-list,
+.work-list {
+  padding-left: 8px;
+}
+
+/*
+ * Ticket 48 (PR A) : le menu de l'historique tient dans le panneau, à 12 px de chaque bord, sous
+ * l'en-tête (`History.dc.html`) ; un titre prend la place libre (tickets 28 et 39).
+ */
+.topbar .history-menu {
+  top: calc(100% + 4px);
+  right: 12px;
+  left: 12px;
+  min-width: 0;
+  max-height: min(420px, 70vh);
+  padding: 8px 0;
+  border: 1px solid var(--ya-line);
+  border-radius: 16px;
+  background: var(--vscode-menu-background, var(--ya-raised));
+  box-shadow: var(--ya-glass-shadow);
+}
+
+.history-menu .history-row {
+  margin: 0 6px;
+  border-radius: 10px;
+}
+
+.history-menu .menu-row {
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+}
+
+.history-menu .menu-row-name {
+  flex: 1;
+}
+
+.history-menu .history-when,
+.history-menu .menu-title,
+.history-menu .menu-empty {
+  color: var(--ya-faint);
+  font-size: 0.88em;
+  white-space: nowrap;
+}
+
+.history-menu .menu-title,
+.history-menu .menu-empty {
+  margin: 4px 16px;
+}
+
+/*
+ * Ticket 48 (PR A) : « Latest », hors de la conversation, sans place à lui : rond, à 8 px au-dessus
+ * de la saisie, centré (règles d'Unharnessed, `styles.css:2982-3014` à 93b4baf62, aux jetons).
+ */
+.icon-button.to-end {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  z-index: 3;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  translate: -50% 0;
+  color: var(--ya-text);
+  background: var(--ya-raised-2);
+  box-shadow: 0 0 0 1px var(--ya-line);
+}
+
+.icon-button.to-end:hover:not(:disabled) {
+  color: var(--ya-accent);
+  background: var(--ya-raised-2);
+}
+
+/* Les pastilles du kernel au-dessus de la saisie : à cheval sur le haut de leur bande. */
+.screen:has(> .dock > .kernel-collapse.is-shown) .to-end {
+  bottom: calc(27px + 16px - 15px);
+}
+
+/* Une liste de pastille ouverte par-dessus : il attend. */
+.screen:has(> .dock > .kernel-collapse.is-shown .kernel-collapse.is-shown) .to-end {
+  pointer-events: none;
+  opacity: 0;
 }
