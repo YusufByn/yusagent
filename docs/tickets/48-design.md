@@ -401,3 +401,7 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
   - `History.tsx` : groupes, « current », ↑ ↓.
 - **Correctifs d'avant la PR A** : `readInk` lit `--ya-work` ; `--ya-mark: 1` dans les jetons.
 - **Agent factice** : `sessionId: "$current"` devient l'id de la conversation ouverte. « current » suit l'id affiché (`src/history.ts:48`), inconnu avant le lancement.
+- **Run `ya-extension` 49021195403** (`22da3f949`) : e2e factice 42 sur 45, e2e vrai binaire 21 sur 22, tests unitaires 104 sur 104. Les échecs restants viennent des tests, sauf celui de l'historique :
+  - « étiquette manual » (factice et vrai binaire) : les tests des tickets 30 et 31 attendaient encore le texte « manual » ; ils lisent désormais « Asks before each action » (Q5).
+  - « pastille de 24.7 px (26) » : la pastille était mesurée pendant `ya-pill-pop`, une animation d'échelle de 360 ms ; le test attend désormais la fin de l'animation.
+  - « menu de 261 px dans un panneau de 289 px » (test de la PR A sur les titres courts) : la ligne des touches imposait sa largeur au menu. Elle prend maintenant celle des titres et passe à la ligne si besoin (`ya-screen.css`).
