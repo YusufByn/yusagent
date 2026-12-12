@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-import type { AgentState, ChatState, KernelState, Probe, ProbeInput, SessionState, WebviewMessage } from "../../src/protocol";
+import type { AgentState, ChatState, KernelState, Look, Probe, ProbeInput, ProbeLook, SessionState, WebviewMessage } from "../../src/protocol";
 import { fixtureFrames, noticesOf, normalize, permissionsOf, received, setScenario, starts, waitFor } from "../helpers";
 
 interface State {
@@ -59,6 +59,61 @@ async function userClicks(...texts: string[]): Promise<void> {
   }
 }
 const lastPid = () => starts(control).at(-1)!.pid;
+
+// Ticket 48 (PR A) : ce qui se voit, mesuré par la sonde (`Probe.looks`).
+/** Les éléments d'une demande, une fois la page à jour (au moins `min`, affichés). */
+async function look(request: ProbeLook, min = 1): Promise<Look["items"]> {
+  return waitFor(async () => {
+    const items = (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
+    return items.length >= min ? items : undefined;
+  }, `${min} « ${request.selector}${request.text ? ` ${request.text}` : ""} » à l'écran`, 10_000);
+}
+/** Les enfants affichés côte à côte sur une même ligne sont espacés d'au moins 3 px (« Workedfor », « Ranls »). */
+function assertSpaced(item: Look["items"][number], what: string): void {
+  const children = [...item.children].sort((a, b) => a.left - b.left);
+  for (let at = 1; at < children.length; at++) {
+    const [before, after] = [children[at - 1], children[at]];
+    if (Math.abs(before.top + before.height / 2 - (after.top + after.height / 2)) > Math.max(before.height, after.height) / 2) continue;
+    const gap = after.left - before.right;
+    assert.ok(gap >= 3, `${what} : « ${before.text} » puis « ${after.text} » écartés de ${gap.toFixed(1)} px (3 au moins)`);
+  }
+}
+/** Le thème de couleurs de VS Code, appliqué à la webview (classe de `body`). */
+async function colorTheme(name: string, bodyClass: string): Promise<void> {
+  await vscode.workspace.getConfiguration("workbench").update("colorTheme", name, vscode.ConfigurationTarget.Global);
+  await waitFor(async () => ((await probe())?.theme.split(" ").includes(bodyClass) ? true : undefined), `thème ${name} (${bodyClass})`, 10_000);
+}
+/** Couleurs d'état de la direction du 23/11 (`docs/tickets/48-design.md`), par thème. */
+const STATE_COLORS = {
+  dark: {
+    "--ya-work": "rgb(157, 184, 255)",
+    "--ya-work-text": "rgb(157, 184, 255)",
+    "--ya-wait": "rgb(232, 194, 122)",
+    "--ya-wait-text": "rgb(232, 194, 122)",
+    "--ya-done": "rgb(134, 211, 163)",
+    "--ya-done-text": "rgb(158, 221, 182)",
+    "--ya-error": "rgb(255, 138, 122)",
+    "--ya-error-text": "rgb(255, 180, 168)",
+  },
+  light: {
+    "--ya-work": "rgb(43, 69, 255)",
+    "--ya-work-text": "rgb(43, 69, 255)",
+    "--ya-wait": "rgb(255, 196, 0)",
+    "--ya-wait-text": "rgb(138, 98, 0)",
+    "--ya-done": "rgb(0, 163, 91)",
+    "--ya-done-text": "rgb(0, 135, 75)",
+    "--ya-error": "rgb(229, 54, 26)",
+    "--ya-error-text": "rgb(196, 50, 26)",
+  },
+};
+/** Les fonds et textes de yusAgent sont ceux du thème : `--ya-bg` = `--vscode-sideBar-background`, `--ya-text` = `--vscode-foreground`. */
+async function assertThemeColors(selector: string, what: string): Promise<void> {
+  const [item] = await look({ selector, colors: ["--ya-bg", "--vscode-sideBar-background", "--ya-text", "--vscode-foreground"] });
+  const { colors } = item;
+  assert.ok(colors["--vscode-sideBar-background"], `${what} : --vscode-sideBar-background posée par VS Code`);
+  assert.equal(colors["--ya-bg"], colors["--vscode-sideBar-background"], `${what} : fond de yusAgent = fond de la barre latérale du thème`);
+  assert.equal(colors["--ya-text"], colors["--vscode-foreground"], `${what} : texte de yusAgent = texte du thème`);
+}
 
 async function ready(): Promise<State> {
   return waitFor(async () => {
@@ -845,6 +900,144 @@ const tests: [string, () => Promise<void>][] = [
         end.lastBottom <= end.fadeTop!,
         `dernier message au-dessus du panneau et de son fondu : bas ${end.lastBottom} px, fondu dès ${end.fadeTop} px`,
       );
+    },
+  ],
+  // Ticket 48, PR A : jetons et défauts connus. Chaque cas fixe son état de départ.
+  [
+    "ticket 48 (PR A) : en-têtes espacés, « Worked for », « Ran 2 Python cells », « Ran ls » (ticket 24, défaut « Workedfor », « Ranls »)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const before = await workedCount();
+      await post({ type: "send", text: "en-têtes", images: [] });
+      await openNewWork(before);
+      const [worked] = await look({ selector: ".work-head" });
+      assertSpaced(worked, "« Worked for »");
+      const [group] = await look({ selector: ".call-group:not(.is-flat) > .call-head-wrap .call-head", text: "Python cells" });
+      assertSpaced(group, "« Ran 2 Python cells »");
+      for (const lead of await look({ selector: ".call-head .call-lead" })) assertSpaced(lead, "icône et verbe");
+      await userClicks("2 Python cells");
+      const [card] = await look({ selector: ".call > .call-head", text: "ls" });
+      assertSpaced(card, "« Ran ls »");
+    },
+  ],
+  [
+    "ticket 48 (PR A) : menu de l'historique dans le panneau, à 8 à 16 px de chaque bord, titre long lisible (tickets 28 et 39)",
+    async () => {
+      const day = 86_400_000;
+      setScenario(control, {
+        sessions: [
+          { sessionId: "h-1", title: "Fix parser", updatedAt: new Date().toISOString() },
+          { sessionId: "h-2", title: "Refactor ACP client reconnect logic after daemon restart", updatedAt: new Date(Date.now() - day).toISOString() },
+          { sessionId: "h-3", title: "Explain leases", updatedAt: new Date(Date.now() - 3 * day).toISOString() },
+        ],
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        await userClicks("History");
+        const [menu] = await look({ selector: ".history-menu" });
+        const width = (await probe())!.viewport.width;
+        const [left, right] = [menu.rect.left, width - menu.rect.right];
+        assert.ok(left >= 8 && left <= 16, `bord gauche du menu à ${left.toFixed(1)} px du panneau (8 à 16)`);
+        assert.ok(right >= 8 && right <= 16, `bord droit du menu à ${right.toFixed(1)} px du panneau (8 à 16)`);
+        const [long] = await look({ selector: ".history-row .menu-row-name", text: "Refactor ACP" });
+        assert.ok(long.rect.width >= menu.rect.width * 0.5, `titre long sur ${long.rect.width.toFixed(0)} px d'un menu de ${menu.rect.width.toFixed(0)} px`);
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        setScenario(control, {});
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR A) : bouton « Latest » rond, centré au-dessus de la saisie, sans place à lui, cliquable ; il ramène au bout",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const lines = Array.from({ length: 80 }, (_, at) => `ligne ${at + 1}`).join("\n");
+      await post({ type: "send", text: `vers le haut\n${lines}`, images: [] });
+      await idle();
+      await probeInput({ toTop: true });
+      const [button] = await look({ selector: ".to-end", style: ["position", "border-top-left-radius", "background-color"] });
+      const [shell] = await look({ selector: ".transcript-shell" });
+      assert.equal(button.style.position, "absolute", "« Latest » ne prend pas de place dans la page");
+      assert.ok(button.rect.width >= 28 && button.rect.height >= 28, `« Latest » de ${button.rect.width}×${button.rect.height} px (28 au moins)`);
+      assert.ok(parseFloat(button.style["border-top-left-radius"]) >= button.rect.width / 2 - 0.5, `« Latest » rond : rayon ${button.style["border-top-left-radius"]}`);
+      assert.ok(!/rgba\(.*, 0\)$|transparent/.test(button.style["background-color"]), `« Latest » sur un fond : ${button.style["background-color"]}`);
+      const center = (rect: { left: number; right: number }) => (rect.left + rect.right) / 2;
+      assert.ok(Math.abs(center(button.rect) - center(shell.rect)) <= 1, "« Latest » centré sur la conversation");
+      assert.ok(button.rect.bottom <= shell.rect.bottom - 4, "« Latest » au-dessus de la saisie");
+      await userClicks("Latest");
+      await waitFor(async () => (await probe())?.kernel.end?.atEnd, "la conversation revenue au bout");
+    },
+  ],
+  [
+    "ticket 48 (PR A) : fonds et textes du thème VS Code (chat, panneau du kernel, réglages), couleurs d'état en sombre puis en clair (ticket 31)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          await assertThemeColors("body", `${theme}, page`);
+          await assertThemeColors(".dock", `${theme}, panneau du kernel et saisie`);
+          const expected = STATE_COLORS[theme];
+          const [body] = await look({ selector: "body", colors: Object.keys(expected) });
+          assert.deepEqual(body.colors, expected, `${theme} : couleurs d'état`);
+          await userClicks("Settings");
+          try {
+            await assertThemeColors(".ya-settings", `${theme}, réglages`);
+          } finally {
+            await probeInput({ userClick: "Back" });
+          }
+        }
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR A) : polices embarquées (Inter, Geist, JetBrains Mono) chargées, Inter pour le texte du chat",
+    async () => {
+      await ready();
+      const families = ["Inter", "Geist", "JetBrains Mono"];
+      await probeInput({ loadFonts: families });
+      const loaded = await waitFor(async () => {
+        const fonts = (await probeInput({ loadFonts: families }))?.fonts ?? [];
+        return families.every((family) => fonts.some((face) => face.family === family && face.status === "loaded")) ? fonts : undefined;
+      }, `polices chargées : ${families.join(", ")} (déclarées : ${JSON.stringify((await probe())?.fonts ?? [])})`, 10_000);
+      assert.ok(loaded.length > 0);
+      const [transcript] = await look({ selector: ".transcript", style: ["font-family"] });
+      assert.match(transcript.style["font-family"], /^"?Inter"?(,|$)/, `texte du chat en Inter : ${transcript.style["font-family"]}`);
+    },
+  ],
+  [
+    "ticket 48 (PR A) : « New skill » au style des boutons de yusAgent, pas au style provisoire (ticket 31)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Settings", "Skills");
+      try {
+        const [button] = await look({
+          selector: ".ya-settings button",
+          text: "New skill",
+          style: ["background-color", "color", "border-top-left-radius"],
+          colors: ["--vscode-foreground", "--vscode-sideBar-background"],
+        });
+        assert.equal(button.style["background-color"], button.colors["--vscode-foreground"], "fond du bouton : le texte du thème (bouton plein)");
+        assert.equal(button.style.color, button.colors["--vscode-sideBar-background"], "texte du bouton : le fond du thème");
+        assert.ok(parseFloat(button.style["border-top-left-radius"]) >= 8, `coins arrondis : ${button.style["border-top-left-radius"]}`);
+        assert.ok(button.rect.height >= 28, `hauteur ${button.rect.height} px (28 au moins)`);
+      } finally {
+        await probeInput({ userClick: "Back" });
+      }
     },
   ],
 ];

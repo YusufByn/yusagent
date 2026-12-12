@@ -4,7 +4,7 @@
 // clic sur un bouton de la boîte de permission), puis renvoie la même sonde.
 // Ticket 31 : l'état de la boîte (touches et boutons prêts, touches reçues) et des actions jouées à
 // l'ouverture de la prochaine boîte, pour vérifier ses délais sans l'horloge du test.
-import type { Probe, ProbeInput } from "../src/protocol";
+import type { Look, LookRect, Probe, ProbeInput, ProbeLook } from "../src/protocol";
 import { buttonsReady, BUTTONS_DELAY_MS } from "../src/ya/permission-keys";
 import { currentBox, onNextBoxOpen } from "./ya-box-state";
 import { onHostMessage, post } from "./vscode";
@@ -47,9 +47,13 @@ function press(keys: string[]): void {
   for (const key of keys) target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 }
 
-function probe(): Probe {
+function probe(look?: ProbeLook[]): Probe {
   const active = document.activeElement;
   return {
+    viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+    theme: document.body.className,
+    fonts: Array.from(document.fonts).map((face) => ({ family: face.family.replace(/^["']|["']$/g, ""), weight: face.weight, status: face.status })),
+    ...(look && { looks: look.map(lookAt) }),
     clicked,
     visibleInert: Array.from(document.querySelectorAll<HTMLElement>("[inert]")).filter((element) => {
       const rect = element.getBoundingClientRect();
@@ -95,6 +99,43 @@ function probe(): Probe {
       disabled: button.disabled,
     })),
     kernel: kernelProbe(),
+  };
+}
+
+function rectOf(element: Element): LookRect {
+  const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+  return { left, top, right, bottom, width, height };
+}
+
+/** Ticket 48 : une couleur (valeur d'une variable CSS lue sur `element`) résolue en `rgb(…)` par le navigateur. */
+function resolvedColor(element: Element, variable: string): string {
+  const sample = document.createElement("span");
+  sample.style.color = `var(${variable})`;
+  sample.style.display = "none";
+  element.appendChild(sample);
+  const color = getComputedStyle(sample).color;
+  sample.remove();
+  return getComputedStyle(element).getPropertyValue(variable).trim() === "" ? "" : color;
+}
+
+/** Ticket 48 : les éléments d'une demande `ProbeLook` (voir `Look`). */
+function lookAt({ selector, text, style = [], colors = [] }: ProbeLook): Look {
+  const found = Array.from(document.querySelectorAll(selector)).filter((element) => text === undefined || (element.textContent ?? "").includes(text));
+  return {
+    selector,
+    items: found.map((element) => {
+      const computed = getComputedStyle(element);
+      return {
+        text: (element as HTMLElement).innerText ?? element.textContent ?? "",
+        rect: rectOf(element),
+        visible: onScreen(element),
+        children: Array.from(element.children)
+          .map((child) => ({ ...rectOf(child), text: child.textContent ?? "" }))
+          .filter((child) => child.width > 0 && child.height > 0),
+        style: Object.fromEntries(style.map((name) => [name, computed.getPropertyValue(name)])),
+        colors: Object.fromEntries(colors.map((name) => [name, resolvedColor(element, name)])),
+      };
+    }),
   };
 }
 
@@ -201,7 +242,16 @@ function clickElement(button: HTMLElement | undefined): Probe["clicked"] {
   return "clicked";
 }
 
-function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick, toEnd }: ProbeInput): void {
+function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick, toEnd, toTop, loadFonts }: ProbeInput): void {
+  // Ticket 48 : comme un texte qui utilise ces polices ; leur état se lit ensuite dans `Probe.fonts`.
+  for (const family of loadFonts ?? []) void document.fonts.load(`16px "${family}"`).catch(() => undefined);
+  if (toTop) {
+    const transcript = document.querySelector<HTMLElement>(".transcript");
+    if (transcript) {
+      transcript.scrollTop = 0;
+      transcript.dispatchEvent(new Event("scroll"));
+    }
+  }
   // Ticket 31 : jouées dans l'appel qui ouvre la prochaine boîte (son `useEffect`), après son focus.
   if (atBoxOpen) {
     onNextBoxOpen(() => {
@@ -238,6 +288,6 @@ onHostMessage((message) => {
   if (message.type === "probeInput") {
     act(message.input);
     // Laisse React traiter l'action avant de lire la page.
-    setTimeout(() => post({ type: "probeResult", probe: probe() }), 50);
+    setTimeout(() => post({ type: "probeResult", probe: probe(message.input.look) }), 50);
   }
 });

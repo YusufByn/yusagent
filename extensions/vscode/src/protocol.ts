@@ -696,7 +696,40 @@ export type Probe = {
     keys: { key: string; armed: boolean; result: string }[];
     click?: { name: string; disabled: boolean };
   } | null;
+  /**
+   * Ticket 48 : ce qui se voit de la page. `viewport` : la taille de la webview ; `theme` : les classes
+   * que VS Code pose sur `body` (`vscode-dark`, `vscode-light`…) ; `fonts` : les polices déclarées
+   * (`document.fonts`), avec leur état de chargement ; `looks` : les éléments demandés par
+   * `ProbeInput.look`, dans l'ordre des demandes.
+   */
+  viewport: { width: number; height: number };
+  theme: string;
+  fonts: { family: string; weight: string; status: string }[];
+  looks?: Look[];
 };
+
+/**
+ * yusAgent (ticket 48, tests e2e) : les éléments d'une demande `ProbeLook`, tels qu'ils se voient :
+ * texte, boîte (coordonnées de la webview, px), une partie à l'écran ou non (parents rognés compris),
+ * boîtes de leurs enfants affichés (taille non nulle), styles calculés demandés, et couleurs des
+ * variables demandées, résolues en `rgb(…)` par le navigateur.
+ */
+export type Look = {
+  selector: string;
+  items: {
+    text: string;
+    rect: LookRect;
+    visible: boolean;
+    children: (LookRect & { text: string })[];
+    style: Record<string, string>;
+    colors: Record<string, string>;
+  }[];
+};
+
+export type LookRect = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+
+/** yusAgent (ticket 48, tests e2e) : des éléments à mesurer (`text` : seulement ceux dont le texte le contient). */
+export type ProbeLook = { selector: string; text?: string; style?: string[]; colors?: string[] };
 
 /** yusAgent (PR 3, tests e2e) : voir `probeInput`. */
 export type ProbeInput = {
@@ -723,6 +756,12 @@ export type ProbeInput = {
   kernelClick?: { pill: "commands" | "variables" } | { variable: string };
   /** Contrôle de Yusuf (défaut 6) : la conversation défilée jusqu'au bout, comme à la molette. */
   toEnd?: boolean;
+  /** Ticket 48 : la conversation défilée tout en haut, comme à la molette. */
+  toTop?: boolean;
+  /** Ticket 48 : ces polices demandées au navigateur (`document.fonts.load`), comme un texte qui les utilise. */
+  loadFonts?: string[];
+  /** Ticket 48 : les éléments à mesurer (`Probe.looks`). */
+  look?: ProbeLook[];
 };
 
 export type WebviewMessage =
