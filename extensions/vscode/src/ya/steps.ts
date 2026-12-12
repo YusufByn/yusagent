@@ -1,0 +1,205 @@
+// yusAgent (YA-10, ticket 48, PR C, C1) : les étapes d'un tour, telles que la ligne de la vue Simple
+// les montre (maquettes MixedWorking, MixedDone, MixedPermission ; `docs/tickets/48-design.md` §11).
+// Fonctions pures, sans DOM : la webview les affiche (`webview/ya-steps.tsx`), les tests unitaires
+// les lisent.
+// - Une étape par cellule ; les textes et notices placés avant la dernière cellule sont des étapes
+//   sans symbole (Q-C1) ; ce qui suit la dernière cellule est la réponse, hors de la ligne ; la
+//   réflexion n'y est pas (masquée en Simple).
+// - Titre (Q3) : passé une fois finie, présent pendant, impératif en attente ; une commande par son
+//   programme seul (« Ran pytest »).
+// - Détail : plage lue dans la sortie de `read()` (Q-C5), erreur, durée (celle des `bash()` d'une
+//   commande, vraie au rejeu ; celle mesurée par l'extension sinon, absente au rejeu, Q-C6), lignes
+//   changées, liens.
+import type { BashRun, Cell, TurnItem } from "../protocol";
+import type { Turn } from "./turn-state";
+
+type Tool = Extract<TurnItem, { kind: "tool" }>;
+
+/** `done` ; `error` : levée, ou un `bash()` au code de sortie non nul ; `running` ; `waiting` : accord demandé ; `declined` ; `unrun` : jamais lancée ; `stopped` : tour arrêté pendant. */
+export type StepState = "done" | "error" | "running" | "waiting" | "declined" | "unrun" | "stopped";
+
+export type StepIcon = Cell["kind"];
+
+export type StepDetail = {
+  /** Première et dernière ligne rendues par `read()`. */
+  range?: [number, number];
+  error?: boolean;
+  /** Durée connue, en ms. */
+  ms?: number;
+  /** Lignes ajoutées et retirées ; `created` : un fichier créé (ajouts seuls). */
+  lines?: { added: number; removed: number; created: boolean };
+  /** Le lien « See changes ». */
+  changes?: boolean;
+  /** Le lien « Undo » : le tour fini, « Rejeter » possible pour chaque fichier. */
+  undo?: boolean;
+  /** « Undone » : « Rejeter » fait. */
+  undone?: boolean;
+  /** Le lien « Show output » : une commande ou une cellule finie qui a une sortie. */
+  output?: boolean;
+  /** En cours : depuis quand (`Date.now()` de l'hôte). */
+  since?: number;
+};
+
+export type ToolStep = { kind: "tool"; at: number; tool: Tool; state: StepState; icon: StepIcon; title: string; detail: StepDetail };
+/** Un texte, une notice ou une compaction sur la ligne, sans symbole. */
+export type ItemStep = { kind: "item"; at: number };
+export type Step = ToolStep | ItemStep;
+
+/** Les verbes d'une étape : en cours, finie, en attente (Q3). */
+const VERBS: Record<StepIcon, [live: string, done: string, ask: string]> = {
+  read: ["Reading", "Read", "Read"],
+  shell: ["Running", "Ran", "Run"],
+  edit: ["Changing", "Changed", "Change"],
+  write: ["Creating", "Created", "Create"],
+  search: ["Searching", "Searched", "Search"],
+  view: ["Viewing", "Viewed", "View"],
+  python: ["Running", "Ran", "Run"],
+};
+
+/** Ce qui précède le programme dans une commande : `VAR=valeur`, `sudo`, `env`, `time`, `exec`. */
+const PREFIX = /^(?:[A-Za-z_]\w*=\S*|sudo|env|time|exec|nohup)$/;
+/** Les lanceurs dont le programme est l'argument suivant. */
+const RUNNERS = new Set(["npx", "uvx", "pnpx", "bunx"]);
+
+/**
+ * Le programme d'une commande, sans son chemin : `pytest` pour `cd src && FOO=1 pytest -q`,
+ * `pytest` pour `python -m pytest`, `vitest` pour `npx vitest`.
+ */
+export function program(command: string): string {
+  const segments = command.split(/&&|\|\||;|\|/).map((part) => part.trim()).filter(Boolean);
+  const segment = segments.find((part) => !/^(?:cd|pushd|export|source|\.)\s/.test(part)) ?? segments[0] ?? command;
+  const words = segment.split(/\s+/).filter((word) => !PREFIX.test(word));
+  let at = 0;
+  if (/^python[\d.]*$/.test(base(words[0] ?? "")) && words[1] === "-m" && words[2]) at = 2;
+  else if (RUNNERS.has(base(words[0] ?? "")) && words[1]) at = 1;
+  else if (base(words[0] ?? "") === "uv" && words[1] === "run" && words[2]) at = 2;
+  return base((words[at] ?? command).replace(/^["']|["']$/g, ""));
+}
+
+function base(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+/** L'état d'une cellule dans un tour qui tourne (`running`) ou non. */
+export function stepState(tool: Tool, running: boolean): StepState {
+  if (tool.status === "pending") return running ? "waiting" : "unrun";
+  if (tool.status === "running") return running ? "running" : "stopped";
+  if (tool.status === "failed") return tool.declined ? "declined" : "error";
+  return tool.runs?.some(failedRun) ? "error" : "done";
+}
+
+function failedRun(run: BashRun): boolean {
+  return run.exitCode !== null && run.exitCode !== 0;
+}
+
+/** « Read parser.py », « Running pytest », « Run npm », « Changed a.ts, b.ts », « Ran a Python cell ». */
+export function stepTitle(tool: Tool, state: StepState): string {
+  const cell = tool.cell;
+  if (!cell) return tool.title;
+  const [live, done, ask] = VERBS[cell.kind];
+  const verb = state === "running" ? live : state === "waiting" || state === "declined" || state === "unrun" ? ask : done;
+  const files = cell.files.map(base);
+  if (files.length > 0) return `${verb} ${files.join(", ")}`;
+  if (cell.command) return `${verb} ${program(cell.command)}`;
+  if (cell.kind === "search") return verb;
+  return `${verb} a ${tool.title}`;
+}
+
+/** Les numéros de la première et de la dernière ligne rendues par un seul `read()` (`cat -n` : `    30\t…`). */
+export function readRange(tool: Tool): [number, number] | undefined {
+  if (tool.cell?.kind !== "read" || tool.status !== "done") return undefined;
+  if ((tool.input.match(/(?<![\w.])read\(/g) ?? []).length !== 1) return undefined;
+  const numbers = [...(tool.output ?? "").matchAll(/^ *(\d+)\t/gm)].map((match) => Number(match[1]));
+  return numbers.length > 0 ? [numbers[0], numbers[numbers.length - 1]] : undefined;
+}
+
+/** La durée d'une cellule : celle de ses `bash()` pour une commande (le pont la rejoue), sinon celle mesurée en direct. */
+export function stepMs(tool: Tool): number | undefined {
+  const runs = tool.runs ?? [];
+  if (tool.cell?.kind === "shell" && runs.length > 0 && runs.every((run) => typeof run.durationMs === "number")) {
+    return runs.reduce((sum, run) => sum + (run.durationMs ?? 0), 0);
+  }
+  return tool.ms;
+}
+
+/** Lignes changées : vrais diffs du pont, sinon ceux devinés du code (une cellule finie). */
+function changedLines(tool: Tool): StepDetail["lines"] {
+  if (tool.edits && tool.edits.length > 0) {
+    const created = tool.edits.every((edit) => edit.created);
+    return {
+      added: tool.edits.reduce((sum, edit) => sum + edit.added, 0),
+      removed: tool.edits.reduce((sum, edit) => sum + edit.removed, 0),
+      created,
+    };
+  }
+  const diff = tool.cell?.diff;
+  if (!diff || tool.status !== "done") return undefined;
+  return { added: diff.added, removed: diff.removed, created: tool.cell?.kind === "write" };
+}
+
+/** Le détail d'une étape ; `running` : le tour tourne encore (Q-C3 : pas d'Undo avant sa fin). */
+export function stepDetail(tool: Tool, state: StepState, running: boolean): StepDetail {
+  if (state === "running") return tool.started === undefined ? {} : { since: tool.started };
+  if (state === "waiting" || state === "declined" || state === "unrun") return {};
+  const kind = tool.cell?.kind ?? "python";
+  const detail: StepDetail = {};
+  const range = readRange(tool);
+  if (range) detail.range = range;
+  if (state === "error") detail.error = true;
+  const lines = changedLines(tool);
+  if (lines && (lines.added > 0 || lines.removed > 0)) detail.lines = lines;
+  if (tool.edits && tool.edits.length > 0) {
+    // Le diff s'ouvre une fois l'avant de la cellule retrouvé (`webview/ya-cells.tsx`, `opensDiff`).
+    if (tool.edits.some((edit) => edit.revert?.state === "ready" || edit.revert?.state === "reverted")) detail.changes = true;
+    if (tool.edits.some((edit) => edit.revert?.state === "reverted")) detail.undone = true;
+    else if (!running && tool.edits.every((edit) => edit.revert?.state === "ready")) detail.undo = true;
+  }
+  const ms = stepMs(tool);
+  if (ms !== undefined && (kind === "shell" || kind === "python" || state === "error")) detail.ms = ms;
+  if ((kind === "shell" || kind === "python") && (tool.runs?.some((run) => run.output.trim()) || tool.output?.trim())) detail.output = true;
+  return detail;
+}
+
+/** `0.3 s`, `2 s`, `32 s`, `1 min 4 s`. */
+export function shortTime(ms: number): string {
+  if (ms < 1000) return `${(Math.max(ms, 0) / 1000).toFixed(1)} s`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const rest = seconds % 60;
+  return `${Math.floor(seconds / 60)} min${rest ? ` ${rest} s` : ""}`;
+}
+
+/**
+ * Les étapes d'un tour, et où commence sa réponse (`answer`, un index de `turn.items`) : après la
+ * dernière cellule. Sans cellule, aucune étape : tout est réponse.
+ */
+export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
+  const running = turn.state === "running";
+  let last = -1;
+  turn.items.forEach((item, at) => {
+    if (item.kind === "tool") last = at;
+  });
+  if (last < 0) return { steps: [], answer: 0 };
+  const steps: Step[] = [];
+  turn.items.slice(0, last + 1).forEach((item, at) => {
+    if (item.kind === "thought") return;
+    if (item.kind !== "tool") {
+      steps.push({ kind: "item", at });
+      return;
+    }
+    const state = stepState(item, running);
+    steps.push({ kind: "tool", at, tool: item, state, icon: item.cell?.kind ?? "python", title: stepTitle(item, state), detail: stepDetail(item, state, running) });
+  });
+  return { steps, answer: last + 1 };
+}
+
+/** Le texte brut d'un détail, tel que la ligne l'écrit (sans « 0:14 so far », qui change chaque seconde). */
+export function detailText(detail: StepDetail): string {
+  const head: string[] = [];
+  if (detail.range) head.push(`Lines ${detail.range[0]} to ${detail.range[1]}`);
+  if (detail.error) head.push("Ended with an error");
+  if (detail.lines) head.push(`+${detail.lines.added}${detail.lines.created ? "" : ` −${detail.lines.removed}`} lines`);
+  if (detail.ms !== undefined) head.push(shortTime(detail.ms));
+  const links = [detail.changes && "See changes", detail.undo && "Undo", detail.undone && "Undone", detail.output && "Show output"].filter(Boolean);
+  return [head.join(" · "), links.join(" ")].filter(Boolean).join(" | ");
+}

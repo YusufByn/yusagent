@@ -770,6 +770,8 @@ export class Chat {
           status: update.status === "pending" ? "pending" : "running",
           input: toolInput(update.rawInput),
         };
+        // yusAgent (ticket 48, PR C) : la durée d'une cellule vue en direct ; au rejeu, aucune (Q-C6).
+        if (tool.status === "running" && !this.loading) tool.started = Date.now();
         if (tool.title === "Python cell") {
           tool.cell = readCell(tool.input);
           for (const path of tool.cell.files) {
@@ -956,9 +958,13 @@ export class Chat {
     if (at < 0) return;
     const tool = turn.items[at] as Tool;
     // yusAgent (PR 3, défaut 3) : l'accord donné, la cellule tourne.
-    if (update.status === "in_progress" && tool.status === "pending") tool.status = "running";
+    if (update.status === "in_progress" && tool.status === "pending") {
+      tool.status = "running";
+      if (!this.loading) tool.started = Date.now();
+    }
     if (update.status === "completed") tool.status = "done";
     if (update.status === "failed") tool.status = "failed";
+    if (tool.status !== "running" && tool.status !== "pending" && tool.started !== undefined && tool.ms === undefined) tool.ms = Date.now() - tool.started;
     if (Array.isArray(update.content)) {
       // yusAgent (PR 3) : les contenus `diff` (un par `edit()`) ne sont pas de la sortie.
       const text = update.content
