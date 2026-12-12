@@ -828,6 +828,25 @@ const tests: [string, () => Promise<void>][] = [
       await variablesList(false);
     },
   ],
+  [
+    "panneau du kernel (contrôle de Yusuf, défaut 6) : panneau affiché, la conversation défile jusqu'à son dernier message, hors du panneau et de son fondu",
+    async () => {
+      await variablesList(false);
+      // Une réponse plus haute que la vue : la conversation défile.
+      const lines = Array.from({ length: 80 }, (_, at) => `ligne ${at + 1}`).join("\n");
+      await post({ type: "send", text: `fin du fil\n${lines}\ndernière ligne`, images: [] });
+      await idle();
+      await sleep(500);
+      const end = (await probeInput({ toEnd: true }))!.kernel.end!;
+      assert.ok(end.scrolls, "la conversation défile");
+      assert.ok(end.atEnd, "défilée jusqu'au bout");
+      assert.ok(end.fadeTop !== null, "panneau du kernel affiché");
+      assert.ok(
+        end.lastBottom <= end.fadeTop!,
+        `dernier message au-dessus du panneau et de son fondu : bas ${end.lastBottom} px, fondu dès ${end.fadeTop} px`,
+      );
+    },
+  ],
 ];
 
 export async function run(): Promise<void> {

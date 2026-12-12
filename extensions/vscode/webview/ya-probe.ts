@@ -137,6 +137,22 @@ function kernelProbe(): Probe["kernel"] {
         lastVisible,
       };
     }),
+    end: transcriptEnd(),
+  };
+}
+
+/** Contrôle de Yusuf (défaut 6) : la fin de la conversation et le fondu du panneau (voir `Probe.kernel.end`). */
+function transcriptEnd(): Probe["kernel"]["end"] {
+  const transcript = document.querySelector<HTMLElement>(".transcript");
+  const last = transcript?.lastElementChild;
+  if (!transcript || !last) return null;
+  const dock = document.querySelector<HTMLElement>(".dock");
+  const shown = dock?.querySelector(":scope > .kernel-collapse.is-shown") ? dock : null;
+  return {
+    scrolls: transcript.scrollHeight > transcript.clientHeight + 1,
+    atEnd: transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 1,
+    lastBottom: last.getBoundingClientRect().bottom,
+    fadeTop: shown ? shown.getBoundingClientRect().top - parseFloat(getComputedStyle(shown, "::before").height) : null,
   };
 }
 
@@ -185,7 +201,7 @@ function clickElement(button: HTMLElement | undefined): Probe["clicked"] {
   return "clicked";
 }
 
-function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick }: ProbeInput): void {
+function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick, toEnd }: ProbeInput): void {
   // Ticket 31 : jouées dans l'appel qui ouvre la prochaine boîte (son `useEffect`), après son focus.
   if (atBoxOpen) {
     onNextBoxOpen(() => {
@@ -195,6 +211,13 @@ function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernel
   }
   if (clickText !== undefined) clicked = userClick(clickText);
   if (kernelClick !== undefined) clicked = clickElement(kernelTarget(kernelClick));
+  if (toEnd) {
+    const transcript = document.querySelector<HTMLElement>(".transcript");
+    if (transcript) {
+      transcript.scrollTop = transcript.scrollHeight;
+      transcript.dispatchEvent(new Event("scroll"));
+    }
+  }
   if (type !== undefined) {
     // Comme une frappe dans un champ contrôlé par React : la valeur, puis l'événement `input`.
     const composer = document.querySelector<HTMLTextAreaElement>(COMPOSER);

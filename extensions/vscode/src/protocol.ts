@@ -654,6 +654,13 @@ export type Probe = {
     titles: { text: string; visible: boolean }[];
     stacks: { height: number }[];
     previews: { name: string; open: boolean; text: string; visible: boolean; height: number; scrolls: boolean; last: string; lastVisible: boolean }[];
+    /**
+     * Contrôle de Yusuf (défaut 6) : la fin de la conversation sous le panneau. `scrolls` : la
+     * conversation défile ; `atEnd` : elle est au bout ; `lastBottom` : le bas de son dernier élément ;
+     * `fadeTop` : le haut du fondu du panneau (`.dock::before`, au-dessus des pastilles), `null`
+     * panneau masqué. Coordonnées de la webview, en px.
+     */
+    end: { scrolls: boolean; atEnd: boolean; lastBottom: number; fadeTop: number | null } | null;
   };
   /** PR 3 : l'issue du dernier `userClick`. */
   clicked?: "clicked" | "inert" | "covered" | "missing";
@@ -714,6 +721,8 @@ export type ProbeInput = {
    * ou la ligne d'une variable par son nom.
    */
   kernelClick?: { pill: "commands" | "variables" } | { variable: string };
+  /** Contrôle de Yusuf (défaut 6) : la conversation défilée jusqu'au bout, comme à la molette. */
+  toEnd?: boolean;
 };
 
 export type WebviewMessage =
