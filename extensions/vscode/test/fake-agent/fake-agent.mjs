@@ -209,6 +209,10 @@ async function metroTurn(id, fini) {
 
 async function onPrompt(id, text) {
   switch (text) {
+    // Ticket 48 (PR C1, contrôle de Yusuf, point 3) : du code en ligne dans la réponse.
+    case "code en ligne":
+      chunk("Le correctif : `parse()` ignore les lignes vides.");
+      return finish(id);
     case "métro":
       return metroTurn(id, false);
     case "métro fini":

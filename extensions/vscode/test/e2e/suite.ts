@@ -89,19 +89,35 @@ async function lookNow(request: ProbeLook): Promise<Look["items"]> {
   return (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Ticket 48 (PR C1, contrôle de Yusuf, point 1) : une taille de la maquette rapportée à la police de
+ * VS Code : 14,5 px de la maquette valent `--vscode-font-size`, le reste en proportion.
+ */
+async function scaled(mockPx: number): Promise<number> {
+  const [body] = await look({ selector: "body", style: ["--vscode-font-size"] });
+  const base = parseFloat(body.style["--vscode-font-size"]);
+  assert.ok(base > 0, `--vscode-font-size lue : « ${body.style["--vscode-font-size"]} »`);
+  return (base * mockPx) / 14.5;
+}
+/** Une taille calculée (`"11.2px"`) égale à la taille `mockPx` de la maquette, rapportée à la police de VS Code. */
+async function assertScaled(actual: string | number, mockPx: number, what: string, tolerance = 0.05): Promise<void> {
+  const expected = await scaled(mockPx);
+  const value = typeof actual === "number" ? actual : parseFloat(actual);
+  assert.ok(Math.abs(value - expected) <= tolerance, `${what} : ${actual} (maquette ${mockPx} px → ${expected.toFixed(2)} px)`);
+}
 /** Ticket 48 (PR B) : le bloc d'état et son trait, pour un surtitre attendu, à la couleur d'état `tone`. */
 async function stateBlock(eyebrow: string, tone: "work" | "wait" | "done"): Promise<{ title: string; detail: string; bar: Look["items"][number]; run: Look["items"][number] }> {
   const [head] = await look({ selector: ".ya-state-eyebrow", text: eyebrow, style: ["font-size", "font-weight", "text-transform", "color"], colors: [`--ya-${tone}-text`] });
   assert.equal(head.content, eyebrow, "surtitre");
-  assert.equal(head.style["font-size"], "11.5px", "surtitre de 11,5 px");
+  await assertScaled(head.style["font-size"], 11.5, "surtitre (11,5 px de la maquette)");
   assert.equal(head.style["font-weight"], "600", "surtitre gras");
   assert.equal(head.style["text-transform"], "uppercase", "surtitre en capitales");
   assert.equal(head.style.color, head.colors[`--ya-${tone}-text`], `surtitre à la couleur --ya-${tone}-text`);
   const [title] = await look({ selector: ".ya-state-title", style: ["font-family", "font-size"] });
   assert.match(title.style["font-family"], /^"?Geist"?(,|$)/, `titre en Geist : ${title.style["font-family"]}`);
-  assert.equal(title.style["font-size"], "28px", "titre de 28 px");
+  await assertScaled(title.style["font-size"], 28, "titre (28 px de la maquette)");
   const [detail] = await look({ selector: ".ya-state-detail", style: ["font-size"] });
-  assert.equal(detail.style["font-size"], "12.5px", "détail de 12,5 px");
+  await assertScaled(detail.style["font-size"], 12.5, "détail (12,5 px de la maquette)");
   const [bar] = await look({ selector: ".ya-state-bar" });
   assert.ok(Math.abs(bar.rect.height - 2) <= 0.5, `trait de ${bar.rect.height} px (2)`);
   const [run] = await look({ selector: ".ya-state-bar > i", style: ["background-color", "animation-duration", "animation-name"], colors: [`--ya-${tone}`] });
@@ -1144,7 +1160,7 @@ const tests: [string, () => Promise<void>][] = [
       if (width > 380) {
         const [name] = await look({ selector: ".topbar .wordmark", style: ["font-family", "font-size", "font-weight"] });
         assert.match(name.style["font-family"], /^"?Geist"?(,|$)/, `« yusAgent » en Geist : ${name.style["font-family"]}`);
-        assert.equal(name.style["font-size"], "14.5px", "« yusAgent » de 14,5 px");
+        await assertScaled(name.style["font-size"], 14.5, "« yusAgent » (14,5 px de la maquette)");
         assert.equal(name.style["font-weight"], "600", "« yusAgent » gras");
         assert.ok(orb.rect.right <= name.rect.left, "orbe, puis nom");
         before = name.rect.right;
@@ -1274,7 +1290,7 @@ const tests: [string, () => Promise<void>][] = [
       for (const chip of await look({ selector: ".composer-bar .chip" })) assert.ok(Math.abs(chip.rect.height - 26) <= 1, `puce « ${chip.content} » de ${chip.rect.height} px (26)`);
       assert.equal((await lookNow({ selector: ".effort-picker .gauge" })).length, 0, "effort : le libellé seul, sans jauge");
       const [line] = await look({ selector: ".ya-under", style: ["font-size"] });
-      assert.equal(line.style["font-size"], "10.5px", "ligne de 10,5 px");
+      await assertScaled(line.style["font-size"], 10.5, "ligne sous la saisie (10,5 px de la maquette)");
       assert.ok(line.rect.top >= box.rect.bottom, "sous la saisie");
       const [mode] = await look({ selector: ".ya-under button", text: "Acts without asking" });
       assert.equal(mode.content, AUTO_BADGE);
@@ -1465,7 +1481,7 @@ const tests: [string, () => Promise<void>][] = [
       try {
         const steps = await look({ selector: ".turn ol.ya-steps > li.ya-step", style: ["padding-left"] }, 5);
         assert.equal(steps.length, 5, "4 cellules et 1 texte sur la ligne");
-        for (const step of steps) assert.equal(step.style["padding-left"], "34px", "étape en retrait de 34 px");
+        for (const step of steps) await assertScaled(step.style["padding-left"], 34, "retrait de l'étape (34 px de la maquette)");
         const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
         assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Running pytest"], "titres (Q3), programme seul");
         // « See changes » une fois l'avant de la cellule retrouvé (lecture du fichier, asynchrone).
@@ -1482,11 +1498,13 @@ const tests: [string, () => Promise<void>][] = [
         assert.equal((await lookNow({ selector: ".turn .call-head" })).length, 0, "plus de cartes « Ran N Python cells » en Simple");
         // Symboles : finie (disque d'encre de 18 px), erreur (anneau de 2 px), en cours (carré de 26 px).
         const nodes = await look({ selector: ".ya-step .ya-step-node", style: ["background-color", "border-top-width", "border-top-color", "border-top-left-radius"], colors: ["--ya-ink", "--ya-error"] }, 4);
-        assert.deepEqual(
-          nodes.map((node) => node.rect.width.toFixed(0)),
-          ["18", "18", "18", "26"],
-          "symboles de 18 px, carré en cours de 26 px",
-        );
+        for (const [at, node] of nodes.entries()) await assertScaled(node.rect.width, at === 3 ? 26 : 18, `symbole ${at + 1} (${at === 3 ? 26 : 18} px de la maquette)`, 0.5);
+        const [titleSize] = await look({ selector: ".ya-step .ya-step-title", style: ["font-size"] });
+        await assertScaled(titleSize.style["font-size"], 14.5, "titre d'étape (14,5 px de la maquette)");
+        const [detailSize] = await look({ selector: ".ya-step .ya-step-detail", style: ["font-size"] });
+        await assertScaled(detailSize.style["font-size"], 12.5, "détail d'étape (12,5 px de la maquette)");
+        const [icon] = await look({ selector: ".ya-step .ya-step-node.is-done svg" });
+        await assertScaled(icon.rect.width, 11, "icône d'étape (11 px de la maquette)", 0.5);
         assert.equal(nodes[0].style["background-color"], nodes[0].colors["--ya-ink"], "étape finie : disque d'encre");
         assert.equal(nodes[1].style["border-top-width"], "2px", "erreur : anneau de 2 px");
         assert.equal(nodes[1].style["border-top-color"], nodes[1].colors["--ya-error"], "erreur : anneau rouge-orangé");
@@ -1499,10 +1517,10 @@ const tests: [string, () => Promise<void>][] = [
         // Segments : pleins entre étapes finies, en pointillés vers l'étape en cours ; aucun sous la dernière.
         const segs = await look({ selector: ".ya-step .ya-step-seg", style: ["width", "left"] }, 4);
         assert.equal(segs.length, 4, "un segment sous chaque étape sauf la dernière");
-        for (const seg of segs) {
-          assert.equal(seg.style.width, "2px", "segment de 2 px");
-          assert.equal(seg.style.left, "8px", "segment à 8 px du bord");
-        }
+        for (const seg of segs) assert.equal(seg.style.width, "2px", "segment de 2 px");
+        // Le segment reste centré sous le symbole (contrôle de Yusuf, point 1 : symboles à l'échelle du texte).
+        const center = nodes[0].rect.left + nodes[0].rect.width / 2;
+        assert.ok(Math.abs(segs[0].rect.left + segs[0].rect.width / 2 - center) <= 0.5, `segment centré sous le symbole (${(segs[0].rect.left + 1).toFixed(2)} contre ${center.toFixed(2)})`);
         const live = await lookNow({ selector: ".ya-step .ya-step-seg.is-live" });
         assert.equal(live.length, 1, "un seul segment en pointillés");
         assert.ok(Math.abs(live[0].rect.top - segs[3].rect.top) < 1, "le segment en pointillés mène à l'étape en cours");
@@ -1548,6 +1566,55 @@ const tests: [string, () => Promise<void>][] = [
       assert.equal(edit.content, "+2 −1 lines | See changes Undo");
       await userClicks("Undo");
       await waitFor(() => readFileSync(file, "utf8") === "for line in text.splitlines():\n    items.append(line)\n", "fichier remis par Undo");
+    },
+  ],
+  [
+    "ticket 48 (PR C1, contrôle de Yusuf, points 2 et 3) : en clair, bulle, saisie et carte blanches comme les champs de VS Code, bordure fine ; code en ligne de la maquette (texte, fond --soft, petit rayon, mono), en sombre puis en clair",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "code en ligne", images: [] });
+      await idle();
+      try {
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [code] = await look({ selector: ".turn .md :not(pre) > code", style: ["color", "background-color", "border-top-left-radius", "font-family", "font-size", "border-top-width"], colors: ["--ya-text", "--ya-tint"] });
+          assert.equal(code.content, "parse()");
+          assert.equal(code.style.color, code.colors["--ya-text"], `${theme} : code en ligne à la couleur du texte`);
+          assert.equal(code.style["background-color"], code.colors["--ya-tint"], `${theme} : code en ligne sur --ya-tint (--soft)`);
+          assert.equal(code.style["border-top-left-radius"], "5px", `${theme} : petit rayon`);
+          assert.equal(code.style["border-top-width"], "1px", `${theme} : bordure fine`);
+          assert.match(code.style["font-family"], /^"?JetBrains Mono"?(,|$)/, `${theme} : code en mono`);
+          await assertScaled(code.style["font-size"], 12, `${theme} : code en ligne (12 px de la maquette)`);
+          const [bubble] = await look({ selector: ".user-message", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background", "--ya-tint"] });
+          const [box] = await look({ selector: ".composer", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background"] });
+          if (theme === "light") {
+            for (const [what, item] of [["bulle", bubble], ["saisie", box]] as const) {
+              assert.equal(item.style["background-color"], item.colors["--vscode-input-background"], `clair : ${what} de la couleur des champs de VS Code`);
+              assert.equal(item.style["background-image"], "none", `clair : ${what} sans dégradé`);
+              assert.equal(item.style["border-top-width"], "1px", `clair : ${what} bordée`);
+            }
+          } else {
+            assert.equal(bubble.style["background-color"], bubble.colors["--ya-tint"], "sombre : bulle inchangée (--ya-tint)");
+          }
+        }
+        // La carte de permission, en clair.
+        await post({ type: "send", text: "lent", images: [] });
+        const [card] = await look({ selector: "section.ya-permission", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background"] });
+        assert.equal(card.style["background-color"], card.colors["--vscode-input-background"], "clair : carte de la couleur des champs de VS Code");
+        assert.equal(card.style["background-image"], "none", "clair : carte sans dégradé");
+        assert.equal(card.style["border-top-width"], "1px", "clair : carte bordée");
+      } finally {
+        if ((await state()).chat.busy) {
+          await post({ type: "cancel" });
+          await idle();
+        }
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
     },
   ],
 ];
