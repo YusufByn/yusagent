@@ -622,3 +622,162 @@ Chaque PR suit le même ordre : tests rouges d'abord, puis le code, la CI verte,
 - **Run `ya-extension` 49030552360** (`602ca02c0`) : e2e factice 45 sur 49, vrai binaire 22 sur 22, unitaires 111 sur 111. Les deux cas de C1 passent.
   - Échec réel : « Arrêter » attendait « Awaiting permission », le texte de l'ancienne carte. En Simple, l'étape dit « Waiting for you » ; le test l'attend désormais.
   - Les trois autres échecs en découlent : le tour de « Arrêter » est resté ouvert, avec sa demande d'accord (deux tests du réveil, puis la boîte de permission, qui lisait l'ancienne demande).
+
+### 11.9 Contrôle de C1 par Yusuf (13/12) : retours et écarts à la maquette
+
+- **CI de `3cf57ce6b`** : shards 1/8 et 4/8 en échec dans `ci.yml` 49031319542, puis verts à la relance demandée par Yusuf (tentative 2). Ces deux cas seront notés comme instables dans `docs/fork-changes.md` au premier commit de C2 (accord de Yusuf) :
+  - `scripts/check_launch_env.py` : `[Errno 3] No such process` ;
+  - `tui_two_back_to_back_submits_reach_the_daemon_in_order` (`interactive_daemon_e2e.rs:5160`).
+- **Run rouge `ya-extension` 49095383202** (`ea12e3b23`) : 6 cas rouges sur leur assertion. Par exemple : « surtitre (11,5 px de la maquette) : 11.5px (maquette 11.5 px → 10.31 px) » et « dark : code en ligne à la couleur du texte ». La valeur 10,31 confirme `--vscode-font-size` à 13 px dans le VS Code des tests.
+
+#### Point 1 : tailles de texte à l'échelle de VS Code (écart à la maquette validé par Yusuf)
+
+- Unité `--ya-u: calc(var(--vscode-font-size, 13px) / 14.5)` (`ya-tokens.css:81`) : 14,5 px de la maquette valent `--vscode-font-size`. Une taille N de la maquette s'écrit `calc(var(--ya-u) * N)`. Facteur 13 / 14,5 ≈ 0,897 avec la police par défaut ; la colonne « Avec 13 px » est ce calcul.
+- Les tailles relatives de `styles.css` et `ya-restore.css` (0,88 à 0,92 em) suivaient déjà la police de VS Code (`styles.css:22`) : inchangées.
+- Inchangés : bordures, rayons, la ligne de 2 px, les points de la matrice (3 px, sous le pixel une fois réduits), les espacements hors étapes.
+
+Tailles de police (55 lignes, dont le code en ligne du point 3) :
+
+| Fichier:ligne | Règle | Maquette | Avec 13 px |
+|---|---|---|---|
+| `ya-screen.css:78` | `.topbar .wordmark` | 14,5 px | 13 px |
+| `ya-screen.css:201` | `.ya-view button` | 12,5 px | 11,21 px |
+| `ya-screen.css:230` | `.ya-state-eyebrow` | 11,5 px | 10,31 px |
+| `ya-screen.css:261` | `.ya-state .ya-state-title` | 28 px | 25,1 px |
+| `ya-screen.css:273` | `.ya-state .ya-state-detail` | 12,5 px | 11,21 px |
+| `ya-screen.css:369` | `.composer-input, .composer-mirror` | 13,5 px | 12,1 px |
+| `ya-screen.css:451` | `.composer-bar .chip` | 12 px | 10,76 px |
+| `ya-screen.css:498` | `.ya-under` | 10,5 px | 9,41 px |
+| `ya-screen.css:570` | `.ya-permission .ya-permission-title` | 16 px | 14,34 px |
+| `ya-screen.css:578` | `.ya-permission .ya-permission-note` | 12,5 px | 11,21 px |
+| `ya-screen.css:592` | `.ya-permission .ya-permission-code` | 12 px | 10,76 px |
+| `ya-screen.css:606` | `.ya-permission-actions .button` | 13,5 px | 12,1 px |
+| `ya-screen.css:614` | `.ya-permission .ya-permission-keys` | 11 px | 9,86 px |
+| `ya-screen.css:631` | `kbd` | 10,5 px | 9,41 px |
+| `ya-screen.css:652` | `.history-menu .history-group` | 11 px | 9,86 px |
+| `ya-screen.css:676` | `.history-menu .history-keys` | 11 px | 9,86 px |
+| `ya-screen.css:835` | `.ya-step-title` | 14,5 px | 13 px |
+| `ya-screen.css:848` | `.ya-step-detail` | 12,5 px | 11,21 px |
+| `ya-screen.css:882` | `.ya-step-link` | 12,5 px | 11,21 px |
+| `ya-screen.css:906` | `.ya-step-output` | 11 px | 9,86 px |
+| `ya-screen.css:914` | `.ya-step.is-text .md` | 13,5 px | 12,1 px |
+| `ya-screen.css:944` | `.md :not(pre) > code` | 12 px | 10,76 px |
+| `ya-kernel.css:153` | `.kernel-title` | 12,5 px | 11,21 px |
+| `ya-kernel.css:171` | `.kernel-pill` | 12 px | 10,76 px |
+| `ya-kernel.css:317` | `.kernel-cmd, .kernel-vname` | 11,5 px | 10,31 px |
+| `ya-kernel.css:341` | `.kernel-port` | 11 px | 9,86 px |
+| `ya-kernel.css:356` | `.kernel-time` | 11,5 px | 10,31 px |
+| `ya-kernel.css:414` | `.kernel-vtype` | 11,5 px | 10,31 px |
+| `ya-kernel.css:424` | `.kernel-vmeta` | 11 px | 9,86 px |
+| `ya-kernel.css:454` | `.kernel-tail` | 11 px | 9,86 px |
+| `ya-providers.css:54` | `.ya-settings .button` | 12,5 px | 11,21 px |
+| `ya-providers.css:104` | `.ya-settings .intro h1` | 18 px | 16,14 px |
+| `ya-providers.css:116` | `.ya-settings .step-title` | 13,5 px | 12,1 px |
+| `ya-providers.css:124` | `.ya-settings .row-warning` | 11,5 px | 10,31 px |
+| `ya-providers.css:165` | `.ya-settings .code` | 20 px | 17,93 px |
+| `ya-providers.css:172` | `.ya-settings .error` | 11,5 px | 10,31 px |
+| `ya-providers.css:181` | `.ya-settings .link` | 12 px | 10,76 px |
+| `ya-settings.css:87` | `.ya-settings .section-label` | 12 px | 10,76 px |
+| `ya-settings.css:94` | `.ya-settings .note` | 12 px | 10,76 px |
+| `ya-settings.css:170` | `.ya-settings .row-meta` | 12 px | 10,76 px |
+| `ya-settings.css:245` | `.ya-settings .input` | 12,5 px | 11,21 px |
+| `ya-settings.css:264` | `.ya-settings .input::placeholder` | 12 px | 10,76 px |
+| `ya-settings.css:304` | `.ya-settings .badge .logo.is-letter` | 11 px | 9,86 px |
+| `ya-settings.css:338` | `.ya-settings .setting-help` | 12 px | 10,76 px |
+| `ya-settings.css:437` | `.ya-settings .number-unit` | 12 px | 10,76 px |
+| `ya-settings.css:455` | `.ya-settings .setting-value` | 12,5 px | 11,21 px |
+| `ya-settings.css:530` | `.ya-settings .tab` | 12,5 px | 11,21 px |
+| `ya-settings.css:558` | `.ya-settings .form-label` | 12 px | 10,76 px |
+| `ya-settings.css:564` | `.ya-settings .form-help` | 11,5 px | 10,31 px |
+| `ya-settings.css:571` | `.ya-settings .input.is-mono` | 12 px | 10,76 px |
+| `ya-settings.css:587` | `.ya-settings .choice-option` | 12 px | 10,76 px |
+| `ya-settings.css:621` | `.ya-settings .row-meta.is-mono` | 11 px | 9,86 px |
+| `ya-settings.css:631` | `.ya-settings .skill-description` | 12 px | 10,76 px |
+| `ya-settings.css:644` | `.ya-settings .location` | 11 px | 9,86 px |
+| `ya-settings.css:681` | `.ya-settings .skill-body:hover .skill-open, .ya-settings .skill-body:focus-visible /* A path: a folder icon, .ya-settings then the path, .location` | 11 px | 9,86 px |
+
+Tailles liées au texte des étapes (`ya-screen.css`) :
+
+| Ligne | Ce qui | Maquette | Avec 13 px |
+|---|---|---|---|
+| `:708` | retrait de l'étape (`.ya-step`, padding gauche) | 34 px | 30,48 px |
+| `:747-748` | symbole (`.ya-step-node`) | 18 px | 16,14 px |
+| `:756-757` | icône du symbole (`.ya-step-node svg`, attribut `width=11` de `ya-steps.tsx:14`) | 11 px | 9,86 px |
+| `:783-784` | carré en cours (`.is-running`) | 26 px | 23,31 px |
+| `:781-782` | carré en cours, décalage haut et gauche (centré sur le symbole) | −2 px, −4 px | −1,59 px, −3,59 px |
+| `:718` | haut du segment (`.ya-step-seg`) : sous le symbole | 20 px | 18,14 px |
+| `:720` | gauche du segment : milieu du symbole moins 1 px | 8 px | 7,07 px |
+
+Le test vérifie le centrage du segment sous le symbole à 0,5 px près, et non une valeur fixe.
+
+#### Point 2 : surfaces en clair
+
+- En clair (`body.vscode-light`, `body.vscode-high-contrast-light`), `--ya-surface: var(--vscode-input-background, #ffffff)` (`ya-tokens.css:106`). `--ya-glass` et la nouvelle `--ya-bubble` en dérivent.
+- Ce qui prend cette surface :
+  - la bulle (`ya-screen.css:335`) ;
+  - la saisie (`.composer`) ;
+  - la carte de permission ;
+  - la pile du kernel (même `--ya-glass`).
+- Ces éléments gardent leur bordure fine de 1 px.
+- **Écart à la maquette** : son dégradé de verre clair (`#FFFFFF` vers `#FCFCFD`) devient un aplat, la couleur des champs de VS Code (blanc en Light Modern).
+- Sombre inchangé : bulle sur `--ya-tint`, verre en dégradé.
+
+#### Point 3 : code en ligne des réponses
+
+- La maquette ne montre pas de code en ligne dans une réponse. Le style reprend ses éléments les plus proches, selon la consigne de Yusuf (texte, fond --soft, petit rayon, mono) :
+  - `.kbd` (`MixedDone.dc.html:61`) : rayon de 5 px, fond `--soft`, bordure `--border` ;
+  - `.code` (`MixedDone.dc.html:63`) : JetBrains Mono de 12 px, couleur `--ink`.
+- Règle `.md :not(pre) > code` (`ya-screen.css:937-945`) :
+  - padding 1 px 5 px ;
+  - bordure `--ya-line` ;
+  - rayon de 5 px ;
+  - texte `--ya-text` ;
+  - fond `--ya-tint` ;
+  - mono de 12 px de la maquette.
+- La couleur venait de la feuille par défaut des webviews de VS Code (`--vscode-textPreformat-foreground`), qu'aucune règle du design ne remplaçait.
+
+#### Point 4 : saisie haute, l'invite en bas (constat, sans code)
+
+- **Cause** : l'invite « Ask yusAgent » n'est pas le `placeholder` de la zone de texte. C'est un composant `Placeholder` (`webview/Composer.tsx:943-953`), un `<span class="composer-placeholder">` placé après le `<textarea rows={3}>` (`Composer.tsx:453-472`).
+- **Aucune règle CSS ne vise `.composer-placeholder`** : `grep -rn composer-placeholder webview/*.css` ne trouve rien.
+  - La règle d'Unharnessed (sa `styles.css`) n'a pas été importée : 622b4293e importe le code « sans styles.css », et la feuille minimale vient de bdf7a2a05.
+  - Le `<span>` passe donc dans le flux, sur une ligne sous la zone de texte.
+- **La saisie empile ainsi** :
+  - trois lignes vides (`rows={3}`) ;
+  - puis l'invite.
+- **Estimation d'après le CSS, avec 13 px** :
+  - 3 × 1,5 × 12,1 + 4 ≈ 58,5 px pour la zone, plus une ligne de ≈ 18 px pour l'invite, soit ≈ 76,6 px ;
+  - la maquette : `<textarea rows="2" placeholder="Ask yusAgent">` (`MixedDone.dc.html:107`), soit 2 × 1,5 × 13,5 + 4 = 44,5 px, ≈ 39,9 px à l'échelle.
+- **Depuis quand** : le décalage existe depuis l'import. Avant la PR B, la zone de texte avait sa propre bordure (`styles.css:185-194`), et l'invite tombait visiblement sous cette boîte. La PR B (3d535361d) a retiré cette bordure et mis le fond transparent (`ya-screen.css:373-378`). L'ensemble se lit désormais comme une seule boîte haute, avec un vide au-dessus de l'invite.
+- **En sombre aussi** : rien ne dépend du thème, le rendu est le même.
+- **Correction proposée** (test rouge d'abord) :
+  - poser l'invite sur la première ligne de la zone : `position: absolute`, même padding et même police que la zone, `pointer-events: none` ; elle garde son animation au focus ;
+  - `rows={2}` comme la maquette.
+- **Test** :
+  - saisie vide : le haut de l'invite à 1 px près du haut de la zone de texte ;
+  - hauteur de la zone égale à 2 lignes plus son padding ;
+  - en sombre puis en clair.
+
+#### Point 5 : titre d'une commande (constat et règle proposée, sans code)
+
+- **Constat** :
+  - Le titre vient de `cell.command`. Une fois les `bash()` connus, `cellOfRuns` (`src/ya/cells.ts:109-116`) choisit le premier run en échec, sinon le **premier** run, puis sa première ligne.
+  - Avant les runs, `withCommand` (`src/cell.ts:112-116`) prend la première ligne de la commande.
+  - `program()` (`src/ya/steps.ts`) garde le premier programme après les `cd`, `export`, `source` et les préfixes `sudo`, `env`, `time`, `VAR=`.
+  - Pour `cat calc.py`, puis `sleep 8; python3 test_calc.py`, cela donne « Ran cat ».
+- **Règle proposée** :
+  1. Run retenu : le premier en échec s'il y en a un (l'étape dit « Ended with an error »), sinon le **dernier** run de la cellule.
+  2. Dans sa commande, découpée sur `;`, `&&`, `||` et les retours à la ligne : le **dernier** segment qui n'est pas de la mise en place.
+     - Mise en place : `cd`, `export`, `source`, `.`, `set`, `sleep`, `wait`, `true`, `:`, `echo`.
+     - Si tous les segments en sont, le premier.
+  3. Dans un pipe, le **premier** programme (`pytest | tail` donne pytest).
+  4. Préfixes inchangés : `sudo`, `env`, `time`, `exec`, `nohup`, `VAR=` ; `python -m X` et `npx X` donnent X.
+- **Exemple** : la cellule ci-dessus donne « Ran python3 ».
+- **Variante à trancher** : un interpréteur suivi d'un fichier (`python3 test_calc.py`, `node x.js`, `bash run.sh`) donnerait le nom du fichier, soit « Ran test_calc.py ».
+- **Portée** : la même règle sert aux en-têtes de la vue Details (`cellOfRuns`) et au titre avant les runs (`withCommand`, sur la commande entière et pas seulement sa première ligne).
+- **Tests unitaires prévus** (rouges d'abord) :
+  - le cas `cat` puis `sleep 8; python3 test_calc.py` ;
+  - `cd x && pytest -q; echo done` donne pytest ;
+  - `pytest | tail -5` donne pytest ;
+  - un run en échec au milieu est retenu ;
+  - `sleep 3` seul donne sleep.
