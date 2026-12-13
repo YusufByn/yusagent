@@ -52,7 +52,16 @@ export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running
           <span>{summary}</span>
         </p>
       )}
-      {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" ? renderItem(at) : null))}
+      {/* La réflexion d'un tour encore sans cellule (ou qui n'en a pas eu) reste visible, repliée (Q-C3-2). */}
+      {turn.items.map((entry, at) =>
+        at < answer ? null : entry.kind === "thought" ? (
+          <ol key={`thought ${at}`} className="ya-steps is-details">
+            <ThoughtStep thought={entry} live={running && entry.ms === undefined} seg={false} />
+          </ol>
+        ) : (
+          renderItem(at)
+        ),
+      )}
       {!running && <FileRows turn={turn} />}
     </>
   );

@@ -214,7 +214,7 @@ const tests: [string, () => Promise<void>][] = [
         await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-title")).some((title) => title.content === "$ echo lu"), "ligne « $ echo lu »", SLOW);
         assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
         assert.equal((await probeInput({ userClick: "Output", within: ".ya-steps.is-details" }))?.clicked, "clicked");
-        await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-output")).some((output) => output.content.includes("$ echo lu\nlu")), "sortie du bash() ouverte", SLOW);
+        await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-output")).some((output) => /\$ echo lu\s+lu\s+LU 0/.test(output.content)), "sortie du bash() ouverte", SLOW);
       });
     },
   ],

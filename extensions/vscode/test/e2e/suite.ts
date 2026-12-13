@@ -428,11 +428,12 @@ const tests: [string, () => Promise<void>][] = [
         for (const part of ["DEUX", "nouveau"]) assert.ok(diff.content.includes(part), `diff en ligne : ${part}`);
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Revert" })).length, 0, "pas de « Revert »");
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Undo" })).length, 0, "pas d'« Undo » sur l'étape");
-        // « See » : vscode.diff de la cellule, comme en Simple.
+        // « See » : vscode.diff de la cellule, comme en Simple : un onglet par fichier ; celui de a.txt.
         assert.equal((await probeInput({ userClick: "See", within: step }))?.clicked, "clicked");
         const opened = await waitFor(() => {
           for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
-            if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
+            const input = tab.input;
+            if (input instanceof vscode.TabInputTextDiff && input.original.scheme === "yusagent-diff" && input.modified.path.endsWith("/a.txt")) return input;
           }
           return undefined;
         }, "vscode.diff ouvert");

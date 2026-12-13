@@ -1245,3 +1245,5 @@ Réponses : la règle de 13.2 vaut aussi pour `open()` et `edit()` (Q-C3-0) ; «
 - Pendant la réflexion, la ligne indique « Thinking 0:03 » ; après, « Thought for N s ».
 
 **Limites** : le diff en ligne d'une cellule qui touche plusieurs fichiers les met bout à bout, séparés par « … », sans leur nom (la ligne de titre les nomme). Un diff deviné du code n'est montré qu'une fois la cellule finie.
+
+**Premier run du code** (run 49123413193, commit 418d141a2) : deux échecs, tous deux venant des tests. « See » ouvre un onglet de diff par fichier de la cellule ; le test des diffs lisait le premier onglet venu (`neuf.txt`, créé, donc avec un avant vide) au lieu de celui de `a.txt`. Le test bash() sur le vrai binaire cherchait un saut de ligne dans un texte dont `look` normalise les espaces. Même commit : en Details, la réflexion d'un tour encore sans cellule, ou qui n'en a pas eu, s'affiche aussi (repliée), au lieu de manquer.
