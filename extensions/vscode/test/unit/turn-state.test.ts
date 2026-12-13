@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { TurnItem } from "../../src/protocol";
-import { clock, spent, stepTitle, turnState, type Turn } from "../../src/ya/turn-state";
+import { clock, spent, stepsLine, stepTitle, turnState, type Turn } from "../../src/ya/turn-state";
 
 type Tool = Extract<TurnItem, { kind: "tool" }>;
 const tool = (over: Partial<Tool>): Tool => ({ kind: "tool", id: "t", title: "Python cell", status: "done", input: "", ...over });
@@ -50,4 +50,14 @@ test("turnState : Working, Paused, Done, Stopped, Failed (Q1, Q7)", () => {
   assert.deepEqual(stopped, { tone: "idle", eyebrow: "Stopped", title: "Stopped after 3 seconds", detail: "1 step", running: false });
   const failed = turnState(turn({ state: "failed", error: "rate limited\nretry later", items: [] }), 0, 0);
   assert.deepEqual(failed, { tone: "error", eyebrow: "Failed", title: "Ended with an error", detail: "rate limited", running: false });
+});
+
+test("stepsLine (PR C2, Q-C2-4) : une cellule qui modifie puis relance compte pour deux étapes", () => {
+  const both = tool({
+    input: "await edit('a.py', 'x', 'y')\nr = await bash('pytest -q')",
+    cell: { kind: "edit", files: ["a.py"] },
+    edits: [{ path: "/w/a.py", shown: "a.py", created: false, lines: [], added: 1, removed: 1 }],
+    runs: [{ command: "pytest -q", exitCode: 0, output: "", durationMs: 5 }],
+  });
+  assert.equal(stepsLine(turn({ state: "done", items: [both] })), "2 steps · 1 file changed");
 });

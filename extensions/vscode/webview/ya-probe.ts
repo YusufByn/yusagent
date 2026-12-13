@@ -212,10 +212,10 @@ function kernelTarget(target: NonNullable<ProbeInput["kernelClick"]>): HTMLEleme
 }
 
 /** Un clic comme celui d'un utilisateur (voir `ProbeInput.userClick`). */
-function userClick(text: string): Probe["clicked"] {
+function userClick(text: string, within?: string): Probe["clicked"] {
   // Texte exact d'abord, sinon contenu ; le dernier de la page (le plus récent de la conversation).
   // Ticket 28 : un bouton sans texte (icône) par son nom, `aria-label` exact.
-  const buttons = Array.from(document.querySelectorAll<HTMLElement>("button"));
+  const buttons = Array.from(document.querySelectorAll<HTMLElement>(within === undefined ? "button" : `${within} button`));
   const exact = buttons.filter(
     (candidate) => candidate.textContent?.trim() === text || (!candidate.textContent?.trim() && candidate.getAttribute("aria-label") === text),
   );
@@ -244,7 +244,7 @@ function clickElement(button: HTMLElement | undefined): Probe["clicked"] {
   return "clicked";
 }
 
-function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernelClick, toEnd, toTop, loadFonts, width }: ProbeInput): void {
+function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen, kernelClick, toEnd, toTop, loadFonts, width }: ProbeInput): void {
   // Ticket 48 (PR B, contrôle de Yusuf) : un panneau étroit, sans redimensionner la vue.
   if (width !== undefined) document.body.style.maxWidth = width === null ? "" : `${width}px`;
   // Ticket 48 : comme un texte qui utilise ces polices ; leur état se lit ensuite dans `Probe.fonts`.
@@ -263,7 +263,7 @@ function act({ type, focus, keys, click, userClick: clickText, atBoxOpen, kernel
       press(atBoxOpen.keys ?? []);
     });
   }
-  if (clickText !== undefined) clicked = userClick(clickText);
+  if (clickText !== undefined) clicked = userClick(clickText, within);
   if (kernelClick !== undefined) clicked = clickElement(kernelTarget(kernelClick));
   if (toEnd) {
     const transcript = document.querySelector<HTMLElement>(".transcript");

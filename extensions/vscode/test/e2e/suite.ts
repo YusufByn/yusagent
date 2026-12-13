@@ -89,6 +89,8 @@ async function lookNow(request: ProbeLook): Promise<Look["items"]> {
   return (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Ticket 48 (PR C2) : `src/parser.py` avant le message du scénario `métro fini` (l'instantané d'avant). */
+const BEFORE_PARSER = "for line in text.splitlines():\n    items.append(line)\n";
 /**
  * Ticket 48 (PR C1, contrôle de Yusuf, point 1) : une taille de la maquette rapportée à la police de
  * VS Code : 14,5 px de la maquette valent `--vscode-font-size`, le reste en proportion.
@@ -378,6 +380,8 @@ const tests: [string, () => Promise<void>][] = [
       const answer = frames.findIndex((frame) => frame.id === "ya-permission-1");
       assert.ok(cancel >= 0 && answer > cancel, "session/cancel puis la réponse");
       assert.deepEqual(frames[answer], { jsonrpc: "2.0", id: "ya-permission-1", result: { outcome: { outcome: "cancelled" } } });
+      // C2 : le tour arrêté replie sa ligne ; on la déplie.
+      await userClicks("See the 1 step");
       const after = await shows("not run", "carte jamais lancée après Arrêter");
       assert.ok(!after.includes(BOX), "boîte fermée");
       assert.ok(!after.includes("Demande d'autorisation"), "plus de ligne d'attente");
@@ -1609,6 +1613,8 @@ const tests: [string, () => Promise<void>][] = [
       await ready();
       await post({ type: "send", text: "métro fini", images: [] });
       await idle();
+      // C2 : le tour fini replie sa ligne ; on la déplie.
+      await userClicks("See the 4 steps");
       const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
       assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Ran pytest"]);
       const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
@@ -1623,7 +1629,8 @@ const tests: [string, () => Promise<void>][] = [
       await waitFor(async () => (await lookNow({ selector: ".ya-step .ya-step-links", text: "Undo" })).length === 1, "Undo une fois le tour fini");
       const links = await look({ selector: ".ya-step .ya-step-links" }, 3);
       assert.deepEqual(links.map((link) => link.content), ["Output", "See Undo", "Output"], "liens : Output, See et Undo, Output");
-      await userClicks("Undo");
+      // L'Undo de l'étape (« Rejeter » de la cellule), pas celui de la rangée du fichier (C2).
+      assert.equal((await probeInput({ userClick: "Undo", within: ".ya-steps" }))?.clicked, "clicked");
       await waitFor(() => readFileSync(file, "utf8") === "for line in text.splitlines():\n    items.append(line)\n", "fichier remis par Undo");
       await look({ selector: ".ya-step .ya-step-links", text: "Undone" });
     },
@@ -1714,6 +1721,195 @@ const tests: [string, () => Promise<void>][] = [
       } finally {
         await colorTheme("Default Dark Modern", "vscode-dark");
       }
+    },
+  ],
+  [
+    "ticket 48 (PR C2) : tour fini replié (« See the 4 steps », un point par étape, le dernier à la couleur du tour), dépliable ; réponse ; rangée du fichier (vrai diff du tour, See, Undo depuis l'instantané d'avant le message, [user-reverted]) ; sombre et clair",
+    async () => {
+      const file = join(workspace, "src", "parser.py");
+      setScenario(control, {
+        restorePreview: { available: true, files: [{ status: "M", path: "src/parser.py" }], modifiedOutside: [], uncovered: [] },
+        restoreBefore: { "src/parser.py": { before: BEFORE_PARSER, binary: false } },
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      try {
+        // Repli : une rangée, la ligne masquée.
+        const [fold] = await look({ selector: ".turn .ya-fold" });
+        assert.equal(fold.content, "See the 4 steps", "texte du repli");
+        await assertScaled(fold.rect.height, 28, "rangée du repli (28 px de la maquette)", 1);
+        assert.equal((await lookNow({ selector: ".turn ol.ya-steps" })).length, 0, "ligne repliée à la fin du tour");
+        const dots = await look({ selector: ".ya-fold .ya-fold-dot" }, 4);
+        assert.equal(dots.length, 4, "un point par étape");
+        const kinds = await probeInput({ look: ["is-done", "is-error", "is-last"].map((kind) => ({ selector: `.ya-fold .ya-fold-dot.${kind}` })) });
+        assert.deepEqual(kinds?.looks?.map((found) => found.items.length), [2, 1, 1], "points : deux finis, une erreur, le dernier à part");
+        // Réponse, puis la rangée du fichier, séparée par un filet.
+        const [answer] = await look({ selector: ".turn .md", text: "les 8 tests passent" });
+        assert.ok(answer.rect.top >= fold.rect.bottom - 0.5, "la réponse suit le repli");
+        const [files] = await look({ selector: ".turn .ya-files", style: ["border-top-width"] });
+        assert.ok(files.rect.top >= answer.rect.bottom - 0.5, "les fichiers suivent la réponse");
+        assert.equal(files.style["border-top-width"], "1px", "filet au-dessus des fichiers");
+        const [row] = await look({ selector: ".ya-files .ya-file" });
+        await assertScaled(row.rect.height, 28, "rangée de fichier (28 px de la maquette)", 1);
+        const [name] = await look({ selector: ".ya-file .ya-file-name" });
+        assert.equal(name.content, "parser.py");
+        const [detail] = await waitFor(async () => {
+          const found = await lookNow({ selector: ".ya-file .ya-file-detail" });
+          return found[0]?.content ? found : undefined;
+        }, "chiffres du fichier");
+        assert.equal(detail.content, "+2 −1", "vrai diff du tour : avant le message contre la fin du tour");
+        const links = await waitFor(async () => {
+          const found = await lookNow({ selector: ".ya-file .ya-file-links" });
+          return found[0]?.content === "See Undo" ? found : undefined;
+        }, "liens See et Undo sur la rangée du fichier");
+        assert.equal(links[0].content, "See Undo");
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [done] = await look({ selector: ".ya-fold .ya-fold-dot.is-done", style: ["background-color"], colors: ["--ya-faint"] });
+          assert.equal(done.style["background-color"], done.colors["--ya-faint"], `${theme} : point d'une étape finie en --faint`);
+          const [error] = await look({ selector: ".ya-fold .ya-fold-dot.is-error", style: ["background-color"], colors: ["--ya-error"] });
+          assert.equal(error.style["background-color"], error.colors["--ya-error"], `${theme} : point d'une erreur en --red-ring`);
+          const [last] = await look({ selector: ".ya-fold .ya-fold-dot.is-last", style: ["background-color"], colors: ["--ya-done"] });
+          assert.equal(last.style["background-color"], last.colors["--ya-done"], `${theme} : dernier point à la couleur du tour (Done, Q-C4)`);
+          await assertScaled(last.rect.width, 7, `${theme} : dernier point de 7 px`, 0.5);
+          await assertScaled(done.rect.width, 5, `${theme} : point de 5 px`, 0.5);
+          const [text] = await look({ selector: ".ya-fold .ya-fold-text", style: ["color"], colors: ["--ya-text-2"] });
+          assert.equal(text.style.color, text.colors["--ya-text-2"], `${theme} : texte du repli en --ink2`);
+          const [fileName] = await look({ selector: ".ya-file .ya-file-name", style: ["color"], colors: ["--ya-text-2"] });
+          assert.equal(fileName.style.color, fileName.colors["--ya-text-2"], `${theme} : nom du fichier en --ink2`);
+          const [fileLink] = await look({ selector: ".ya-file .ya-file-links button", style: ["color"], colors: ["--ya-faint"] });
+          assert.equal(fileLink.style.color, fileLink.colors["--ya-faint"], `${theme} : liens en --faint`);
+        }
+        await colorTheme("Default Dark Modern", "vscode-dark");
+        // Déplier, replier.
+        await userClicks("See the 4 steps");
+        await look({ selector: ".turn ol.ya-steps" });
+        assert.equal((await look({ selector: ".turn .ya-fold" }))[0].content, "Hide the 4 steps");
+        await userClicks("Hide the 4 steps");
+        await waitFor(async () => (await lookNow({ selector: ".turn ol.ya-steps" })).length === 0, "ligne repliée de nouveau");
+        // See : le fichier avant le message, demandé au pont.
+        const pid = lastPid();
+        const asked = () => received(control, pid).filter((frame) => frame.method === "_yus/session/restore_preview" && (frame.params as { path?: string })?.path === "src/parser.py").length;
+        const before = asked();
+        assert.equal((await probeInput({ userClick: "See", within: ".ya-files" }))?.clicked, "clicked");
+        await waitFor(() => asked() > before, "restore_preview avec le chemin, pour See");
+        // Undo : le fichier reprend son état d'avant le message ; « Undone » ; le message suivant le dit.
+        assert.equal((await probeInput({ userClick: "Undo", within: ".ya-files" }))?.clicked, "clicked");
+        await waitFor(() => readFileSync(file, "utf8") === BEFORE_PARSER, "fichier remis par Undo");
+        await look({ selector: ".ya-file .ya-file-links", text: "Undone" });
+        await post({ type: "send", text: "bonjour", images: [] });
+        await idle();
+        const prompts = received(control, pid).filter((frame) => frame.method === "session/prompt");
+        assert.match(JSON.stringify(prompts.at(-1)), /\[user-reverted\] src\/parser\.py/, "le message suivant porte [user-reverted]");
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR C2) : Undo de la rangée seulement si le fichier n'a pas changé depuis la fin du tour : absent au chargement (modifiedOutside), refusé au clic si le fichier change entre-temps ; tour plus ancien : See seul",
+    async () => {
+      const file = join(workspace, "src", "parser.py");
+      const clean = {
+        restorePreview: { available: true, files: [{ status: "M", path: "src/parser.py" }], modifiedOutside: [], uncovered: [] },
+        restoreBefore: { "src/parser.py": { before: BEFORE_PARSER, binary: false } },
+      };
+      const changed = { ...clean, restorePreview: { ...clean.restorePreview, modifiedOutside: ["src/parser.py"] } };
+      // 1. Au chargement : le fichier a changé depuis la fin du tour.
+      setScenario(control, changed);
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      const [row] = await look({ selector: ".ya-files .ya-file" });
+      await waitFor(async () => (await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content === "See", "See seul : fichier changé depuis la fin du tour");
+      await pause(500);
+      assert.equal((await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content, "See", "toujours pas d'Undo");
+      assert.ok(row.rect.height > 0);
+      // 2. Au clic : le fichier change entre l'affichage et le clic.
+      setScenario(control, clean);
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content === "See Undo", "Undo affiché");
+      const mine = "à la main\n";
+      writeFileSync(file, mine);
+      setScenario(control, changed);
+      assert.equal((await probeInput({ userClick: "Undo", within: ".ya-files" }))?.clicked, "clicked");
+      await shows("changed since this turn", "ligne : fichier changé depuis le tour");
+      assert.equal(readFileSync(file, "utf8"), mine, "rien n'est écrit");
+      await waitFor(async () => (await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content === "See", "Undo retiré après le refus");
+      // 3. Un tour plus ancien : See seul.
+      setScenario(control, clean);
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content === "See Undo", "Undo sur le dernier tour");
+      await post({ type: "send", text: "bonjour", images: [] });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content === "See", "tour plus ancien : See seul (Q-C2-1)");
+    },
+  ],
+  [
+    "ticket 48 (PR C2) : fichier créé pendant le tour : « +2 », Undo le met à la corbeille ; instantanés coupés : pas d'Undo",
+    async () => {
+      const created = join(workspace, "src", "neuf.py");
+      setScenario(control, {
+        restorePreview: { available: true, files: [{ status: "A", path: "src/neuf.py" }], modifiedOutside: [], uncovered: [] },
+        restoreBefore: { "src/neuf.py": { before: null, binary: false } },
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "crée un fichier", images: [] });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: ".ya-file .ya-file-detail" }))[0]?.content === "+2", "fichier créé : +2");
+      await waitFor(async () => (await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content === "See Undo", "Undo sur le fichier créé");
+      assert.equal((await probeInput({ userClick: "Undo", within: ".ya-files" }))?.clicked, "clicked");
+      await waitFor(() => !existsSync(created), "fichier créé mis à la corbeille");
+      await look({ selector: ".ya-file .ya-file-links", text: "Undone" });
+      // Instantanés coupés : pas d'Undo.
+      setScenario(control, { restorePreview: { available: false, reason: "Workspace snapshots are off: git was not found." } });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      await look({ selector: ".ya-files .ya-file" });
+      await pause(800);
+      assert.ok(!((await lookNow({ selector: ".ya-file .ya-file-links" }))[0]?.content ?? "").includes("Undo"), "instantanés coupés : pas d'Undo");
+    },
+  ],
+  [
+    "ticket 48 (PR C2) : une cellule qui modifie puis relance donne deux étapes, « Changed parser.py » puis « Ran pytest » (Q-C2-4) ; tour arrêté : dernier point aux couleurs de Stopped",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "modifie et relance", images: [] });
+      await idle();
+      const [fold] = await look({ selector: ".turn .ya-fold" });
+      assert.equal(fold.content, "See the 2 steps", "deux étapes pour une cellule");
+      await userClicks("See the 2 steps");
+      const titles = await look({ selector: ".ya-step .ya-step-title" }, 2);
+      assert.deepEqual(titles.map((title) => title.content), ["Changed parser.py", "Ran pytest"]);
+      const details = await look({ selector: ".ya-step .ya-step-detail" }, 2);
+      assert.deepEqual(details.map((detail) => detail.content), ["+2 −1", "2 s"]);
+      const [block] = await look({ selector: ".ya-state-detail" });
+      assert.equal(block.content, "2 steps · 1 file changed", "le bloc d'état compte les étapes");
+      // Tour arrêté : le dernier point à la couleur de Stopped.
+      await post({ type: "send", text: "métro", images: [] });
+      await look({ selector: ".ya-step.is-running" });
+      await post({ type: "cancel" });
+      await idle();
+      const lasts = await look({ selector: ".turn .ya-fold .ya-fold-dot.is-last", style: ["background-color"], colors: ["--ya-line-strong"] }, 2);
+      const last = lasts.at(-1)!;
+      assert.equal(last.style["background-color"], last.colors["--ya-line-strong"], "dernier point aux couleurs de Stopped");
     },
   ],
 ];

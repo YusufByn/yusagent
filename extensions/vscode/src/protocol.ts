@@ -262,6 +262,9 @@ export type BashRun = { command: string; exitCode: number | null; output: string
  * yusAgent (PR 3, C7) : les `edit()` d'une cellule sur un fichier (contenus ACP `diff` du pont) :
  * chemin absolu, chemin montré, fichier créé, lignes des fragments et leur compte.
  */
+/** yusAgent (ticket 48, PR C2) : un fichier d'un tour fini, tel que l'hôte le connaît (voir `Turn.files`). */
+export type TurnFile = { path: string; created?: boolean; added?: number; removed?: number; undo?: "ready" | "done"; diff?: boolean };
+
 export type FileEdit = {
   path: string;
   shown: string;
@@ -369,6 +372,12 @@ export type TurnHead = {
   ms?: number;
   /** Where the agent goes back to send the prompt again, changed; absent when it cannot (an earlier agent's turn). */
   rewindTo?: string;
+  /**
+   * yusAgent (ticket 48, PR C2) : ce que l'hôte sait des fichiers du tour fini, par chemin relatif :
+   * le vrai diff du tour (avant le message contre la fin du tour), l'Undo depuis l'instantané d'avant
+   * le message (dernier tour seulement), et si le diff du tour peut s'ouvrir (`restoreDiff`).
+   */
+  files?: TurnFile[];
   /**
    * yusAgent (ticket 43, PR 3b) : le tour attend le premier instantané du dossier (`turnStart.snapshot`
    * du pont) ; retiré à la première mise à jour du tour (Q-3b-2).
@@ -766,6 +775,8 @@ export type ProbeInput = {
    * masqué) ; sinon pointeur et souris enfoncés, relâchés, puis `click` sur cet élément.
    */
   userClick?: string;
+  /** Ticket 48 (PR C2) : `userClick` limité aux boutons sous ce sélecteur (deux « Undo » à l'écran). */
+  within?: string;
   /**
    * Ticket 43 (PR 4) : le même clic d'utilisateur sur le panneau du kernel : la pastille d'une liste,
    * ou la ligne d'une variable par son nom.

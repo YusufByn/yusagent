@@ -40,7 +40,8 @@ export type StepDetail = {
   since?: number;
 };
 
-export type ToolStep = { kind: "tool"; at: number; tool: Tool; state: StepState; icon: StepIcon; title: string; detail: StepDetail };
+/** `part` : une cellule qui modifie puis relance donne deux étapes, sa modification et sa commande (PR C2, Q-C2-4). */
+export type ToolStep = { kind: "tool"; at: number; tool: Tool; state: StepState; icon: StepIcon; title: string; detail: StepDetail; part?: "edit" | "run" };
 /** Un texte, une notice ou une compaction sur la ligne, sans symbole. */
 export type ItemStep = { kind: "item"; at: number };
 export type Step = ToolStep | ItemStep;
@@ -206,6 +207,13 @@ export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
     steps.push({ kind: "tool", at, tool: item, state, icon: item.cell?.kind ?? "python", title: stepTitle(item, state), detail: stepDetail(item, state, running) });
   });
   return { steps, answer: last + 1 };
+}
+
+/** PR C2 : les points du repli (rouge d'abord : pas encore codé). */
+export type FoldDot = "done" | "error" | "hollow" | "more" | "last";
+export function foldDots(steps: Step[]): FoldDot[] {
+  void steps;
+  return [];
 }
 
 /**
