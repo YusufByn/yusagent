@@ -724,7 +724,8 @@ Le test vérifie le centrage du segment sous le symbole à 0,5 px près, et non 
 
 #### Point 3 : code en ligne des réponses
 
-- La maquette ne montre pas de code en ligne dans une réponse. Le style reprend ses éléments les plus proches, selon la consigne de Yusuf (texte, fond --soft, petit rayon, mono) :
+- **Correction du 13/12 (§11.13)** : cette phrase est fausse. MixedDone montre du code en ligne dans la réponse (`MixedDone.dc.html:95`, `parse()` : mono de 12 px, fond `--soft`, bordure `--border`, rayon de 5 px, `padding: 1px 5px`) ; je l'avais manqué en cherchant. Le style retenu est le même, sauf le padding, passé à `0 4px` sur consigne de Yusuf (§11.11).
+- ~~La maquette ne montre pas de code en ligne dans une réponse.~~ Le style reprend ses éléments les plus proches, selon la consigne de Yusuf (texte, fond --soft, petit rayon, mono) :
   - `.kbd` (`MixedDone.dc.html:61`) : rayon de 5 px, fond `--soft`, bordure `--border` ;
   - `.code` (`MixedDone.dc.html:63`) : JetBrains Mono de 12 px, couleur `--ink`.
 - Règle `.md :not(pre) > code` (`ya-screen.css:937-945`) :
@@ -865,3 +866,218 @@ Règles appliquées (`ya-screen.css`, `webview/ya-steps.tsx`, textes dans `src/y
   - Les liens sont séparés par une espace dans le texte (« See Undo »), en plus de l'écart de mise en page, pour la même raison que les en-têtes de la PR A.
 - **Inchangé** : les textes de l'agent entre deux étapes, la règle des titres, les données (pas d'« Output » pour l'étape en cours tant que le bridge n'envoie pas la sortie partielle, ticket 49), la vue Details (C3), Undo absent pendant le tour.
 - **Tailles du point 1 (§11.9) remplacées** : symbole de 18 px, carré de 26 px, icône de 11 px, retrait de 34 px et segment de 2 px n'existent plus. Les tailles de texte des étapes passent de 14,5 et 12,5 px à 13 et 12 px de la maquette (11,66 et 10,76 px avec 13 px).
+
+## 12. PR C2 : tour fini en Simple (constat et plan, 13/12, sans code)
+
+C1 est mergée (PR #104, merge `d7375f193`). C2 suit le style de la variante A (§11.12), pas les formes de MixedDone : pas de pastille pleine ni de carte en verre. Elle reprend seulement ce que MixedDone met en place.
+
+### 12.1 Ce que montre MixedDone, et ce que la variante A en garde
+
+- **Après le message, trois blocs** (`MixedDone.dc.html:89-102`) :
+  1. une pastille « See the 5 steps › » de 32 px (fond `--soft`, bordure `--border`), avec un point de 8 px par étape relié par des traits de 7 px × 2 px en `--line`. Points : encre pour une étape finie, anneau `--red-ring` pour une erreur, le dernier à la couleur d'état avec une lueur (Q-C4) ;
+  2. la réponse ;
+  3. une carte en verre par fichier modifié : icône de fichier de 15 px, « parser.py » de 13,5 px (500), « +2 −1 lines » de 12 px, liens « See » et « Undo ».
+- **Ce que la variante A garde** : l'ordre (repli, réponse, fichiers), les textes courts (« See », « Undo »), le point final à la couleur d'état du tour.
+- **Ce qu'elle change** : pas de fond plein ni de bordure de pastille, pas de verre. Des lignes de 28 px de la maquette, une icône seule en `--faint`, un filet `--hair`, des liens courts à droite en `--faint`.
+
+### 12.2 Ce qui existe déjà, élément par élément
+
+| Élément | Donnée ou code existant | État |
+|---|---|---|
+| Étapes d'un tour fini | `turnSteps` (`src/ya/steps.ts`) ; `SimpleWork` les affiche toujours dépliées, puis la réponse (`webview/Chat.tsx:654-665`) | Existe. Le repli manque. |
+| État de chaque étape (pour les points) | `stepState` : `done`, `error`, `declined`, `unrun`, `stopped` (`src/ya/steps.ts`) | Existe. |
+| Couleur d'état du tour (dernier point, Q-C4) | `turnState` : `done`, `error`, `idle` (Stopped), `work`, `wait` (`src/ya/turn-state.ts:79-97`) ; l'écran ne pose `--ya-st` que pour le dernier tour (PR B, `.screen[data-tone]`) | Existe. Pour un tour plus ancien, la couleur viendra de son propre état (`--ya-done`, `--ya-error`…), pas de `--ya-st`. |
+| Fichiers modifiés par le tour | `tool.edits` (`FileEdit` : `path`, `shown`, `created`, `added`, `removed`, `revert`), par cellule, en direct et au rejeu (`src/protocol.ts:265-276`) | Existe par cellule. La somme par fichier sur le tour reste à écrire (calcul pur). |
+| See du fichier sur tout le tour | `restoreDiff(id, path)` : le fichier avant le message (`_yus/session/restore_preview` avec `path`) contre son état actuel (`src/chat.ts:1069-1088`) | Existe. Demande `turn.rewindTo`. |
+| Fichier avant le message (pour Undo) | même appel : `{ before, binary }` ; `before: null` si le fichier n'existait pas (`crates/pa-daemon/src/acp/ya_turns/checkpoints/restore.rs:104-134`) | Existe. |
+| Instantané `fin` | **Un seul par session** : `refs/ya/<session>/fin`, déplacé à chaque fin de tour (`checkpoints.rs:266-276`). Il n'y a pas d'instantané de fin pour chaque tour. | Existe pour le dernier tour seulement. |
+| « Changé hors de l'agent depuis la fin du dernier tour » | l'aperçu sans `path` rend `modifiedOutside` : `diff-tree` de `fin` à maintenant (`restore.rs:41-57`, `:93-99`) | Existe. |
+| Écriture d'un fichier, mise à la corbeille | `DiffFiles.write`, `remove` (`useTrash: true`, `src/ya/diff-files-vscode.ts:62`) ; garde « pas pendant un tour » et texte `[user-reverted] <chemin>` au message suivant (`src/ya/reverts.ts:93-120`, `src/chat.ts:585-590`) | Existe pour « Rejeter ». À réutiliser. |
+| Point de retour d'un tour | `turn.rewindTo`, posé par le `turnStart` d'un message de cette session (`src/chat.ts:810`, `:867`) ; absent au rejeu et retiré quand l'agent redémarre (`src/chat.ts:188-192`) | Existe pour les tours vus en direct seulement. |
+| Instantanés coupés | aperçu `available: false` avec la raison (pas de git, plafonds) (`restore.rs:62-64`) | Existe. |
+
+Rien de C2 ne demande de toucher au pont, au daemon ou au prompt : tout passe par les appels existants.
+
+### 12.3 Propositions (sans code)
+
+1. **Repli du tour fini (« See the N steps »)**
+   - Le tour fini replie sa ligne en une seule rangée du même gabarit qu'une étape (28 px de la maquette) :
+     - une chaîne de points de 5 px reliés par un filet horizontal de 1 px en `--ya-hair`, rappel du filet vertical ;
+     - points : `--ya-faint` pour une étape finie, `--ya-error` pour une erreur, `--ya-faint` creux pour une étape refusée ou jamais lancée ; le dernier, de 7 px, à la couleur d'état du tour, sans pulsation (Q-C4) ;
+     - puis « See the 5 steps » en `--ya-text-2` et une flèche ›.
+   - Un clic déplie la ligne de C1 sous la rangée ; le texte devient « Hide the 5 steps », flèche vers le bas.
+   - N compte les étapes de cellule, sans les textes de l'agent.
+   - **Au-delà de 12 points**, je propose de garder les 11 premiers et le dernier, avec « … » entre eux (Q-C2-2).
+   - Pendant le tour, rien ne change (ligne de C1 dépliée). Le repli se fait à la fin du tour, quel qu'il soit (Done, Failed, Stopped).
+   - **État du repli** : gardé par tour dans le webview (pas dans l'hôte), replié par défaut, y compris au rejeu.
+2. **Réponse** : inchangée ; elle suit le repli (interligne de 1,65).
+3. **Fichiers modifiés, une rangée par fichier, sous la réponse**
+   - Gabarit d'une étape :
+     - icône de fichier de 13 px en `--ya-faint` ;
+     - nom du fichier en `--ya-text-2` (le chemin en infobulle), coupé d'une ellipse ;
+     - détail « +2 −1 » (« +42 » pour un fichier créé) ;
+     - liens à droite : « See », « Undo », puis « Undone ».
+   - Les rangées sont séparées de la réponse par un filet `--ya-hair` au-dessus du groupe. Pas de verre ni de carte.
+   - **+/−** : somme des `added` et `removed` des cellules du tour pour ce chemin. Elle peut compter deux fois une ligne modifiée par deux cellules. Le vrai diff net demanderait une lecture par fichier à chaque affichage (Q-C2-3).
+   - **Fichier créé** : il est créé si sa première modification du tour l'a créé.
+   - **See** :
+     - avec un point de retour (`rewindTo`) et des instantanés actifs : `restoreDiff`, le fichier avant le message contre maintenant ;
+     - sinon (tour rejoué, agent redémarré, instantanés coupés) : les diffs de cellule existants (`yaOpenDiff`), pour les cellules du tour dont l'avant est connu ;
+     - sinon, pas de « See ».
+4. **Undo par fichier depuis l'instantané d'avant le message** (règles de Yusuf, §11.7)
+   - **Conditions d'affichage** : le tour est fini et aucun tour ne tourne (Q-C3), il a un `rewindTo`, l'aperçu dit `available: true`, et le fichier est identique à la fin de ce tour.
+   - **« Identique à la fin de ce tour »** : le seul `fin` est celui du dernier tour (12.2).
+     - **Dernier tour** : le chemin n'est pas dans `modifiedOutside` de l'aperçu (sans `path`) de ce tour.
+     - **Tour plus ancien** : pas d'instantané de fin à lui. Je propose de comparer le fichier actuel à son état au début du message suivant (`restore_preview { to: rewindTo du tour suivant, path }`). Si les deux sont égaux, le fichier n'a pas changé depuis.
+       - Limite : une modification à la main faite entre la fin du tour et le message suivant compterait comme « fin du tour », et Undo l'effacerait aussi.
+       - Sans `rewindTo` au tour suivant : pas d'Undo.
+     - **Option plus simple** : Undo sur les fichiers du dernier tour seulement (Q-C2-1).
+   - **Vérification** :
+     - elle se fait à la fin de chaque tour, pour les rangées affichées ;
+     - elle est refaite au clic : si le fichier a changé entre-temps, rien n'est écrit, et une ligne le dit, comme « Rejeter » (« the file changed since this turn »).
+   - **Écriture** :
+     - l'extension relit `before` (`restore_preview` avec `path`), puis écrit le fichier, ou le met à la corbeille si `before` est `null` (fichier créé pendant le tour) ;
+     - un fichier binaire ou trop gros (`binary: true`) n'a pas d'Undo.
+   - **Ensuite** :
+     - la rangée affiche « Undone » ;
+     - `[user-reverted] <chemin>` part en fin du message suivant (mécanisme existant, contenu de conversation, pas le préfixe) ;
+     - les « Undo » de cellule de ce fichier, dans la ligne dépliée, seront refusés au clic (fichier changé depuis la cellule), comme aujourd'hui.
+   - **Effet de bord** : après un Undo, le fichier diffère de `fin`. Une restauration du ticket 43 le listera donc « changé hors de l'agent », jusqu'à l'instantané de fin du tour suivant. C'est exact (c'est une modification de l'utilisateur) ; la boîte de confirmation existante s'applique.
+   - **Instantanés coupés, tour rejoué ou agent redémarré** : pas d'Undo sur la rangée (règle de Yusuf). Le « Undo » de cellule (« Rejeter ») reste dans la ligne dépliée, avec ses propres gardes.
+5. **Cellule qui modifie un fichier puis relance une commande** (constat de Yusuf au contrôle de C1)
+   - **Constat** : une cellule qui fait `edit()` puis `bash()` devient une cellule « edit ». `cellOfEdits` passe après `cellOfRuns` et remplace la carte (`src/chat.ts:998-1004`, `src/ya/cells.ts:86-97`). L'étape s'appelle donc « Changed … », et la relance n'apparaît pas en Simple. Si la relance échoue, l'étape passe en erreur (`stepState`), sans dire quelle commande a échoué.
+   - **Proposition** : une telle cellule donne deux étapes, « Changed parser.py » puis « Ran pytest ».
+     - L'ordre suit le code de la cellule (position du premier `edit(` et du premier `bash(`).
+     - L'état de chaque étape vient de sa part : les modifications pour la première, les runs pour la seconde (erreur, durée, « Output »).
+     - Une exception de la cellule va à la dernière étape.
+     - Les deux étapes gardent la même cellule pour Details (C3) et pour « Undo » (Rejeter).
+     - N de « See the N steps » et du bloc d'état (« 5 steps · … », `stepsLine`, `src/ya/turn-state.ts:67-75`) compte alors les étapes et non plus les cellules, pour rester d'accord avec la ligne.
+   - **Alternative** : une seule étape « Changed parser.py », avec le détail « +2 −1 · ran pytest 2 s » (Q-C2-4).
+
+### 12.4 Tests prévus (rouges avant le code)
+
+- **Unitaires** (`src/ya/steps.ts` et un nouveau modèle pur des fichiers du tour) :
+  - somme par fichier, avec un fichier créé, un fichier modifié par deux cellules et un chemin relatif ;
+  - points du repli : états, dernier point à la couleur du tour, plafond de 12 ;
+  - découpage d'une cellule `edit()` + `bash()` en deux étapes, dans l'ordre du code ; erreur de la relance sur la seconde.
+- **e2e** (agent factice, sombre puis clair) :
+  - `métro fini` :
+    - rangée repliée « See the 4 steps » avec 4 points, le dernier à `--ya-done` ;
+    - clic : ligne dépliée, « Hide the 4 steps » ;
+    - réponse ;
+    - rangée « parser.py · +2 −1 · See Undo ».
+  - **See** : l'hôte demande `_yus/session/restore_preview` avec `path: src/parser.py`, et le diff s'ouvre.
+  - **Undo** : le fichier reprend `restoreBefore`, la rangée affiche « Undone », et le message suivant porte `[user-reverted] src/parser.py`.
+  - **Fichier changé depuis** (rouge exigé par Yusuf) :
+    - `modifiedOutside` contient `src/parser.py` : pas d'Undo sur la rangée ;
+    - même cas au clic, fichier modifié après l'affichage : rien n'est écrit, une ligne le dit.
+  - **Fichier créé** : Undo le met à la corbeille.
+  - **Instantanés coupés** (`available: false`) : pas d'Undo ; « See » par les diffs de cellule.
+  - **Tour plus ancien** (si Q-C2-1 = comparer au message suivant) : Undo absent quand le tour suivant a changé le fichier.
+  - **Stopped et Failed** : dernier point aux couleurs de ces états.
+  - **Cellule `edit()` puis `bash()`** : deux étapes, « Changed parser.py » et « Ran pytest ».
+
+### 12.5 Ce que C2 ne touche pas
+
+Vue Details (C3), règle des titres, données du pont, prompt et préfixe : aucun impact attendu, puisque tout se fait dans l'extension.
+
+### 12.6 Questions
+
+- **Q-C2-1, Undo d'un tour plus ancien** : comparer le fichier à son état au début du message suivant (avec la limite de 12.3, point 4), ou Undo sur le dernier tour seulement ?
+- **Q-C2-2, repli** : le gabarit proposé (chaîne de points de 5 px sur un filet, « See the N steps › », sans fond), et le plafond de 12 points, conviennent-ils ?
+- **Q-C2-3, +/− d'une rangée de fichier** : somme des cellules du tour (simple, peut compter deux fois), ou diff net avant le message contre maintenant (exact, une lecture par fichier) ?
+- **Q-C2-4, cellule qui modifie puis relance** : deux étapes (proposé), ou une étape au détail allongé ?
+- **Q-C2-5, rangées de fichier** : sous la réponse, séparées par un filet, sans carte (proposé), ou dans un cadre bordé fin, sans verre ?
+
+### 12.7 Réponses de Yusuf (13/12)
+
+- **Q-C2-1** : Undo sur le dernier tour seulement. Le fichier doit être identique à `fin` et absent de `modifiedOutside`, vérifié au chargement et au clic. Pas d'Undo sur les tours plus anciens : leurs rangées gardent « See ».
+- **Q-C2-2** : gabarit accepté ; « … » au-delà de 12 points.
+- **Q-C2-3** : vrai diff, borné au tour : avant du message contre fin du tour. Pour le dernier tour, la fin est `fin` ; pour un tour plus ancien, c'est le début du message suivant. Pas de somme des cellules, pas de comparaison avec l'état actuel.
+- **Q-C2-4** : deux étapes, « Changed … » puis « Ran … », dans l'ordre du code.
+- **Q-C2-5** : rangées sans cadre, séparées par un filet.
+
+### 12.8 Tests rouges
+
+- Commit `ecd2bd41f`, run `ya-extension` [49108154221](https://github.com/YusufByn/yusagent/actions/runs/49108154221) : e2e 49/55, vrai binaire 22/22.
+- **Les 6 échecs sont attendus** :
+  - les 4 tests de C2 (repli et rangée de fichier, Undo sous condition, fichier créé et instantanés coupés, cellule qui modifie puis relance) ;
+  - les deux tests de C1 qui ouvrent maintenant le repli avant de lire la ligne (`métro fini`, « Arrêter »).
+- **Unitaires** : 6 rouges sur 121 (découpage, `foldDots`, `turnFilePaths`, `fileCounts`, `fileRows`, `stepsLine`).
+- **Sonde** : nouvelle option `within`. Elle limite `userClick` aux boutons sous un sélecteur, pour distinguer l'« Undo » d'une étape de celui d'une rangée de fichier (`webview/ya-probe.ts`, `src/protocol.ts`).
+
+### 12.9 Ce qui est codé
+
+- **Découpage d'une cellule `edit()` + `bash()`** : `cellParts` (`src/ya/steps.ts`).
+  - Il ne concerne qu'une cellule finie, non refusée, qui a des `edits` et des `runs`. Sinon, la cellule reste une seule étape.
+  - L'ordre est celui du premier `edit(` et du premier `bash(` dans le code.
+  - La part « run » est titrée comme une cellule de commande : premier run en erreur, sinon le dernier.
+  - Une exception de la cellule va à la dernière part.
+  - Les deux parts gardent l'id de la cellule. La clé React ajoute `part`.
+  - `stepsLine` compte les parts (`src/ya/turn-state.ts`).
+- **Repli** : `foldDots` (`src/ya/steps.ts`), `StepFold` (`webview/ya-steps.tsx`) et `SimpleWork` (`webview/Chat.tsx`).
+  - Le tour fini est replié par défaut ; l'état reste local au webview.
+  - Points :
+    - `is-done` en `--ya-faint` ;
+    - `is-error` en `--ya-error` ;
+    - `is-hollow` (refusée, non lancée, arrêtée) ;
+    - `is-last` de 7 px, en `--ya-done`, en `--ya-error` (Failed) ou en `--ya-line-strong` (Stopped).
+- **Fichiers du tour**, en trois parties :
+  - modèle pur `src/ya/turn-files.ts` :
+    - chemins dans l'ordre, sans les cellules refusées ni les chemins hors du dossier ;
+    - `fileCounts` : plus longue suite commune de lignes, avec un repli approché au-delà de 4 000 000 cases ;
+  - hôte (`src/chat.ts`) :
+    - `yaTurnFiles` à la fin d'un tour vu en direct ;
+    - `yaEndCounts` quand le message suivant reçoit son point de retour ;
+    - `yaUndoFile` (message webview `yaUndoFile`) ;
+    - `yaUndoOnLastOnly` au départ de chaque tour ;
+  - rangées : `webview/ya-files.tsx` et la CSS dans `webview/ya-screen.css`.
+- **Undo d'une rangée** :
+  - il écrit `before`, ou met le fichier à la corbeille si `before` est `null` (`DiffFiles.write` ou `remove`) ;
+  - `[user-reverted] <chemin>` part avec le message suivant (`Reverts.note`, `src/ya/reverts.ts`) ;
+  - refus au clic (tour en cours, tour plus ancien, instantanés coupés, fichier dans `modifiedOutside`, fichier binaire) : rien n'est écrit, la ligne « Not undone: <chemin> changed since this turn. » s'affiche, et l'Undo quitte la rangée.
+- **See d'une rangée** :
+  - avec les données de l'hôte, `restoreDiff` : avant le message contre maintenant, l'appel existant du ticket 43 ;
+  - sinon, les diffs des cellules dont l'avant est connu (`yaOpenDiff`) ;
+  - sinon, pas de See.
+
+### 12.10 Écarts et limites
+
+- **Tour rejoué, ou agent redémarré** (pas de `rewindTo`) : la rangée n'affiche ni chiffres ni Undo. Elle garde « See » par les diffs de cellule s'ils existent. Les chiffres demandent l'instantané d'avant le message, qui n'est connu que des tours vus en direct.
+- **Dernier tour dont le fichier a changé depuis la fin du tour** (`modifiedOutside`) : pas de chiffres, ni d'Undo. `fin` n'est pas lisible par chemin, et le fichier actuel n'est plus la fin du tour. Les chiffres arrivent au message suivant, avec le début de ce message comme fin du tour (Q-C2-3).
+- **Modification à la main entre deux messages** : elle compte dans le tour d'avant. Cela ne touche que l'affichage des chiffres de ce tour, jamais l'Undo (Q-C2-3).
+- **See** montre l'avant du message contre maintenant, l'appel existant du ticket 43, et non contre la fin du tour : l'API ne rend pas `fin` par chemin. Les chiffres, eux, sont bornés au tour.
+- **Repli** : pas de pastille ni de lueur au dernier point (variante A, §12.1).
+
+### 12.11 Premier run du code et corrections
+
+- Commit `ebc4bf569`, run [49108733570](https://github.com/YusufByn/yusagent/actions/runs/49108733570) : e2e 53/55, vrai binaire 22/22.
+- **Échec 1, attendu, test de PR B (« Done »)** : la cellule du scénario `carte` lance `bash()` puis modifie deux fichiers. Elle compte maintenant pour deux étapes (Q-C2-4). L'attendu passe de « 1 step · 2 files changed » à « 2 steps · 2 files changed ».
+- **Échec 2, vrai défaut : rangée « +0 −0 » au lieu de « +2 −1 »**.
+  - Cause : la fin du tour était lue par `readCurrent`, qui préfère l'éditeur ouvert. Le document laissé ouvert par le « Rejeter » du test précédent n'avait pas encore rechargé le fichier réécrit par l'agent.
+  - Correction : la fin du tour est lue sur disque (`readDisk`), comme `fin`.
+- **Ajout au refus de l'Undo d'une rangée** : il est refusé aussi si le fichier a des modifications non enregistrées dans l'éditeur. `modifiedOutside` compare `fin` au disque, et l'écriture les aurait écrasées.
+
+### 12.12 Contrôle de Yusuf (.vsix 49109186358) : quatre retours
+
+Conformes : repli, rangées de fichier, Undo et Undone, `[user-reverted]`, refus d'Undo (fichier enregistré et non enregistré), tour arrêté en gris, deux étapes pour `edit()` puis `bash()`.
+
+Tests rouges : commit `b256572e5`, run [49116343098](https://github.com/YusufByn/yusagent/actions/runs/49116343098) : 5 unitaires et 3 e2e rouges (e2e 54/57), un par retour, plus « Arrêter » qui clique « See 1 step ». Chaque retour a son test unitaire et son test e2e, avec trois nouveaux scénarios dans l'agent factice : `réécrit à l'identique`, `ajoute des lignes`, `commande arrêtée`.
+
+1. **Fichier sans changement net** : une cellule qui réécrit un fichier à l'identique donnait « calc.py +0 −0 » avec See et Undo, et comptait dans « 1 file changed ».
+   - Correction : `noChange` (`src/ya/turn-files.ts`) repère un fichier qui existait avant, sans ligne ajoutée ni retirée.
+   - Il est écarté à deux niveaux :
+     - modification à l'identique (`FileEdit` à 0/0) ;
+     - diff du tour vide (`Turn.files` de l'hôte à 0/0).
+   - Ce fichier n'a pas de rangée (`turnFilePaths`, `fileRows`) et ne compte pas (`changedFiles`, `src/ya/turn-state.ts`).
+   - Un fichier créé vide reste un changement.
+2. **Commande arrêtée par Stop** : « Ran sleep · error · 4 s » s'affichait en rouge.
+   - Correction : au Stop, l'hôte note les cellules qui tournent. À la fin du tour arrêté, celle qui a fini en erreur (statut `failed` ou run au code non nul) reçoit `stopped: true`. L'étape affiche alors « stopped » en couleur neutre, icône comprise, avec un point creux dans le repli.
+   - Une vraie erreur, finie avant le Stop, reste rouge.
+   - Code : `src/chat.ts`, `cancel` et `yaMarkStopped` ; `stepState` dans `src/ya/steps.ts`.
+   - Pour une cellule qui modifie puis relance, seule la part commande est arrêtée.
+   - **Limites** :
+     - vu en direct seulement : au rejeu, la commande tuée reste « error », car le pont ne dit pas qu'elle a été tuée par l'arrêt ;
+     - une mise à jour de la cellule arrivée après la fin du tour n'est pas marquée.
+3. **Jamais un côté à zéro** : « +2 », « −3 », « +2 −1 », dans les étapes comme dans les rangées. Code : `lineParts`, `linesText` et le composant `LineCounts`.
+4. **Singulier** : « See 1 step » et « Hide 1 step ». Le pluriel garde « See the N steps » (`foldText`).

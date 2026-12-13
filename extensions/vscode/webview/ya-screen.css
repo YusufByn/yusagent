@@ -919,6 +919,202 @@ kbd {
   }
 }
 
+/* Ticket 48 (PR C2, §12.3) : la ligne repliée d'un tour fini, une rangée du gabarit d'une étape :
+   des points de 5 px de la maquette sur un filet de 1 px (`--hair`), le dernier de 7 px à la couleur
+   d'état du tour, sans pulsation (Q-C4) ; « See the N steps » en `--ink2`, une flèche. Pas de fond
+   ni de bordure (variante A, pas la pastille de MixedDone). */
+.ya-fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: calc(var(--ya-u) * 28);
+  margin: 14px 0 6px;
+  padding: 0;
+  border: 0;
+  color: var(--ya-text-2);
+  background: transparent;
+  font: inherit;
+  font-size: calc(var(--ya-u) * 13);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ya-fold:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+.ya-fold:hover .ya-fold-text {
+  text-decoration: underline;
+}
+
+.ya-fold-dots {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--ya-u) * 6);
+}
+
+/* Le filet, d'un point à l'autre, derrière eux. */
+.ya-fold-dots::before {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--ya-u) * 3);
+  left: calc(var(--ya-u) * 2.5);
+  height: 1px;
+  background: var(--ya-hair);
+  content: "";
+}
+
+.ya-fold-dot {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: calc(var(--ya-u) * 5);
+  height: calc(var(--ya-u) * 5);
+  border-radius: 50%;
+  background: var(--ya-faint);
+}
+
+.ya-fold-dot.is-error {
+  background: var(--ya-error);
+}
+
+/* Une étape refusée, jamais lancée ou arrêtée : un point creux. */
+.ya-fold-dot.is-hollow {
+  border: 1px solid var(--ya-faint);
+  background: var(--ya-bg);
+}
+
+.ya-fold-dot.is-last {
+  width: calc(var(--ya-u) * 7);
+  height: calc(var(--ya-u) * 7);
+  background: var(--ya-done);
+}
+
+.ya-fold.is-failed .ya-fold-dot.is-last {
+  background: var(--ya-error);
+}
+
+.ya-fold.is-cancelled .ya-fold-dot.is-last {
+  background: var(--ya-line-strong);
+}
+
+.ya-fold-more {
+  position: relative;
+  padding: 0 2px;
+  color: var(--ya-faint);
+  background: var(--ya-bg);
+  font-size: calc(var(--ya-u) * 11);
+  font-style: normal;
+  line-height: 1;
+}
+
+.ya-fold-more::before {
+  content: "…";
+}
+
+.ya-fold-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ya-fold-chevron {
+  flex: none;
+  width: calc(var(--ya-u) * 11);
+  height: calc(var(--ya-u) * 11);
+  color: var(--ya-faint);
+  transition: transform 0.15s ease;
+}
+
+.ya-fold[aria-expanded="true"] .ya-fold-chevron {
+  transform: rotate(90deg);
+}
+
+.ya-fold + .ya-steps {
+  margin-top: 4px;
+}
+
+/* Ticket 48 (PR C2, §12.3, Q-C2-5) : les fichiers du tour, sous la réponse, sans cadre : un filet
+   `--hair` au-dessus du groupe, une rangée de 28 px de la maquette par fichier (icône de 13 px en
+   `--faint`, nom en `--ink2`, détail « +2 −1 », liens à droite comme ceux d'une étape). */
+.ya-files {
+  margin: 14px 0 4px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--ya-hair);
+  list-style: none;
+}
+
+.ya-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: calc(var(--ya-u) * 28);
+  font-size: calc(var(--ya-u) * 13);
+  line-height: 1.35;
+}
+
+.ya-file-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--ya-u) * 13);
+  height: calc(var(--ya-u) * 13);
+  color: var(--ya-faint);
+}
+
+.ya-file-icon svg {
+  width: calc(var(--ya-u) * 13);
+  height: calc(var(--ya-u) * 13);
+}
+
+.ya-file-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ya-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ya-file-detail {
+  flex: none;
+  color: var(--ya-faint);
+  font-size: calc(var(--ya-u) * 12);
+  white-space: nowrap;
+}
+
+.ya-file-detail .add {
+  color: var(--ya-done-text);
+  font-weight: 600;
+}
+
+.ya-file-detail .del {
+  color: var(--ya-error-text);
+  font-weight: 600;
+}
+
+.ya-file-links {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ya-fold-chevron {
+    transition: none;
+  }
+}
+
 /* Ticket 48 (PR C1, contrôle de Yusuf, point 3) : le code en ligne d'une réponse, comme la maquette
    (MixedDone : texte, fond --soft, bordure fine, rayon de 5 px, mono de 12 px) ; VS Code le teintait
    de `--vscode-textPreformat-foreground` (rouge foncé en clair). */

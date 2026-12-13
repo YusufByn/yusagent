@@ -258,6 +258,9 @@ export type Cell = {
 /** yusAgent (PR 3, C6) : un `bash()` lu par la cellule (`_meta` `_yus/bashRuns` du pont). */
 export type BashRun = { command: string; exitCode: number | null; output: string; durationMs?: number };
 
+/** yusAgent (ticket 48, PR C2) : un fichier d'un tour fini, tel que l'hôte le connaît (voir `Turn.files`). */
+export type TurnFile = { path: string; created?: boolean; added?: number; removed?: number; undo?: "ready" | "done"; diff?: boolean };
+
 /**
  * yusAgent (PR 3, C7) : les `edit()` d'une cellule sur un fichier (contenus ACP `diff` du pont) :
  * chemin absolu, chemin montré, fichier créé, lignes des fragments et leur compte.
@@ -326,6 +329,12 @@ export type TurnItem =
       /** yusAgent (PR 3, C5) : refusée (texte fixe `[permission-denied]`), pas en erreur. */
       declined?: boolean;
       /**
+       * yusAgent (ticket 48, PR C2, retour 2 de Yusuf) : elle tournait quand l'utilisateur a arrêté le
+       * tour (Stop), et elle a fini en erreur à cause de cet arrêt : « stopped », pas « error ». Posé
+       * par l'hôte en direct seulement.
+       */
+      stopped?: boolean;
+      /**
        * yusAgent (ticket 48, PR C) : quand elle a commencé à tourner (`Date.now()` de l'hôte), et `ms`,
        * combien de temps, une fois finie. Mesurées en direct seulement : absentes au rejeu (Q-C6).
        */
@@ -369,6 +378,12 @@ export type TurnHead = {
   ms?: number;
   /** Where the agent goes back to send the prompt again, changed; absent when it cannot (an earlier agent's turn). */
   rewindTo?: string;
+  /**
+   * yusAgent (ticket 48, PR C2) : ce que l'hôte sait des fichiers du tour fini, par chemin relatif :
+   * le vrai diff du tour (avant le message contre la fin du tour), l'Undo depuis l'instantané d'avant
+   * le message (dernier tour seulement), et si le diff du tour peut s'ouvrir (`restoreDiff`).
+   */
+  files?: TurnFile[];
   /**
    * yusAgent (ticket 43, PR 3b) : le tour attend le premier instantané du dossier (`turnStart.snapshot`
    * du pont) ; retiré à la première mise à jour du tour (Q-3b-2).
@@ -766,6 +781,8 @@ export type ProbeInput = {
    * masqué) ; sinon pointeur et souris enfoncés, relâchés, puis `click` sur cet élément.
    */
   userClick?: string;
+  /** Ticket 48 (PR C2) : `userClick` limité aux boutons sous ce sélecteur (deux « Undo » à l'écran). */
+  within?: string;
   /**
    * Ticket 43 (PR 4) : le même clic d'utilisateur sur le panneau du kernel : la pastille d'une liste,
    * ou la ligne d'une variable par son nom.
@@ -847,6 +864,8 @@ export type WebviewMessage =
   | { type: "restorePreview"; id: number }
   /** yusAgent (ticket 43, PR 3b) : le fichier `path` (relatif au dossier) avant le message, contre son état actuel. */
   | { type: "restoreDiff"; id: number; path: string }
+  /** yusAgent (ticket 48, PR C2) : l'Undo d'une rangée de fichier, depuis l'instantané d'avant le message. */
+  | { type: "yaUndoFile"; id: number; path: string }
   /** yusAgent (ticket 43, PR 3b) : la restauration choisie dans le panneau. */
   | { type: "restore"; id: number; files: boolean; conversation: boolean }
   /** yusAgent (ticket 43, PR 3b) : le panneau se ferme sans rien restaurer. */

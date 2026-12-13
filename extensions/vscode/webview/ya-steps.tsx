@@ -5,7 +5,7 @@
 // `src/ya/steps.ts`.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { BashRun } from "../src/protocol";
-import { detailText, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
+import { detailText, foldDots, foldText, lineParts, linesText, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
 import { clock } from "../src/ya/turn-state";
 import { post } from "./vscode";
 
@@ -90,9 +90,32 @@ export function StepLine({ steps, renderItem }: { steps: Step[]; renderItem: (at
             </li>
           );
         }
-        return <ToolStepView key={step.tool.id || `tool ${step.at}`} step={step} seg={seg} />;
+        return <ToolStepView key={`${step.tool.id || `tool ${step.at}`}${step.part ? ` ${step.part}` : ""}`} step={step} seg={seg} />;
       })}
     </ol>
+  );
+}
+
+/**
+ * PR C2 (§12, Q-C2-2) : la ligne repliée d'un tour fini, une rangée du gabarit d'une étape : une chaîne
+ * de points sur un filet (un par étape de cellule ; le dernier à la couleur d'état du tour, Q-C4),
+ * « See the N steps », une flèche. Un clic déplie la ligne ; le texte devient « Hide the N steps ».
+ */
+export function StepFold({ steps, state, open, onToggle }: { steps: Step[]; state: string; open: boolean; onToggle: () => void }) {
+  const dots = foldDots(steps);
+  const count = steps.filter((step) => step.kind === "tool").length;
+  return (
+    <button type="button" className={`ya-fold is-${state}`} aria-expanded={open} onClick={onToggle}>
+      <span className="ya-fold-dots" aria-hidden="true">
+        {dots.map((dot, at) => (
+          <i key={at} className={dot === "more" ? "ya-fold-more" : `ya-fold-dot is-${dot}`} />
+        ))}
+      </span>
+      <span className="ya-fold-text">{foldText(count, open)}</span>
+      <svg className="ya-fold-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </button>
   );
 }
 
@@ -126,22 +149,28 @@ function Detail({ state, detail }: { state: ToolStep["state"]; detail: StepDetai
   if (state === "running") return <span className="ya-step-detail">{detail.since !== undefined && <Clock since={detail.since} />}</span>;
   const text = detailText(detail, state);
   if (!text) return null;
-  if (!detail.lines || detail.error) return <span className="ya-step-detail">{text}</span>;
-  // « +2 −1 » : l'ajout en vert, le retrait en rouge (couleurs de C1), les autres parties autour.
-  const lines = `+${detail.lines.added}${detail.lines.created ? "" : ` −${detail.lines.removed}`}`;
+  const lines = detail.lines ? linesText(detail.lines) : "";
+  if (!detail.lines || !lines || detail.error) return <span className="ya-step-detail">{text}</span>;
+  // « +2 −1 » : l'ajout en vert, le retrait en rouge (couleurs de C1), les autres parties autour ;
+  // jamais un côté à zéro (retour 3 du contrôle de C2).
   const [before, after] = text.split(lines);
   return (
     <span className="ya-step-detail">
       {before}
-      <span className="add">+{detail.lines.added}</span>
-      {!detail.lines.created && (
-        <>
-          {" "}
-          <span className="del">−{detail.lines.removed}</span>
-        </>
-      )}
+      <LineCounts {...lineParts(detail.lines)} />
       {after}
     </span>
+  );
+}
+
+/** « +2 −1 », « +2 », « −3 » : l'ajout en vert, le retrait en rouge (étapes et rangées de fichier). */
+export function LineCounts({ added, removed }: { added?: number; removed?: number }) {
+  return (
+    <>
+      {added !== undefined && <span className="add">+{added}</span>}
+      {added !== undefined && removed !== undefined && " "}
+      {removed !== undefined && <span className="del">−{removed}</span>}
+    </>
   );
 }
 

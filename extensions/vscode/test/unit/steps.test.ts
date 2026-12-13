@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
-import { detailText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps } from "../../src/ya/steps";
+import { cellParts, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -139,4 +139,65 @@ test("turnSteps : cellules et textes jusqu'à la dernière cellule, réflexion h
   );
   assert.equal(answer, 4, "la réponse commence après la dernière cellule");
   assert.deepEqual(turnSteps(turn({ items: [{ kind: "text", text: "salut" }] })), { steps: [], answer: 0 }, "sans cellule : pas de ligne");
+});
+
+test("C2 (Q-C2-4) : une cellule edit() puis bash() donne deux étapes, dans l'ordre du code ; erreur de la relance ou exception sur l'étape de la commande", () => {
+  const runs = (exitCode: number) => [{ command: "pytest -q", exitCode, output: "8 passed\n", durationMs: 2000 }];
+  const code = "await edit('src/parser.py', 'a', 'b')\nr = await bash('pytest -q')";
+  const both = (over: Partial<Tool> = {}) => tool({ id: "c", input: code, cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "ready" } })], runs: runs(0), ...over });
+  const line = (items: TurnItem[]) => turnSteps(turn({ state: "done", items })).steps.filter((step): step is ToolStep => step.kind === "tool");
+  const steps = line([both()]);
+  assert.deepEqual(steps.map((step) => `${step.state} ${step.title}`), ["done Changed parser.py", "done Ran pytest"]);
+  assert.deepEqual(steps.map((step) => step.part), ["edit", "run"], "deux parts de la même cellule");
+  assert.equal(detailText(steps[0].detail), "+2 −1");
+  assert.deepEqual(stepLinks(steps[0].detail), ["See", "Undo"]);
+  assert.equal(detailText(steps[1].detail), "2 s");
+  assert.deepEqual(stepLinks(steps[1].detail), ["Output"]);
+  const reversed = line([both({ input: "r = await bash('pytest -q')\nawait edit('src/parser.py', 'a', 'b')" })]);
+  assert.deepEqual(reversed.map((step) => step.title), ["Ran pytest", "Changed parser.py"], "ordre du code");
+  assert.deepEqual(line([both({ runs: runs(1) })]).map((step) => step.state), ["done", "error"], "relance en erreur : l'étape de la commande");
+  assert.deepEqual(line([both({ status: "failed" })]).map((step) => step.state), ["done", "error"], "exception de la cellule : la dernière étape");
+  const running = turnSteps(turn({ items: [both({ status: "running" })] })).steps;
+  assert.equal(running.length, 1, "en cours : pas encore découpée");
+});
+
+test("foldDots : un point par étape de cellule, le dernier à part ; au-delà de 12, les 11 premiers, « … », le dernier (Q-C2-2)", () => {
+  const items: TurnItem[] = [
+    tool({ id: "a", cell: { kind: "read", files: ["p.py"] } }),
+    { kind: "text", text: "texte" },
+    shell("pytest", { id: "b", runs: [{ command: "pytest", exitCode: 1, output: "", durationMs: 1 }] }),
+    tool({ id: "d", status: "failed", declined: true, cell: { kind: "shell", files: [], command: "rm x" } }),
+    tool({ id: "e", cell: { kind: "read", files: ["q.py"] } }),
+  ];
+  assert.deepEqual(foldDots(turnSteps(turn({ state: "done", items })).steps), ["done", "error", "hollow", "last"]);
+  const many = Array.from({ length: 14 }, (_, at) => tool({ id: `t${at}`, cell: { kind: "read", files: ["p.py"] } }));
+  const dots = foldDots(turnSteps(turn({ state: "done", items: many })).steps);
+  assert.equal(dots.length, 13);
+  assert.deepEqual(dots.slice(10), ["done", "more", "last"]);
+});
+
+test("retour 2 (contrôle de C2) : une commande tuée par Stop est « stopped », neutre ; une vraie erreur reste « error »", () => {
+  const killed = [{ command: "sleep 30", exitCode: -15, output: "", durationMs: 4000 }];
+  assert.equal(stepState(tool({ status: "failed", stopped: true, runs: killed }), false), "stopped");
+  assert.equal(stepState(tool({ status: "done", stopped: true, runs: killed }), false), "stopped");
+  assert.equal(stepState(tool({ status: "failed", runs: killed }), false), "error", "sans arrêt : une vraie erreur");
+  assert.equal(detailText(stepDetail(tool({ status: "failed", stopped: true }), "stopped", false), "stopped"), "stopped");
+  const both = tool({ input: "await edit('a.py', 'x', 'y')\nawait bash('sleep 30')", status: "failed", stopped: true, cell: { kind: "edit", files: ["a.py"] }, edits: [edit()], runs: killed });
+  assert.deepEqual(cellParts(both)?.map((part) => stepState(part.tool, false)), ["done", "stopped"], "la modification reste finie, la commande arrêtée");
+});
+
+test("retour 3 (contrôle de C2) : jamais un côté à zéro : « +2 », « −3 », « +2 −1 »", () => {
+  assert.equal(linesText({ added: 2, removed: 0 }), "+2");
+  assert.equal(linesText({ added: 0, removed: 3 }), "−3");
+  assert.equal(linesText({ added: 2, removed: 1 }), "+2 −1");
+  assert.equal(linesText({ added: 42, removed: 0, created: true }), "+42");
+  assert.equal(detailText({ lines: { added: 2, removed: 0, created: false } }), "+2");
+  assert.equal(detailText({ lines: { added: 0, removed: 3, created: false }, ms: 2000 }), "−3 · 2 s");
+});
+
+test("retour 4 (contrôle de C2) : « See 1 step », « Hide 1 step » ; « See the 4 steps », « Hide the 4 steps »", () => {
+  assert.equal(foldText(1, false), "See 1 step");
+  assert.equal(foldText(1, true), "Hide 1 step");
+  assert.equal(foldText(4, false), "See the 4 steps");
+  assert.equal(foldText(4, true), "Hide the 4 steps");
 });

@@ -296,6 +296,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       case "restoreDiff":
         void this.shown.chat.restoreDiff(message.id, message.path);
         break;
+      case "yaUndoFile":
+        void this.shown.chat.yaUndoFile(message.id, message.path);
+        break;
       case "restore":
         void this.shown.chat.restore(message.id, message.files, message.conversation);
         break;

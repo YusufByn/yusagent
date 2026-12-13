@@ -40,7 +40,8 @@ export type StepDetail = {
   since?: number;
 };
 
-export type ToolStep = { kind: "tool"; at: number; tool: Tool; state: StepState; icon: StepIcon; title: string; detail: StepDetail };
+/** `part` : une cellule qui modifie puis relance donne deux étapes, sa modification et sa commande (PR C2, Q-C2-4). */
+export type ToolStep = { kind: "tool"; at: number; tool: Tool; state: StepState; icon: StepIcon; title: string; detail: StepDetail; part?: "edit" | "run" };
 /** Un texte, une notice ou une compaction sur la ligne, sans symbole. */
 export type ItemStep = { kind: "item"; at: number };
 export type Step = ToolStep | ItemStep;
@@ -97,6 +98,8 @@ function base(path: string): string {
 
 /** L'état d'une cellule dans un tour qui tourne (`running`) ou non. */
 export function stepState(tool: Tool, running: boolean): StepState {
+  // Retour 2 du contrôle de C2 : tuée par l'arrêt du tour (Stop), pas une erreur.
+  if (tool.stopped && !running) return "stopped";
   if (tool.status === "pending") return running ? "waiting" : "unrun";
   if (tool.status === "running") return running ? "running" : "stopped";
   if (tool.status === "failed") return tool.declined ? "declined" : "error";
@@ -202,10 +205,45 @@ export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
       steps.push({ kind: "item", at });
       return;
     }
-    const state = stepState(item, running);
-    steps.push({ kind: "tool", at, tool: item, state, icon: item.cell?.kind ?? "python", title: stepTitle(item, state), detail: stepDetail(item, state, running) });
+    for (const { part, tool } of cellParts(item) ?? [{ part: undefined, tool: item }]) {
+      const state = stepState(tool, running);
+      steps.push({ kind: "tool", at, tool, state, icon: tool.cell?.kind ?? "python", title: stepTitle(tool, state), detail: stepDetail(tool, state, running), ...(part && { part }) });
+    }
   });
   return { steps, answer: last + 1 };
+}
+
+/**
+ * PR C2 (Q-C2-4) : une cellule finie qui modifie des fichiers et lance des commandes donne deux
+ * étapes, sa modification puis sa commande, dans l'ordre du code (premier `edit(` contre premier
+ * `bash(`). Chaque part garde la même cellule (son id : diff et « Rejeter ») ; la commande titrée
+ * comme une cellule de commande (premier run en erreur, sinon le dernier) ; une exception de la
+ * cellule va à la dernière part. Une cellule qui tourne encore, ou refusée : une seule étape.
+ */
+export function cellParts(tool: Tool): { part: "edit" | "run"; tool: Tool }[] | undefined {
+  if ((tool.status !== "done" && tool.status !== "failed") || tool.declined) return undefined;
+  const runs = tool.runs ?? [];
+  if (!tool.edits?.length || runs.length === 0) return undefined;
+  const editAt = tool.input.search(/(?<![\w.])edit\(/);
+  const runAt = tool.input.search(/(?<![\w.])bash\(/);
+  const shown = runs.find(failedRun) ?? runs[runs.length - 1];
+  const edit: Tool = { ...tool, status: "done", runs: undefined, output: undefined, ms: undefined, stopped: undefined };
+  const run: Tool = { ...tool, status: "done", edits: undefined, cell: { kind: "shell", files: [], command: shown.command.trim() } };
+  const parts: { part: "edit" | "run"; tool: Tool }[] =
+    runAt >= 0 && (editAt < 0 || runAt < editAt) ? [{ part: "run", tool: run }, { part: "edit", tool: edit }] : [{ part: "edit", tool: edit }, { part: "run", tool: run }];
+  if (tool.status === "failed") parts[1] = { ...parts[1], tool: { ...parts[1].tool, status: "failed" } };
+  return parts;
+}
+
+/** PR C2 : les points du repli d'un tour fini, un par étape de cellule ; le dernier à la couleur du tour (Q-C4). */
+export type FoldDot = "done" | "error" | "hollow" | "more" | "last";
+
+/** Au-delà de 12 points, les 11 premiers, « … », puis le dernier (Q-C2-2). */
+export function foldDots(steps: Step[]): FoldDot[] {
+  const tools = steps.filter((step): step is ToolStep => step.kind === "tool");
+  if (tools.length === 0) return [];
+  const head = tools.slice(0, -1).map((step): FoldDot => (step.state === "error" ? "error" : step.state === "done" ? "done" : "hollow"));
+  return [...(head.length > 11 ? [...head.slice(0, 11), "more" as const] : head), "last"];
 }
 
 /**
@@ -222,9 +260,28 @@ export function detailText(detail: StepDetail, state: StepState = "done"): strin
   const head: string[] = [];
   if (detail.range) head.push(`lines ${detail.range[0]} to ${detail.range[1]}`);
   if (detail.error) head.push("error");
-  if (detail.lines) head.push(`+${detail.lines.added}${detail.lines.created ? "" : ` −${detail.lines.removed}`}`);
+  if (detail.lines && linesText(detail.lines)) head.push(linesText(detail.lines));
   if (detail.ms !== undefined) head.push(shortTime(detail.ms));
   return head.join(" · ");
+}
+
+/**
+ * Les lignes changées : « +2 −1 », et jamais un côté à zéro (retour 3 du contrôle de C2) : « +2 »,
+ * « −3 » ; un fichier créé, ses ajouts seuls. Les parties, pour colorer l'ajout et le retrait.
+ */
+export function lineParts(lines: { added: number; removed: number; created?: boolean }): { added?: number; removed?: number } {
+  return { ...(lines.added > 0 && { added: lines.added }), ...(!lines.created && lines.removed > 0 && { removed: lines.removed }) };
+}
+
+export function linesText(lines: { added: number; removed: number; created?: boolean }): string {
+  const parts = lineParts(lines);
+  return [parts.added !== undefined && `+${parts.added}`, parts.removed !== undefined && `−${parts.removed}`].filter(Boolean).join(" ");
+}
+
+/** Le texte du repli : « See the 4 steps », « Hide the 4 steps » ; au singulier, « See 1 step » (retour 4 du contrôle de C2). */
+export function foldText(count: number, open: boolean): string {
+  const verb = open ? "Hide" : "See";
+  return count === 1 ? `${verb} 1 step` : `${verb} the ${count} steps`;
 }
 
 /** Variante A (13/12) : les liens courts d'une étape, à droite : « See », « Undo » puis « Undone », « Output » ou « Hide ». */

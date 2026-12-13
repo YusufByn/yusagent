@@ -34,7 +34,8 @@ import { BashRuns, exitMeta, FileEdits, SEP } from "./ya-cells"; // yusAgent (PR
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
 import { ViewContext } from "./ya-state"; // yusAgent (ticket 48, PR C)
-import { StepLine } from "./ya-steps"; // yusAgent (ticket 48, PR C, C1)
+import { FileRows } from "./ya-files"; // yusAgent (ticket 48, PR C2)
+import { StepFold, StepLine } from "./ya-steps"; // yusAgent (ticket 48, PR C, C1 ; C2 : repli)
 import { turnSteps } from "../src/ya/steps"; // yusAgent (ticket 48, PR C, C1)
 import { Markdown } from "./Markdown";
 import { MentionText } from "./mentions";
@@ -649,17 +650,22 @@ function CompactionMark({ compaction }: { compaction: Compaction }) {
 /** A turn's items, each run of cells in a row gathered: anything else between two cells, a thought too, ends a run. */
 /**
  * yusAgent (ticket 48, PR C, C1) : la vue Simple d'un tour : ses étapes sur la ligne (`ya-steps.tsx`),
- * puis sa réponse, ce qui suit la dernière cellule ; la réflexion n'y est pas (Q-C1).
+ * puis sa réponse, ce qui suit la dernière cellule ; la réflexion n'y est pas (Q-C1). PR C2 (§12) :
+ * le tour fini replie sa ligne (« See the N steps », dépliable), et ses fichiers suivent la réponse.
  */
 function SimpleWork({ turn, running }: { turn: Turn; running: boolean }) {
   const { steps, answer } = turnSteps(turn);
+  const [open, setOpen] = useState(false);
   const item = (at: number) => (
     <Item key={at} item={turn.items[at]} running={running} streaming={running && at === turn.items.length - 1} />
   );
+  const folded = !running && steps.length > 0;
   return (
     <>
-      {steps.length > 0 && <StepLine steps={steps} renderItem={item} />}
+      {folded && <StepFold steps={steps} state={turn.state} open={open} onToggle={() => setOpen(!open)} />}
+      {steps.length > 0 && (!folded || open) && <StepLine steps={steps} renderItem={item} />}
       {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" ? item(at) : null))}
+      {!running && <FileRows turn={turn} />}
     </>
   );
 }

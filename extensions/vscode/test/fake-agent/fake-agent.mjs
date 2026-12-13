@@ -214,6 +214,88 @@ async function onPrompt(id, text) {
       // Deux lignes (saut de ligne forcé), du code en ligne sur chacune (contrôle de Yusuf : pastilles qui se touchaient).
       chunk("Le correctif : `parse()` ignore les lignes vides.  \nLe test `test_parse_empty` le vérifie.");
       return finish(id);
+    // Ticket 48 (PR C2) : une cellule qui modifie un fichier puis relance une commande (Q-C2-4).
+    case "modifie et relance": {
+      const cwd = process.cwd();
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "parser.py"), "for line in text.splitlines():\n    if line.strip():\n        items.append(line)\n");
+      const code = "await edit('src/parser.py', '    items.append(line)\\n', '    if line.strip():\\n        items.append(line)\\n')\nr = await bash('pytest -q')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-er", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-er",
+        status: "completed",
+        content: [
+          { type: "content", content: { type: "text", text: `Edited ${cwd}/src/parser.py` } },
+          { type: "diff", path: `${cwd}/src/parser.py`, oldText: "    items.append(line)\n", newText: "    if line.strip():\n        items.append(line)\n", _meta: { "_yus/startLine": 2, "_yus/startColumn": 0 } },
+        ],
+        _meta: { "_yus/bashRuns": [{ command: "pytest -q", exitCode: 0, output: "........\n8 passed\n", durationMs: 2000 }] },
+      });
+      chunk("Corrigé et relancé.");
+      return finish(id);
+    }
+    // Ticket 48 (PR C2) : une cellule qui crée un fichier (Undo depuis l'instantané : à la corbeille).
+    case "crée un fichier": {
+      const cwd = process.cwd();
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "neuf.py"), "un\ndeux\n");
+      const code = "await edit('src/neuf.py', '', 'un\\ndeux\\n')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-cr", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-cr",
+        status: "completed",
+        content: [{ type: "diff", path: `${cwd}/src/neuf.py`, newText: "un\ndeux\n", _meta: { "_yus/startLine": 1, "_yus/startColumn": 0 } }],
+      });
+      chunk("Fichier créé.");
+      return finish(id);
+    }
+    // Retour 1 de Yusuf (contrôle de C2) : une cellule qui réécrit un fichier à l'identique (déjà corrigé).
+    case "réécrit à l'identique": {
+      const cwd = process.cwd();
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "calc.py"), "x = 1\n");
+      const code = "await edit('src/calc.py', 'x = 1\\n', 'x = 1\\n')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-id", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-id",
+        status: "completed",
+        content: [{ type: "diff", path: `${cwd}/src/calc.py`, oldText: "x = 1\n", newText: "x = 1\n", _meta: { "_yus/startLine": 1, "_yus/startColumn": 0 } }],
+      });
+      chunk("Rien à changer.");
+      return finish(id);
+    }
+    // Retour 3 de Yusuf : deux lignes ajoutées à un fichier existant, aucune retirée.
+    case "ajoute des lignes": {
+      const cwd = process.cwd();
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "notes.py"), "a = 1\nb = 2\nc = 3\n");
+      const code = "await edit('src/notes.py', 'a = 1\\n', 'a = 1\\nb = 2\\nc = 3\\n')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-aj", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-aj",
+        status: "completed",
+        content: [{ type: "diff", path: `${cwd}/src/notes.py`, oldText: "a = 1\n", newText: "a = 1\nb = 2\nc = 3\n", _meta: { "_yus/startLine": 1, "_yus/startColumn": 0 } }],
+      });
+      chunk("Lignes ajoutées.");
+      return finish(id);
+    }
+    // Retour 2 de Yusuf : une commande tuée par Stop ; le pont la rend en erreur (code de sortie du signal).
+    case "commande arrêtée": {
+      const code = "await bash('sleep 30')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-sl", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      await new Promise((resolve) => (cancelled = resolve));
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-sl",
+        status: "failed",
+        content: [{ type: "content", content: { type: "text", text: "KeyboardInterrupt" } }],
+        _meta: { "_yus/bashRuns": [{ command: "sleep 30", exitCode: -15, output: "", durationMs: 4000 }] },
+      });
+      return respond(id, { stopReason: "cancelled" });
+    }
     case "métro":
       return metroTurn(id, false);
     case "métro fini":
@@ -848,13 +930,16 @@ function onMessage(message) {
     // Ticket 43 (PR 3b) : l'aperçu et la restauration des instantanés
     // (`crates/pa-daemon/src/acp/ya_turns/checkpoints.rs`), de la forme du pont. `scenario.restorePreview`
     // remplace l'aperçu ; avec `path`, le fichier avant le message (`scenario.restoreBefore[path]`).
-    case "_yus/session/restore_preview":
+    // Ticket 48 (PR C2) : `restorePreview` et `restoreBefore` relus à chaque appel, pour qu'un test les
+    // change entre deux demandes (fichier changé depuis la fin du tour).
+    case "_yus/session/restore_preview": {
+      const live = dir && existsSync(join(dir, "scenario.json")) ? JSON.parse(readFileSync(join(dir, "scenario.json"), "utf8")) : scenario;
       if (typeof params?.path === "string") {
-        return respond(id, scenario.restoreBefore?.[params.path] ?? { before: `${params.path} before\n`, binary: false });
+        return respond(id, live.restoreBefore?.[params.path] ?? { before: `${params.path} before\n`, binary: false });
       }
       return respond(
         id,
-        scenario.restorePreview ?? {
+        live.restorePreview ?? {
           available: true,
           files: [
             { status: "M", path: "a.txt" },
@@ -864,6 +949,7 @@ function onMessage(message) {
           uncovered: [],
         },
       );
+    }
     case "_yus/session/restore":
       return respond(id, { restored: params?.files ? ["a.txt", "new.txt"] : [], uncovered: [] });
     case "session/cancel":
