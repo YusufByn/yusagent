@@ -715,6 +715,36 @@ Décompte du ticket 32 (commentaire de la PR #88) : 0 échec sur 76 exécutions 
 
 Si ce test retombe avec le même symptôme : relancer son job une fois, seul et sans push, et noter le run ici et dans la PR.
 
+## Instabilité probable : `check_launch_env.py`, contrôle de cycle de vie (YA-10, ticket 48)
+
+`scripts/check_launch_env.py`, étape « Run the rust lifecycle checks » du shard 1/8 de `ci.yml`. Le script n'est pas touché par la PR (extension VS Code et doc seulement).
+
+| Run | Commit | Tentative | Résultat |
+|---|---|---|---|
+| 49031319542 | `3cf57ce6b` (`ya-48-design-c`, PR #104), 12/12/2026 | 1 | échec du shard 1/8 à l'étape des contrôles de cycle de vie |
+| 49031319542 | `3cf57ce6b` | 2 (relance demandée par Yusuf) | réussi, aucun changement de code |
+
+**Symptôme** : reçu `launch_env.json` (artefact `lifecycle-check-receipts-attempt-1`) à `verified: false`, `primary_error: [Errno 3] No such process`. Le journal en ligne s'arrête 1 min 30 avant la fin de l'étape.
+
+**Hypothèse, non vérifiée** : `os.kill(pid, signal.SIGKILL)` (`scripts/check_launch_env.py:157`) vise un worker déjà parti, ou un autre appel de signal tombe sur un processus fini. Ce serait une course sur le relancement automatique du worker.
+
+Si ce contrôle retombe avec le même symptôme : relancer le shard une fois, et noter le run ici.
+
+## Instabilité probable : `interactive_daemon_e2e`, deux envois à la suite (YA-10, ticket 48)
+
+`crates/pa-cli/tests/interactive_daemon_e2e.rs`, test `tui_two_back_to_back_submits_reach_the_daemon_in_order` (assert en `:5160`), shard 4/8 de `ci.yml`. Test d'upstream, non touché par la PR.
+
+| Run | Commit | Tentative | Résultat |
+|---|---|---|---|
+| 49031319542 | `3cf57ce6b` (`ya-48-design-c`, PR #104), 12/12/2026 | 1 | échec du shard 4/8 |
+| 49031319542 | `3cf57ce6b` | 2 (relance demandée par Yusuf) | réussi, aucun changement de code |
+
+**Symptôme** : « the queued second turn rendered: » à `:5160`. Les frames montrent la première réponse, pas la seconde (« second scripted reply »).
+
+**Hypothèse, non vérifiée** : le second tour, envoyé sans attendre (`:5141-5148`), n'a pas fini de s'afficher dans le délai de `WaitIdle` (30 s), ou l'état « idle » est vu entre les deux tours.
+
+Si ce test retombe avec le même symptôme : relancer le shard une fois, et noter le run ici.
+
 ## CI : comparaison de frames avec le binaire TS (YA-01)
 
 Le shard 1 de `ci.yml` téléchargeait la release `v0.9.8` depuis `${GITHUB_REPOSITORY}`. Le fork n'a pas de release, l'étape échouait et faisait échouer tout le shard.
