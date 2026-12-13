@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
-import { detailText, program, readRange, shortTime, stepDetail, stepState, stepTitle, turnSteps } from "../../src/ya/steps";
+import { detailText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -85,27 +85,36 @@ test("readRange : numéros de la première et de la dernière ligne rendues par 
   assert.equal(readRange(read('print(read("a.py"), read("b.py"))', numbered)), undefined, "deux read() : pas de plage");
 });
 
-test("stepDetail et detailText : textes de la maquette, durée seule pour une commande réussie (Q-C2), pas d'Undo pendant le tour (Q-C3)", () => {
+test("stepDetail, detailText et stepLinks : variante A (13/12) : détail court en minuscules, liens courts à droite, pas d'Undo pendant le tour (Q-C3)", () => {
   const read = tool({ input: 'print(read("p.py", 30, 31))', output: "    30\ta\n    60\tb\n", cell: { kind: "read", files: ["p.py"] }, ms: 300 });
-  assert.equal(detailText(stepDetail(read, "done", true)), "Lines 30 to 60");
+  assert.equal(detailText(stepDetail(read, "done", true)), "lines 30 to 60");
+  assert.deepEqual(stepLinks(stepDetail(read, "done", true)), []);
   const failed = shell("pytest", { runs: [{ command: "pytest", exitCode: 1, output: "FAILED\n", durationMs: 2100 }] });
-  assert.equal(detailText(stepDetail(failed, "error", true)), "Ended with an error · 2 s | Show output");
+  assert.equal(detailText(stepDetail(failed, "error", true)), "error · 2 s");
+  assert.deepEqual(stepLinks(stepDetail(failed, "error", true)), ["Output"]);
+  assert.deepEqual(stepLinks(stepDetail(failed, "error", true), true), ["Hide"], "sortie ouverte : « Hide »");
   const passed = shell("pytest -q", { runs: [{ command: "pytest -q", exitCode: 0, output: "8 passed\n", durationMs: 31_800 }] });
-  assert.equal(detailText(stepDetail(passed, "done", false)), "32 s | Show output");
+  assert.equal(detailText(stepDetail(passed, "done", false)), "32 s", "commande réussie : sa durée seule (Q-C2)");
+  assert.deepEqual(stepLinks(stepDetail(passed, "done", false)), ["Output"]);
   const changed = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "ready" } })] });
-  assert.equal(detailText(stepDetail(changed, "done", true)), "+2 −1 lines | See changes", "pendant le tour : pas d'Undo");
-  assert.equal(detailText(stepDetail(changed, "done", false)), "+2 −1 lines | See changes Undo", "tour fini : Undo");
+  assert.equal(detailText(stepDetail(changed, "done", true)), "+2 −1");
+  assert.deepEqual(stepLinks(stepDetail(changed, "done", true)), ["See"], "pendant le tour : pas d'Undo");
+  assert.deepEqual(stepLinks(stepDetail(changed, "done", false)), ["See", "Undo"], "tour fini : Undo");
   const blocked = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "blocked", reason: "x" } })] });
-  assert.equal(detailText(stepDetail(blocked, "done", false)), "+2 −1 lines", "avant introuvable : ni diff ni Undo");
+  assert.deepEqual(stepLinks(stepDetail(blocked, "done", false)), [], "avant introuvable : ni See ni Undo");
   const checking = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "checking" } })] });
-  assert.equal(detailText(stepDetail(checking, "done", false)), "+2 −1 lines", "avant de la cellule pas encore retrouvé : ni diff ni Undo");
+  assert.deepEqual(stepLinks(stepDetail(checking, "done", false)), [], "avant de la cellule pas encore retrouvé : ni See ni Undo");
   const undone = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "reverted" } })] });
-  assert.equal(detailText(stepDetail(undone, "done", false)), "+2 −1 lines | See changes Undone");
+  assert.deepEqual(stepLinks(stepDetail(undone, "done", false)), ["See", "Undone"]);
   const created = tool({ cell: { kind: "write", files: ["neuf.txt"] }, edits: [edit({ created: true, added: 42, removed: 0, revert: { state: "ready" } })] });
-  assert.equal(detailText(stepDetail(created, "done", true)), "+42 lines | See changes");
+  assert.equal(detailText(stepDetail(created, "done", true)), "+42");
   assert.deepEqual(stepDetail(tool({ status: "running", started: 5 }), "running", true), { since: 5 });
   const replayed = tool({ status: "failed", cell: { kind: "python", files: [] } });
-  assert.equal(detailText(stepDetail(replayed, "error", false)), "Ended with an error", "au rejeu : pas de durée de cellule (Q-C6)");
+  assert.equal(detailText(stepDetail(replayed, "error", false)), "error", "au rejeu : pas de durée de cellule (Q-C6)");
+  assert.equal(detailText({}, "waiting"), "waiting for you");
+  assert.equal(detailText({}, "declined"), "declined");
+  assert.equal(detailText({}, "unrun"), "not run");
+  assert.equal(detailText({}, "stopped"), "stopped");
 });
 
 test("shortTime : dixièmes sous la seconde, secondes, minutes", () => {

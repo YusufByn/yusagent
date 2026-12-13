@@ -365,7 +365,10 @@ const tests: [string, () => Promise<void>][] = [
       await shows(BOX, "boîte de permission");
       // PR 3, défaut 3 : la carte attend l'accord, elle ne tourne pas. Ticket 48 (PR C, C1) : en Simple,
       // l'étape de la ligne dit « Waiting for you » (« Awaiting permission » reste en Details).
-      const waiting = await shows("Waiting for you", "étape en attente d'accord");
+      // Variante A (13/12) : « waiting for you », icône à la couleur d'attente.
+      const waiting = await shows("waiting for you", "étape en attente d'accord");
+      const [pendingIcon] = await look({ selector: ".ya-step.is-waiting .ya-step-icon", style: ["color"], colors: ["--ya-wait-text"] });
+      assert.equal(pendingIcon.style.color, pendingIcon.colors["--ya-wait-text"], "icône de l'étape en attente à la couleur d'attente");
       // Ticket 43 (PR 4) : sans le titre du panneau du kernel replié (« Running servers », `Kernel.tsx`).
       assert.ok(!waiting.replaceAll("Running servers", "").includes("Running"), "pas de « Running » avant l'accord");
       await post({ type: "cancel" });
@@ -375,7 +378,7 @@ const tests: [string, () => Promise<void>][] = [
       const answer = frames.findIndex((frame) => frame.id === "ya-permission-1");
       assert.ok(cancel >= 0 && answer > cancel, "session/cancel puis la réponse");
       assert.deepEqual(frames[answer], { jsonrpc: "2.0", id: "ya-permission-1", result: { outcome: { outcome: "cancelled" } } });
-      const after = await shows("Not run", "carte jamais lancée après Arrêter");
+      const after = await shows("not run", "carte jamais lancée après Arrêter");
       assert.ok(!after.includes(BOX), "boîte fermée");
       assert.ok(!after.includes("Demande d'autorisation"), "plus de ligne d'attente");
     },
@@ -1472,63 +1475,119 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "ticket 48 (PR C, C1) : la ligne des étapes en Simple pendant le tour (MixedWorking) : symboles, titres, détails, segment en pointillés jusqu'à l'étape en cours, texte de l'agent sans symbole, réflexion masquée ; Details garde l'ancien rendu",
+    "ticket 48 (PR C1, variante A du 13/12) : la ligne des étapes en Simple pendant le tour : une ligne par étape (icône, titre, détail, liens à droite), filet de 1 px, point qui pulse pour l'étape en cours, texte de l'agent sans icône, réflexion masquée ; ellipse du titre en panneau étroit ; sombre et clair ; Details garde l'ancien rendu",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
       await post({ type: "send", text: "métro", images: [] });
       try {
-        const steps = await look({ selector: ".turn ol.ya-steps > li.ya-step", style: ["padding-left"] }, 5);
+        const steps = await look({ selector: ".turn ol.ya-steps > li.ya-step" }, 5);
         assert.equal(steps.length, 5, "4 cellules et 1 texte sur la ligne");
-        for (const step of steps) await assertScaled(step.style["padding-left"], 34, "retrait de l'étape (34 px de la maquette)");
         const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
         assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Running pytest"], "titres (Q3), programme seul");
-        // « See changes » une fois l'avant de la cellule retrouvé (lecture du fichier, asynchrone).
-        await look({ selector: ".ya-step .ya-step-detail", text: "See changes" });
+        // « See » une fois l'avant de la cellule retrouvé (lecture du fichier, asynchrone).
+        await look({ selector: ".ya-step .ya-step-links", text: "See" });
         const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
-        assert.equal(details[0].content, "Lines 30 to 60", "plage lue dans la sortie de read()");
-        assert.equal(details[1].content, "Ended with an error · 2 s | Show output", "commande sortie en erreur, durée de son bash()");
-        assert.equal(details[2].content, "+2 −1 lines | See changes", "modification, sans Undo pendant le tour (Q-C3)");
-        assert.match(details[3].content, /^0:\d\d so far$/, `étape en cours : ${details[3].content}`);
+        assert.equal(details[0].content, "lines 30 to 60", "plage lue dans la sortie de read()");
+        assert.equal(details[1].content, "error · 2 s", "commande sortie en erreur, durée de son bash()");
+        assert.equal(details[2].content, "+2 −1", "modification");
+        assert.match(details[3].content, /^0:\d\d$/, `étape en cours : sa durée seule, sans « so far » (${details[3].content})`);
+        // Une ligne par étape : icône, titre, détail et liens sur la même ligne, de 28 px de la maquette.
+        const rows = await look({ selector: ".ya-step .ya-step-row" }, 4);
+        assert.equal(rows.length, 4, "une ligne par cellule");
+        for (const [at, row] of rows.entries()) await assertScaled(row.rect.height, 28, `ligne ${at + 1} (28 px de la maquette)`, 1);
+        const links = await look({ selector: ".ya-step .ya-step-links" }, 2);
+        assert.deepEqual(links.map((link) => link.content), ["Output", "See"], "liens courts : Output (commande en erreur), See (modification) ; pas d'Undo pendant le tour (Q-C3)");
+        for (const [at, part] of [...titles, ...details, ...links].entries()) {
+          const row = rows.find((candidate) => part.rect.top >= candidate.rect.top - 0.5 && part.rect.bottom <= candidate.rect.bottom + 0.5);
+          assert.ok(row, `élément ${at + 1} (« ${part.content} ») dans une seule ligne`);
+        }
+        for (const link of links) {
+          const row = rows.find((candidate) => link.rect.top >= candidate.rect.top - 0.5 && link.rect.bottom <= candidate.rect.bottom + 0.5)!;
+          assert.ok(Math.abs(link.rect.right - row.rect.right) <= 1, `liens alignés à droite (${link.rect.right.toFixed(1)} contre ${row.rect.right.toFixed(1)})`);
+        }
+        assert.ok(details[0].rect.left >= titles[0].rect.right && details[0].rect.left - titles[0].rect.right <= 10, "détail juste après le titre");
+        const [titleSize] = await look({ selector: ".ya-step .ya-step-title", style: ["font-size"] });
+        await assertScaled(titleSize.style["font-size"], 13, "titre d'étape (13 px de la maquette)");
+        await assertScaled((await look({ selector: ".ya-step .ya-step-detail", style: ["font-size"] }))[0].style["font-size"], 12, "détail d'étape (12 px de la maquette)");
+        await assertScaled((await look({ selector: ".ya-step .ya-step-links button", style: ["font-size"] }))[0].style["font-size"], 12, "lien (12 px de la maquette)");
+        // Texte de l'agent entre deux étapes, sans icône ; plus de rond, de carré ni de matrice.
         const [text] = await look({ selector: ".ya-step.is-text" });
         assert.equal(text.content, "Le test échoue sur les lignes vides.", "texte de l'agent sur la ligne (Q-C1)");
-        assert.equal((await lookNow({ selector: ".ya-step.is-text .ya-step-node" })).length, 0, "texte sans symbole");
+        assert.equal((await lookNow({ selector: ".ya-step.is-text .ya-step-icon" })).length, 0, "texte sans icône");
         assert.equal((await lookNow({ selector: ".turn .thought" })).length, 0, "réflexion masquée en Simple (Q-C1)");
         assert.equal((await lookNow({ selector: ".turn .call-head" })).length, 0, "plus de cartes « Ran N Python cells » en Simple");
-        // Symboles : finie (disque d'encre de 18 px), erreur (anneau de 2 px), en cours (carré de 26 px).
-        const nodes = await look({ selector: ".ya-step .ya-step-node", style: ["background-color", "border-top-width", "border-top-color", "border-top-left-radius"], colors: ["--ya-ink", "--ya-error"] }, 4);
-        for (const [at, node] of nodes.entries()) await assertScaled(node.rect.width, at === 3 ? 26 : 18, `symbole ${at + 1} (${at === 3 ? 26 : 18} px de la maquette)`, 0.5);
-        const [titleSize] = await look({ selector: ".ya-step .ya-step-title", style: ["font-size"] });
-        await assertScaled(titleSize.style["font-size"], 14.5, "titre d'étape (14,5 px de la maquette)");
-        const [detailSize] = await look({ selector: ".ya-step .ya-step-detail", style: ["font-size"] });
-        await assertScaled(detailSize.style["font-size"], 12.5, "détail d'étape (12,5 px de la maquette)");
-        const [icon] = await look({ selector: ".ya-step .ya-step-node.is-done svg" });
-        await assertScaled(icon.rect.width, 11, "icône d'étape (11 px de la maquette)", 0.5);
-        assert.equal(nodes[0].style["background-color"], nodes[0].colors["--ya-ink"], "étape finie : disque d'encre");
-        assert.equal(nodes[1].style["border-top-width"], "2px", "erreur : anneau de 2 px");
-        assert.equal(nodes[1].style["border-top-color"], nodes[1].colors["--ya-error"], "erreur : anneau rouge-orangé");
-        assert.equal(nodes[3].style["border-top-left-radius"], "8px", "en cours : carré à coins de 8 px");
-        const classes = await probeInput({ look: [{ selector: ".ya-step .ya-step-node.is-done" }, { selector: ".ya-step .ya-step-node.is-error" }, { selector: ".ya-step .ya-step-node.is-running" }] });
-        assert.deepEqual(classes?.looks?.map((found) => found.items.length), [2, 1, 1], "deux finies, une en erreur, une en cours");
-        const [error] = await look({ selector: ".ya-step .ya-step-error", colors: ["--ya-error-text"], style: ["color", "font-weight"] });
-        assert.equal(error.content, "Ended with an error");
-        assert.equal(error.style.color, error.colors["--ya-error-text"], "« Ended with an error » en rouge-orangé");
-        // Segments : pleins entre étapes finies, en pointillés vers l'étape en cours ; aucun sous la dernière.
-        const segs = await look({ selector: ".ya-step .ya-step-seg", style: ["width", "left"] }, 4);
-        assert.equal(segs.length, 4, "un segment sous chaque étape sauf la dernière");
-        for (const seg of segs) assert.equal(seg.style.width, "2px", "segment de 2 px");
-        // Le segment reste centré sous le symbole (contrôle de Yusuf, point 1 : symboles à l'échelle du texte).
-        const center = nodes[0].rect.left + nodes[0].rect.width / 2;
-        assert.ok(Math.abs(segs[0].rect.left + segs[0].rect.width / 2 - center) <= 0.5, `segment centré sous le symbole (${(segs[0].rect.left + 1).toFixed(2)} contre ${center.toFixed(2)})`);
-        const live = await lookNow({ selector: ".ya-step .ya-step-seg.is-live" });
-        assert.equal(live.length, 1, "un seul segment en pointillés");
-        assert.ok(Math.abs(live[0].rect.top - segs[3].rect.top) < 1, "le segment en pointillés mène à l'étape en cours");
-        // Show output : la sortie de la commande, sous l'étape.
-        await userClicks("Show output");
+        assert.equal((await lookNow({ selector: ".ya-step-node, .ya-step-matrix, .ya-step-seg.is-live" })).length, 0, "plus de rond, de carré, de matrice ni de pointillés");
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          // Icône seule de 13 px, sans rond ni fond plein, en --faint ; rouge-orangé en erreur.
+          const icons = await look({ selector: ".ya-step .ya-step-icon", style: ["color", "border-top-width", "border-top-left-radius"], colors: ["--ya-faint", "--ya-error"] }, 4);
+          const svgs = await look({ selector: ".ya-step .ya-step-icon svg" }, 3);
+          assert.equal(svgs.length, 3, `${theme} : trois icônes (l'étape en cours a son point)`);
+          for (const [at, svg] of svgs.entries()) await assertScaled(svg.rect.width, 13, `${theme} : icône ${at + 1} (13 px de la maquette)`, 0.5);
+          for (const icon of icons) {
+            assert.equal(icon.style["border-top-width"], "0px", `${theme} : icône sans rond`);
+          }
+          assert.equal(icons[0].style.color, icons[0].colors["--ya-faint"], `${theme} : icône en --faint`);
+          assert.equal(icons[1].style.color, icons[1].colors["--ya-error"], `${theme} : icône en erreur en --red-ring`);
+          // Étape en cours : un point de 7 px à la couleur d'état, avec un halo qui pulse ; titre en --ink.
+          const [dot] = await look({ selector: ".ya-step.is-running .ya-step-icon .ya-step-pulse", style: ["background-color", "border-top-left-radius", "animation-name"], colors: ["--ya-st"] });
+          await assertScaled(dot.rect.width, 7, `${theme} : point de l'étape en cours (7 px de la maquette)`, 0.5);
+          assert.equal(dot.style["background-color"], dot.colors["--ya-st"], `${theme} : point à la couleur d'état`);
+          assert.equal(dot.style["animation-name"], "ya-step-pulse", `${theme} : halo qui pulse`);
+          const lineTitles = await look({ selector: ".ya-step .ya-step-title", style: ["color"], colors: ["--ya-text", "--ya-text-2"] }, 4);
+          assert.equal(lineTitles[0].style.color, lineTitles[0].colors["--ya-text-2"], `${theme} : titre en --ink2`);
+          assert.equal(lineTitles[3].style.color, lineTitles[3].colors["--ya-text"], `${theme} : titre de l'étape en cours en --ink`);
+          const lineDetails = await look({ selector: ".ya-step .ya-step-detail", style: ["color", "font-weight"], colors: ["--ya-faint", "--ya-error-text"] }, 4);
+          assert.equal(lineDetails[0].style.color, lineDetails[0].colors["--ya-faint"], `${theme} : détail en --faint`);
+          assert.equal(lineDetails[1].style.color, lineDetails[1].colors["--ya-error-text"], `${theme} : « error · 2 s » en rouge`);
+          assert.equal(lineDetails[1].style["font-weight"], "500", `${theme} : « error · 2 s » de poids 500`);
+          const [link] = await look({ selector: ".ya-step .ya-step-links button", style: ["color"], colors: ["--ya-faint"] });
+          assert.equal(link.style.color, link.colors["--ya-faint"], `${theme} : liens en --faint`);
+          // Filet de 1 px en --hair, centré sous les icônes, de la première à la dernière étape.
+          const segs = await look({ selector: ".ya-step .ya-step-seg", style: ["width", "background-color"], colors: ["--ya-hair"] }, 4);
+          assert.equal(segs.length, 4, `${theme} : un morceau de filet sous chaque étape sauf la dernière`);
+          for (const seg of segs) {
+            assert.equal(seg.style.width, "1px", `${theme} : filet de 1 px`);
+            assert.equal(seg.style["background-color"], seg.colors["--ya-hair"], `${theme} : filet en --hair`);
+          }
+          const center = icons[0].rect.left + icons[0].rect.width / 2;
+          assert.ok(Math.abs(segs[0].rect.left + 0.5 - center) <= 0.5, `${theme} : filet centré sous les icônes (${(segs[0].rect.left + 0.5).toFixed(2)} contre ${center.toFixed(2)})`);
+          const first = icons[0].rect.top + icons[0].rect.height / 2;
+          const last = icons[3].rect.top + icons[3].rect.height / 2;
+          assert.ok(Math.abs(segs[0].rect.top - first) <= 1, `${theme} : le filet part de la première icône`);
+          assert.ok(Math.abs(segs[3].rect.bottom - last) <= 1, `${theme} : le filet finit à la dernière icône (${segs[3].rect.bottom.toFixed(1)} contre ${last.toFixed(1)})`);
+        }
+        await colorTheme("Default Dark Modern", "vscode-dark");
+        // Panneau étroit : le titre se coupe d'une ellipse avant le détail, les liens restent sur la ligne.
+        const [wide] = await look({ selector: ".ya-step .ya-step-title", text: "Changed parser.py" });
+        try {
+          await probeInput({ width: 170 });
+          const narrow = await waitFor(async () => {
+            const [title] = await lookNow({ selector: ".ya-step .ya-step-title", text: "Changed parser.py", style: ["text-overflow", "white-space", "overflow-x"] });
+            return title && title.rect.width < wide.rect.width - 4 ? title : undefined;
+          }, "titre resserré en panneau étroit");
+          assert.equal(narrow.style["text-overflow"], "ellipsis", "titre coupé d'une ellipse");
+          assert.equal(narrow.style["white-space"], "nowrap", "titre sur une ligne");
+          const [detail] = await lookNow({ selector: ".ya-step .ya-step-detail", text: "+2 −1" });
+          assert.ok(detail.rect.left >= narrow.rect.right - 0.5, "le détail vient après le titre coupé");
+          const narrowRows = await look({ selector: ".ya-step .ya-step-row" }, 4);
+          for (const [at, row] of narrowRows.entries()) await assertScaled(row.rect.height, 28, `panneau étroit : ligne ${at + 1} toujours d'une ligne`, 1);
+          const [see] = await lookNow({ selector: ".ya-step .ya-step-links", text: "See" });
+          assert.ok(see.rect.right <= narrowRows[2].rect.right + 0.5, "le lien reste dans la ligne");
+        } finally {
+          await probeInput({ width: null });
+        }
+        // Output : la sortie de la commande, sous l'étape ; le lien devient « Hide ».
+        await userClicks("Output");
         const [output] = await look({ selector: ".ya-step .ya-step-output", style: ["font-family"] });
         assert.match(output.content, /FAILED tests\/test_parser\.py::test_blank_lines/, "sortie de la commande");
         assert.match(output.style["font-family"], /^"?JetBrains Mono"?(,|$)/, "sortie en mono");
+        await look({ selector: ".ya-step .ya-step-links", text: "Hide" });
         // Details : l'ancien rendu jusqu'à C3, la ligne masquée.
         await userClicks("Details");
         await look({ selector: ".turn .call-head" });
@@ -1536,13 +1595,14 @@ const tests: [string, () => Promise<void>][] = [
         await userClicks("Simple");
         await look({ selector: ".turn ol.ya-steps" });
       } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
         await post({ type: "cancel" });
         await idle();
       }
     },
   ],
   [
-    "ticket 48 (PR C, C1) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), segments pleins, Undo une fois le tour fini, réponse hors de la ligne",
+    "ticket 48 (PR C1, variante A du 13/12) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), plus de point en cours, Undo puis Undone une fois le tour fini, réponse hors de la ligne",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
@@ -1552,20 +1612,20 @@ const tests: [string, () => Promise<void>][] = [
       const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
       assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Ran pytest"]);
       const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
-      assert.equal(details[3].content, "32 s | Show output", "commande réussie : sa durée seule (Q-C2)");
-      assert.equal((await lookNow({ selector: ".ya-step .ya-step-seg.is-live" })).length, 0, "aucun segment en pointillés");
-      assert.equal((await lookNow({ selector: ".ya-step .ya-step-node.is-running" })).length, 0, "aucune étape en cours");
+      assert.equal(details[3].content, "32 s", "commande réussie : sa durée seule (Q-C2)");
+      assert.equal((await lookNow({ selector: ".ya-step .ya-step-pulse" })).length, 0, "aucune étape en cours");
       const [answer] = await look({ selector: ".turn .md", text: "les 8 tests passent" });
       assert.equal((await lookNow({ selector: ".ya-steps .md", text: "les 8 tests passent" })).length, 0, "la réponse est hors de la ligne");
       const [list] = await look({ selector: ".turn ol.ya-steps" });
       assert.ok(answer.rect.top >= list.rect.bottom - 0.5, "la réponse vient après la ligne");
-      // Undo, le tour fini : « Rejeter » de la cellule, fichier remis.
+      // Undo, le tour fini : « Rejeter » de la cellule, fichier remis, puis « Undone ».
       const file = join(workspace, "src", "parser.py");
-      await waitFor(async () => (await lookNow({ selector: ".ya-step .ya-step-detail", text: "Undo" })).length === 1, "Undo une fois le tour fini");
-      const [edit] = await look({ selector: ".ya-step .ya-step-detail", text: "See changes" });
-      assert.equal(edit.content, "+2 −1 lines | See changes Undo");
+      await waitFor(async () => (await lookNow({ selector: ".ya-step .ya-step-links", text: "Undo" })).length === 1, "Undo une fois le tour fini");
+      const links = await look({ selector: ".ya-step .ya-step-links" }, 3);
+      assert.deepEqual(links.map((link) => link.content), ["Output", "See Undo", "Output"], "liens : Output, See et Undo, Output");
       await userClicks("Undo");
       await waitFor(() => readFileSync(file, "utf8") === "for line in text.splitlines():\n    items.append(line)\n", "fichier remis par Undo");
+      await look({ selector: ".ya-step .ya-step-links", text: "Undone" });
     },
   ],
   [
@@ -1591,12 +1651,12 @@ const tests: [string, () => Promise<void>][] = [
           assert.match(code.style["font-family"], /^"?JetBrains Mono"?(,|$)/, `${theme} : code en mono`);
           await assertScaled(code.style["font-size"], 12, `${theme} : code en ligne (12 px de la maquette)`);
           // Contrôle de Yusuf (.vsix 49096990107) : les pastilles d'une ligne touchaient celles de la suivante.
-          // Interligne des réponses à 1,6, pastille sans marge verticale (padding 0 4px).
+          // Interligne des réponses à 1,65 (MixedDone), pastille sans marge verticale (padding 0 4px).
           const pills = await look({ selector: ".turn .md :not(pre) > code", style: ["padding-top", "padding-bottom", "padding-left", "padding-right"] });
           assert.equal(pills.length, 2, `${theme} : deux pastilles, une par ligne`);
           assert.deepEqual([pills[0].style["padding-top"], pills[0].style["padding-bottom"], pills[0].style["padding-left"], pills[0].style["padding-right"]], ["0px", "0px", "4px", "4px"], `${theme} : padding 0 4px`);
           const [answer] = await look({ selector: ".turn .md", text: "test_parse_empty", style: ["line-height", "font-size"] });
-          assert.ok(Math.abs(parseFloat(answer.style["line-height"]) - 1.6 * parseFloat(answer.style["font-size"])) <= 0.1, `${theme} : interligne de 1,6 (${answer.style["line-height"]} pour ${answer.style["font-size"]})`);
+          assert.ok(Math.abs(parseFloat(answer.style["line-height"]) - 1.65 * parseFloat(answer.style["font-size"])) <= 0.1, `${theme} : interligne de 1,65 comme MixedDone (${answer.style["line-height"]} pour ${answer.style["font-size"]})`);
           assert.ok(pills[1].rect.top - pills[0].rect.top > 1, `${theme} : les deux pastilles sur deux lignes`);
           assert.ok(pills[0].rect.bottom <= pills[1].rect.top, `${theme} : la pastille de la ligne 1 ne déborde pas sur la ligne 2 (bas ${pills[0].rect.bottom.toFixed(1)}, haut de la suivante ${pills[1].rect.top.toFixed(1)})`);
           assert.ok(pills[0].rect.height <= parseFloat(answer.style["line-height"]), `${theme} : pastille de ${pills[0].rect.height.toFixed(1)} px dans une ligne de ${answer.style["line-height"]}`);

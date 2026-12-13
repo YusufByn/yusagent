@@ -208,8 +208,16 @@ export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
   return { steps, answer: last + 1 };
 }
 
+/** Variante A (13/12) : les liens courts d'une étape (rouge d'abord : pas encore codé). */
+export function stepLinks(detail: StepDetail, open = false): string[] {
+  void detail;
+  void open;
+  return [];
+}
+
 /** Le texte brut d'un détail, tel que la ligne l'écrit (sans « 0:14 so far », qui change chaque seconde). */
-export function detailText(detail: StepDetail): string {
+export function detailText(detail: StepDetail, state: StepState = "done"): string {
+  void state;
   const head: string[] = [];
   if (detail.range) head.push(`Lines ${detail.range[0]} to ${detail.range[1]}`);
   if (detail.error) head.push("Ended with an error");
