@@ -1513,3 +1513,5 @@ Retour : le logo et « yusAgent » au-dessus des étapes sont trop loin de la r�
 - `ya-tokens.css` : `--ya-answer-tint` et `--ya-answer-line`, en sombre et en clair.
 - `ya-screen.css` : `.ya-answer` teintée, coins 4 / 16 px, étoiles et lune. `ya-logo.css` : `.ya-reply`.
 - Rendu vérifié avant le push : le vrai composant et la CSS compilée, en sombre et en clair, comparés au panneau 2b.
+
+**Premier run du code** (run 49151932654, commit `46c890454`) : tests unitaires 147/147, vrai binaire 22/22, e2e factice 74/75. Le seul échec vient du test : la rangée du bouton de retour en arrière (`ya-restore.tsx:12`), sous la bulle de l'utilisateur, comptait dans l'écart mesuré jusqu'aux étapes. Le test mesure maintenant à partir de cette rangée quand elle est présente.

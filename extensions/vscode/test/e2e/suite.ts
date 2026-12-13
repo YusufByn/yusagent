@@ -1401,7 +1401,10 @@ const tests: [string, () => Promise<void>][] = [
             const [user] = await look({ selector: ".turn .user-message" });
             const [steps] = await look({ selector: view === "Simple" ? ".turn .ya-fold" : ".turn ol.ya-steps" });
             const [logo] = await look({ selector: TURN_LOGO });
-            assert.ok(steps.rect.top >= user.rect.bottom - 0.5 && steps.rect.top - user.rect.bottom < 40, `${what} : les étapes suivent directement la bulle de l'utilisateur`);
+            // Le bouton de retour en arrière, sous la bulle de l'utilisateur, en fait partie.
+            const [restore] = await lookNow({ selector: ".turn .ya-restore-row" });
+            const above = Math.max(user.rect.bottom, restore?.rect.bottom ?? 0);
+            assert.ok(steps.rect.top >= above - 0.5 && steps.rect.top - above < 40, `${what} : les étapes suivent directement la bulle de l'utilisateur (${steps.rect.top} / ${above})`);
             assert.ok(logo.rect.top >= steps.rect.bottom - 0.5, `${what} : la réponse après les étapes`);
             assert.ok(block.rect.left >= logo.rect.right, `${what} : bulle à droite de la colonne du logo`);
             if (view === "Details") {
