@@ -2,7 +2,7 @@
 // provider factice, kernel réel. Lancé par `run-real.ts` (CI seulement).
 // - session 1 (manuel, écrit par `run-real.ts`) : cellule avec `bash()` (accord par le bouton de la boîte), `edit()` puis
 //   « Revert », refus (fichier absent, « Declined », le tour s'arrête), texte `[user-reverted]` dans
-//   le message suivant (fichier de session), Stop pendant une cellule ;
+//   le message suivant (fichier de session), Stop pendant une cellule ; rejeu d'un tour arrêté (ticket 48, PR E) ;
 // - ticket 30 : sans réglage `permissions`, la conversation s'ouvre en auto (défaut du binaire),
 //   ligne sous la saisie « Acts without asking · no sandbox » (ticket 48, Q5), cellule exécutée sans demande ;
 // - session 2 (auto) : étiquette, cellule exécutée sans demande ; tour lancé par l'agent (avis
@@ -1048,7 +1048,47 @@ const kernelTests: [string, () => Promise<void>][] = [
     },
   ],
 ];
-tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests, ...kernelTests);
+// Ticket 48 (PR E, §19) : rejeu d'un tour arrêté pendant une commande. Le kernel finit la cellule en
+// `aborted` et la boucle s'arrête sans message `aborted` ; un tour suit. Au rejeu, le tour arrêté revient
+// « Stopped » (pas « done »), sa commande « stopped » (pas « error »), le logo yeux fermés.
+const replayTests: [string, () => Promise<void>][] = [
+  [
+    "rejeu d'un tour arrêté (ticket 48, PR E) : Stop pendant un bash(), un second message, Restart ; « Stopped », étape « stopped », logo yeux fermés, second tour fini",
+    async () => {
+      writeFileSync(SETTINGS(), JSON.stringify({ permissions: "auto" }));
+      writeScript([cell("call-zz", "r = await bash('sleep 30')\nprint('jamais', r.exit_code)"), { text: "second fini" }]);
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "commande longue", images: [] });
+      await waitFor(async () => (await tool("call-zz"))?.status === "running", "commande en cours", SLOW);
+      await sleep(1_000);
+      await post({ type: "cancel" });
+      await idle(10_000);
+      assert.equal((await turns()).at(-1)?.state, "cancelled", "arrêté en direct");
+      await post({ type: "send", text: "ensuite", images: [] });
+      await idle();
+      await shows("second fini", "second tour fini");
+      await crashBridge();
+      await userClicks("Restart");
+      await loaded();
+      const back = await turns();
+      const summary = JSON.stringify(back.map((turn) => [turn.prompt?.text, turn.state]));
+      assert.equal(back.length, 2, `deux tours rejoués : ${summary}`);
+      assert.equal(back[0].state, "cancelled", `le tour arrêté revient arrêté : ${summary}`);
+      const cell0 = await tool("call-zz");
+      assert.equal(cell0?.stopped, true, `la commande tuée revient « stopped » : ${JSON.stringify({ status: cell0?.status, stopped: cell0?.stopped })}`);
+      assert.equal(back[1].state, "done", "le second tour reste fini");
+      await shows("Stopped", "« Stopped » affiché");
+      const logos = await waitFor(async () => {
+        const found = await looks(".turn .ya-reply svg.ya-logo.is-stopped");
+        return found.length > 0 ? found : undefined;
+      }, "logo yeux fermés du tour arrêté", SLOW);
+      assert.equal(logos.length, 1, "un seul logo arrêté");
+      console.log(`rejeu : ${summary}, commande ${cell0?.status} stopped=${cell0?.stopped}`);
+    },
+  ],
+];
+tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests, ...kernelTests, ...replayTests);
 
 /** Après un échec : chaque cellule de la conversation (statut, sortie, fichiers), et le workspace. */
 async function diagnose(): Promise<void> {

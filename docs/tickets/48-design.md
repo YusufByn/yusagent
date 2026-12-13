@@ -1588,3 +1588,18 @@ Un tour rejoué n'a pas de `started` : la branche `loading` de `begin` ne le pos
   - le second tour est inchangé.
 - Contre-contrôle : un tour fini normalement, rechargé, garde « Worked » et son logo immobile, yeux ouverts.
 - Je lancerai d'abord le même parcours sur le binaire construit, par l'e2e vrai binaire en CI (provider factice). Je joindrai sa sortie au livrable.
+
+### 19.6 Plan validé (13/12) et tests rouges
+
+Validé par Yusuf, avec deux précisions :
+- le correctif couvre aussi le second défaut : un réveil après un tour arrêté ouvre son propre tour au rejeu ;
+- la seconde limite du §12.12 reste hors de la PR E. Elle est notée au ticket 49 (point 3).
+
+Tests rouges (push sans code) :
+- Rust, `ya_history_tests.rs` :
+  - `a_turn_stopped_during_a_cell_replays_cancelled_before_the_next_prompt` (rouge) ;
+  - `a_cell_stopped_by_the_stop_says_so_and_an_error_does_not` (rouge) ;
+  - `a_wake_after_a_stopped_turn_opens_its_own_turn` (rouge) ;
+  - `a_steer_or_a_cell_aborted_in_a_run_that_went_on_stays_done` (contre-test, vert).
+- Extension, `cells.test.ts` : `isStopped` (rouge ; la fonction est cherchée dynamiquement, pour que le push compile).
+- e2e vrai binaire, `suite-real.ts` : « rejeu d'un tour arrêté », en dernier (rouge attendu sur l'état du premier tour rejoué).
