@@ -1515,3 +1515,76 @@ Retour : le logo et « yusAgent » au-dessus des étapes sont trop loin de la r�
 - Rendu vérifié avant le push : le vrai composant et la CSS compilée, en sombre et en clair, comparés au panneau 2b.
 
 **Premier run du code** (run 49151932654, commit `46c890454`) : tests unitaires 147/147, vrai binaire 22/22, e2e factice 74/75. Le seul échec vient du test : la rangée du bouton de retour en arrière (`ya-restore.tsx:12`), sous la bulle de l'utilisateur, comptait dans l'écart mesuré jusqu'aux étapes. Le test mesure maintenant à partir de cette rangée quand elle est présente.
+
+## 19. PR E : rejeu d'un tour arrêté (constat et plan, 13/12, sans code)
+
+### 19.1 Constat : l'hypothèse du §3 se vérifie dans le code
+
+Ce qu'un Stop pendant une cellule écrit dans le transcript :
+1. **La cellule finit en `aborted`.** À la fin d'une exécution, le kernel passe le statut à `Aborted` si le signal d'arrêt du tour est levé (`crates/pa-core/src/kernel/manager/execution.rs:185-192`). Le résultat porte alors `details.status: "aborted"` (`crates/pa-core/src/tools/ipython.rs:451-455`), avec `isError: true` (`:541`).
+2. **La boucle s'arrête sans message `aborted`.** Après les résultats des outils, si le signal est levé, la boucle émet `AgentEnd` et rend la main (`crates/pa-agent/src/agent_loop/run.rs:118-123`). Aucun message d'assistant `aborted` n'est écrit : ce message ne vient que d'un arrêt pendant la réponse du modèle (`agent_loop/response.rs:28`).
+3. **Le transcript finit donc sur** `assistant (toolUse)` puis `toolResult (details.status = "aborted")`, et rien d'autre.
+
+Ce qu'en fait le rejeu (`crates/pa-daemon/src/acp/ya_history.rs`) :
+- `run_open` reste vrai, puisque la réponse a fini sur `toolUse` (`:511`), et `tool_result` ne lit pas le statut de la cellule (`:519-531`).
+- **Si un tour suit**, son message `user` est pris pour un message envoyé pendant le tour (steer) : `run_open` est remis à faux (`:303-308`), et `finish` ferme le tour en `done` (`:400-416`). D'où « Worked · 1 cell » au lieu de « Stopped ».
+- **Si c'est le dernier tour du fichier**, `finish` voit `run_open` et le ferme déjà en `cancelled` (`:407`). Le défaut ne se voit qu'avec un tour après.
+- **Second symptôme, du même code** : un réveil après le tour arrêté (fin d'une commande de fond, `custom`) n'ouvre pas de tour, car `run_open` est vrai (`:329`). Sa réponse s'ajoute alors au tour arrêté.
+- Les tests actuels couvrent `aborted` sur la réponse du modèle et le tour coupé en fin de fichier (`ya_history_tests.rs:161-189`), pas ce cas.
+
+Le message d'un vrai steer suit aussi un `toolResult`, mais d'une cellule finie normalement (`ok` ou `error`). C'est le statut `aborted` qui distingue les deux cas.
+
+### 19.2 La limite du §12.12 (commande tuée : « error » au rejeu)
+
+La PR E peut la lever, avec le même signal. Au rejeu, le pont sait que la cellule a été tuée par l'arrêt (`details.status: "aborted"`). Il peut le dire à l'extension par un `_meta` `_yus/stopped: true` sur le `tool_call_update` rejoué. L'extension pose alors `tool.stopped`, comme le fait en direct `yaMarkStopped` (`extensions/vscode/src/chat.ts:715-724`). `stepState` affiche déjà « stopped » pour `tool.stopped` (`src/ya/steps.ts:102`). Une cellule qui modifie puis relance garde sa part édition « done » (`steps.ts:300`).
+
+**Reste hors de la PR E** : la seconde limite du §12.12, une mise à jour de cellule arrivée après la fin du tour. Le même `_yus/stopped`, envoyé aussi en direct, la lèverait, mais il faudrait toucher `wire_events.rs` (upstream, 1 à 3 lignes) et changer le direct. Je propose de ne pas le faire ici.
+
+### 19.3 Le logo animé au rejeu
+
+Un tour rejoué n'a pas de `started` : la branche `loading` de `begin` ne le pose pas (`src/chat.ts:835-841`). Son logo n'est donc jamais « vu en direct », et ne joue ni clin d'œil ni oups.
+- Aujourd'hui, le tour arrêté revient en `done` : logo immobile, yeux ouverts (`still`), et « Worked · 1 cell ».
+- Après la PR E, il revient en `cancelled`. Le logo prend l'état `stopped` (`webview/ya-agent.tsx:40`) : yeux fermés, fixe, sans animation. La fin du tour affiche « Stopped » (`webview/Chat.tsx:291`), et l'étape de la commande « stopped » en gris.
+
+### 19.4 Plan
+
+**Tests rouges d'abord** (un push, tests seuls) :
+1. **Rust, `ya_history_tests.rs`** : le transcript `user`, `assistant (cellule, toolUse)`, `toolResult (status aborted, isError)`, `user`, `assistant (stop)`.
+   - Rouge aujourd'hui : le premier tour finit en `done` ; attendu `cancelled`, et le second tour en `done`.
+   - Le `tool_call_update` rejoué porte `_yus/stopped: true`.
+   - Réveil après l'arrêt : `custom` (fin d'une commande de fond) puis `assistant` donnent un tour de réveil à part. Rouge aujourd'hui : ils s'ajoutent au tour arrêté.
+   - Contre-tests, verts avant et après le correctif :
+     - steer après une cellule `ok` : le tour reste `done` ;
+     - cellule `aborted` suivie d'une réponse du modèle (la boucle a continué) : le tour reste `done` ;
+     - cellule `error` : pas de `_yus/stopped`.
+2. **Extension, `test/unit/cells.test.ts`** : `_yus/stopped` est lu sur le `_meta`.
+3. **e2e vrai binaire (`suite-real.ts`)** : une cellule `bash("sleep 30")`, Stop, un second message, plantage du pont, Restart. Après le rechargement, on attend :
+   - le premier tour `cancelled`, « Stopped » affiché ;
+   - la cellule `stopped: true`, l'étape « stopped » et non « error » ;
+   - le logo du tour en `is-stopped` ;
+   - le second tour `done`.
+   - Aujourd'hui, ce test est rouge sur l'état du premier tour.
+
+**Correctif** :
+- `ya_history.rs`, dans `tool_result` : si `details.status` vaut `aborted`, `run_open = false`, `last_stop = Some("aborted")`, et `_yus/stopped` est ajouté au `_meta` de la mise à jour. Une réponse du modèle qui suit remet `last_stop` (`:511-517`) : un arrêt de cellule sans arrêt du tour ne change rien.
+- `ya_cell_display.rs` : la constante `STOPPED_META = "_yus/stopped"`, avec les autres clés `_yus/*`.
+- Extension : `isStopped(meta)` dans `src/ya/cells.ts`. Dans `toolDone` (`src/chat.ts:985`), une ligne pose `tool.stopped`. Le commentaire de `stopped` change (`src/protocol.ts:330-333` : « en direct, ou au rejeu par le pont »).
+
+**Fichiers touchés** (estimations, pas des mesures) :
+- Pont, fichiers du fork seulement : `ya_history.rs` (environ 15 lignes), `ya_cell_display.rs` (environ 5), `ya_history_tests.rs` (environ 70).
+- Extension : `src/ya/cells.ts` (environ 5), `src/chat.ts` (1 à 2), `src/protocol.ts` (commentaire), `test/unit/cells.test.ts` (environ 15), `test/e2e/suite-real.ts` (environ 35, avec le script du fournisseur factice).
+- Docs : `docs/fork-changes.md` (une ligne par fichier du fork, et la clé `_yus/stopped`), ce ticket.
+- **Lignes upstream : aucune** (0 fichier, 0 ligne). `wire_events.rs` n'est pas touché.
+
+**Préfixe** : aucun impact. Seules changent les trames ACP envoyées au client pendant `session/load`. Rien n'entre dans les requêtes au modèle, ni dans le prompt système ou les définitions de tools.
+
+### 19.5 Contrôle de Yusuf
+
+- Le binaire de la branche est construit en CI (`ya-build-macos-arm64.yml`, environ 8 min) et installé par `bash bench/smoke/tools/install-bin.sh <run> <sha>`. L'extension est installée par `extensions/vscode/scripts/install-vsix.sh <run>`, avec `yusagent.binaryPath` sur le binaire installé.
+- Parcours :
+  - demander une commande longue (`bash("sleep 30")`), Stop pendant qu'elle tourne, puis envoyer un second message ;
+  - recharger la conversation (Restart, ou fermer puis rouvrir depuis l'historique) ;
+  - le premier tour affiche « Stopped », son étape « stopped » en gris, le logo yeux fermés ;
+  - le second tour est inchangé.
+- Contre-contrôle : un tour fini normalement, rechargé, garde « Worked » et son logo immobile, yeux ouverts.
+- Je lancerai d'abord le même parcours sur le binaire construit, par l'e2e vrai binaire en CI (provider factice). Je joindrai sa sortie au livrable.
