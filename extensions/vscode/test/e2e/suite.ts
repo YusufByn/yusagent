@@ -428,20 +428,26 @@ const tests: [string, () => Promise<void>][] = [
         for (const part of ["DEUX", "nouveau"]) assert.ok(diff.content.includes(part), `diff en ligne : ${part}`);
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Revert" })).length, 0, "pas de « Revert »");
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Undo" })).length, 0, "pas d'« Undo » sur l'étape");
-        // « See » : vscode.diff de la cellule, comme en Simple. Un diff par fichier, chacun en aperçu :
-        // le second remplace le premier (point ouvert, §13.8) ; l'onglet qui reste porte les bons textes.
+        // « See » : vscode.diff de la cellule, comme en Simple, un par fichier. Retour 6 du contrôle de C3 :
+        // une étape à plusieurs fichiers ouvre chacun dans son onglet, pas dans l'onglet d'aperçu.
         assert.equal((await probeInput({ userClick: "See", within: step }))?.clicked, "clicked");
-        const opened = await waitFor(() => {
-          for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
-            if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
-          }
-          return undefined;
-        }, "vscode.diff ouvert");
+        const diffs = () =>
+          vscode.window.tabGroups.all
+            .flatMap((group) => group.tabs)
+            .filter((tab) => tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff");
+        const tabs = await waitFor(() => (diffs().length >= 2 ? diffs() : undefined), "deux onglets de diff (a.txt et neuf.txt)");
+        assert.ok(tabs.every((tab) => !tab.isPreview), "aucun onglet d'aperçu");
         const texts = async (uri: vscode.Uri) => (await vscode.workspace.openTextDocument(uri)).getText();
         const expected: Record<string, [string, string]> = { "a.txt": ["un\ndeux\ntrois\n", "un\nDEUX\ntrois\n"], "neuf.txt": ["", "nouveau\n"] };
-        const name = opened.modified.path.slice(opened.modified.path.lastIndexOf("/") + 1);
-        assert.ok(name in expected, `diff d'un fichier de l'étape : ${name}`);
-        assert.deepEqual([await texts(opened.original), await texts(opened.modified)], expected[name], `avant et après de ${name}`);
+        const seen: string[] = [];
+        for (const tab of tabs) {
+          const input = tab.input as vscode.TabInputTextDiff;
+          const name = input.modified.path.slice(input.modified.path.lastIndexOf("/") + 1);
+          assert.ok(name in expected, `diff d'un fichier de l'étape : ${name}`);
+          assert.deepEqual([await texts(input.original), await texts(input.modified)], expected[name], `avant et après de ${name}`);
+          seen.push(name);
+        }
+        assert.deepEqual(seen.sort(), ["a.txt", "neuf.txt"]);
         await vscode.commands.executeCommand("workbench.action.closeAllEditors");
         await vscode.commands.executeCommand("yusagent.open");
       }),
@@ -2034,6 +2040,113 @@ const tests: [string, () => Promise<void>][] = [
       await userClicks("See the 4 steps");
       assert.equal((await lookNow({ selector: ".ya-steps .ya-step.is-thought" })).length, 0, "pas de réflexion en Simple");
       assert.equal((await lookNow({ selector: ".turn .ya-summary" })).length, 0, "pas de ligne de bilan en Simple");
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 1 du contrôle) : le compteur de Working part du début du tour, pas de la première vue d'un numéro de tour (premier tour d'une autre conversation, même numéro)",
+    async () => {
+      setScenario(control, {});
+      // Conversation A : son premier tour (numéro 1), vu puis arrêté.
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      await stateBlock("Working", "work");
+      await post({ type: "cancel" });
+      await idle();
+      await pause(5_000);
+      // Conversation B : son premier tour porte aussi le numéro 1 ; le compteur part de zéro.
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      try {
+        const block = await stateBlock("Working", "work");
+        assert.match(block.detail, /^Step 1 · 0:0[0-2]$/, `détail : ${block.detail} (le tour vient de partir)`);
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (C3, retours 2 et 5 du contrôle) : bloc de code d'une réponse (fond --well, bordure fine, rayon de 10 px, mono de 12 px, copie en haut à droite, au survol) ; ligatures coupées dans le code, en ligne compris",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "bloc de code", images: [] });
+      await idle();
+      for (const [name, bodyClass, theme] of [
+        ["Default Dark Modern", "vscode-dark", "dark"],
+        ["Default Light Modern", "vscode-light", "light"],
+      ] as const) {
+        await colorTheme(name, bodyClass);
+        const [block] = await look({ selector: ".turn .md-code", style: ["background-color", "border-top-width", "border-top-style", "border-top-left-radius"], colors: ["--ya-well"] });
+        assert.equal(block.style["background-color"], block.colors["--ya-well"], `${theme} : fond --well`);
+        assert.equal(block.style["border-top-width"], "1px", `${theme} : bordure fine`);
+        assert.equal(block.style["border-top-style"], "solid", `${theme} : bordure pleine`);
+        assert.equal(block.style["border-top-left-radius"], "10px", `${theme} : rayon de 10 px`);
+        const [pre] = await look({ selector: ".turn .md-code pre", style: ["font-family", "font-size", "font-variant-ligatures"] });
+        assert.match(pre.style["font-family"], /JetBrains Mono/, `${theme} : mono`);
+        await assertScaled(pre.style["font-size"], 12, `${theme} : code du bloc (12 px de la maquette)`);
+        assert.equal(pre.style["font-variant-ligatures"], "none", `${theme} : pas de ligature dans le bloc`);
+        assert.ok(pre.text.includes("a == b and c != d"), `texte du bloc : ${pre.text}`);
+        // La copie : dans le coin haut droit du bloc, cachée hors survol ; aucune ligne au-dessus du bloc.
+        const [copy] = (await probeInput({ look: [{ selector: ".turn .md-code-copy", style: ["opacity"] }] }))!.looks![0].items;
+        assert.equal(copy.style.opacity, "0", `${theme} : copie cachée hors survol`);
+        assert.ok(copy.rect.top >= block.rect.top && copy.rect.top - block.rect.top <= 10, `${theme} : copie en haut du bloc (${copy.rect.top} / ${block.rect.top})`);
+        assert.ok(copy.rect.right <= block.rect.right && block.rect.right - copy.rect.right <= 10, `${theme} : copie à droite du bloc`);
+        assert.ok(pre.rect.top - block.rect.top <= 12, `${theme} : le code commence en haut du bloc, sans ligne au-dessus (${pre.rect.top - block.rect.top} px)`);
+        const [inline] = await look({ selector: ".turn .md :not(pre) > code", style: ["font-variant-ligatures"] });
+        assert.equal(inline.style["font-variant-ligatures"], "none", `${theme} : pas de ligature dans le code en ligne`);
+      }
+      await colorTheme("Default Dark Modern", "vscode-dark");
+    },
+  ],
+  [
+    "ticket 48 (C3, retours 2, 3 et 4 du contrôle) : Output d'une commande = sa sortie seule, une fois ; ce que la cellule imprime sous le code ; « −1 » dans la police de Simple ; ligatures coupées dans le code, la sortie et le diff",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "trace", images: [] });
+      await idle();
+      const trace = 'Traceback (most recent call last): File "t.py", line 1, in <module> ZeroDivisionError: division by zero';
+      // Simple : Output montre la trace une fois, sans le « 1 » imprimé par la cellule.
+      await userClicks("See 1 step", "Output");
+      const [simple] = await look({ selector: ".ya-steps .ya-step-output", style: ["font-variant-ligatures"] });
+      assert.equal(simple.content, trace, "Simple : la sortie de la commande, une fois");
+      assert.equal(simple.style["font-variant-ligatures"], "none", "Simple : pas de ligature dans la sortie");
+      await inDetails(async () => {
+        const step = ".ya-steps.is-details .ya-step:last-of-type";
+        assert.equal((await probeInput({ userClick: "Output", within: step }))?.clicked, "clicked");
+        const [output] = await look({ selector: `${step} .ya-step-output`, style: ["font-variant-ligatures"] });
+        assert.equal(output.content, trace, "Details : la sortie de la commande, une fois, sans « 1 »");
+        assert.equal(output.style["font-variant-ligatures"], "none", "Details : pas de ligature dans la sortie");
+        // Le bloc Code : le code, puis ce que la cellule imprime (la trace et « 1 »).
+        assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
+        const [code] = await look({ selector: `${step} .ya-step-code`, style: ["font-variant-ligatures"] });
+        assert.ok(code.text.startsWith("r = await bash('python t.py')"), `le code d'abord : ${code.text}`);
+        assert.match(code.content, new RegExp(`print\\(r\\.exit_code\\) .*ZeroDivisionError: division by zero 1$`), `puis ce que la cellule imprime : ${code.content}`);
+        const [pre] = await look({ selector: `${step} .ya-step-code pre`, style: ["font-variant-ligatures"] });
+        assert.equal(pre.style["font-variant-ligatures"], "none", "pas de ligature dans le code");
+        const [title] = await look({ selector: `${step} .ya-step-title`, style: ["font-variant-ligatures"] });
+        assert.equal(title.style["font-variant-ligatures"], "none", "pas de ligature dans le titre en code");
+      });
+      // Retour 4 : une étape d'édition en Details, « +3 −1 » : le compte dans la police de Simple (le moins de
+      // JetBrains Mono est dessiné comme un tiret) ; diff en ligne sans ligature.
+      await post({ type: "send", text: "carte", images: [] });
+      await idle();
+      await userClicks("See the 2 steps");
+      const [simpleDel] = await look({ selector: ".ya-steps:not(.is-details) .ya-step-detail .del", style: ["font-family"] });
+      await inDetails(async () => {
+        const [del] = await look({ selector: ".ya-steps.is-details .ya-step-detail .del", style: ["font-family"] });
+        assert.equal(del.content, "−1");
+        assert.equal(del.style["font-family"], simpleDel.style["font-family"], `« −1 » dans la police de Simple : ${del.style["font-family"]}`);
+        const edit = ".ya-steps.is-details .ya-step:last-of-type";
+        assert.equal((await probeInput({ userClick: "Diff", within: edit }))?.clicked, "clicked");
+        const [diff] = await look({ selector: `${edit} .ya-step-diff`, style: ["font-variant-ligatures"] });
+        assert.equal(diff.style["font-variant-ligatures"], "none", "pas de ligature dans le diff");
+      });
     },
   ],
 ];

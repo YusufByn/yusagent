@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
-import { cellParts, codeTitle, detailsText, turnSummary, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
+import { cellParts, cellPrint, codeTitle, stepOutput, detailsText, turnSummary, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -266,4 +266,28 @@ test("C3 turnSteps en Details (Q-C3-2) : la réflexion est une étape-texte ; en
   const items: TurnItem[] = [{ kind: "thought", text: "je regarde", started: 0, ms: 6000 }, tool({ id: "a", cell: { kind: "read", files: ["p.py"] } })];
   assert.deepEqual(turnSteps(turn({ state: "done", items })).steps.map((step) => step.kind), ["tool"]);
   assert.deepEqual(turnSteps(turn({ state: "done", items }), { thoughts: true }).steps.map((step) => `${step.kind} ${step.at}`), ["item 0", "tool 1"]);
+});
+
+test("C3, retour 3 du contrôle : Output d'une étape de commande, la sortie de sa commande seule ; ce que la cellule imprime va sous le code", () => {
+  const trace = "Traceback (most recent call last):\n  File \"t.py\", line 1\nZeroDivisionError: division by zero\n";
+  const failing = shell("python t.py", { status: "failed", input: "r = await bash('python t.py')\nprint(r.stdout)\nprint(r.exit_code)", runs: [{ command: "python t.py", exitCode: 1, output: trace, durationMs: 40 }], output: `${trace}1\n` });
+  assert.equal(stepOutput(failing), trace.trimEnd(), "la sortie de la commande, une fois, sans « 1 »");
+  assert.equal(cellPrint(failing), `${trace}1`, "ce que la cellule imprime, pour le bloc Code");
+  // Deux commandes : chacune précédée de sa ligne « $ … », pour les distinguer.
+  const two = shell("make", { runs: [{ command: "make", exitCode: 0, output: "ok\n", durationMs: 1 }, { command: "make test", exitCode: 0, output: "4 passed\n", durationMs: 1 }], output: "fini\n" });
+  assert.equal(stepOutput(two), "$ make\nok\n\n$ make test\n4 passed");
+  assert.equal(cellPrint(two), "fini");
+  // Une commande sans sortie : pas d'Output, même si la cellule imprime.
+  const quiet = shell("true", { runs: [{ command: "true", exitCode: 0, output: "", durationMs: 1 }], output: "0\n" });
+  assert.equal(stepOutput(quiet), "");
+  assert.equal(stepDetail(quiet, "done", false).output, undefined, "pas de lien Output");
+  // Une cellule sans commande : Output garde ce qu'elle imprime ; rien sous le code.
+  const python = tool({ cell: { kind: "python", files: [] }, input: "print(2)", output: "2\n" });
+  assert.equal(stepOutput(python), "2");
+  assert.equal(cellPrint(python), "");
+  // La partie commande d'une cellule qui modifie puis lance (Q-C2-4) suit la même règle.
+  const both = tool({ input: "await edit('a.py', 'x', 'y')\nr = await bash('pytest -q')\nprint(r.exit_code)", edits: [edit()], runs: [{ command: "pytest -q", exitCode: 0, output: "1 passed\n", durationMs: 1 }], output: "0\n" });
+  const run = cellParts(both)!.find((part) => part.part === "run")!.tool;
+  assert.equal(stepOutput(run), "1 passed");
+  assert.equal(cellPrint(run), "0");
 });

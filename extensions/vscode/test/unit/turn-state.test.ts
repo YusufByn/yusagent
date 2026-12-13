@@ -68,3 +68,10 @@ test("stepsLine (retour 1 du contrôle de C2) : un fichier sans changement net n
   const net = tool({ cell: { kind: "edit", files: ["calc.py"] }, edits: [{ path: "/w/calc.py", shown: "calc.py", created: false, lines: [], added: 1, removed: 1 }] });
   assert.equal(stepsLine(turn({ state: "done", items: [net], files: [{ path: "calc.py", added: 0, removed: 0, diff: true }] })), "1 step", "diff du tour vide");
 });
+
+test("C3, retour 1 du contrôle : le compteur de Working part du début du tour posé par l'hôte, pas de la première vue d'un numéro de tour", () => {
+  const now = 1_000_000;
+  // Un tour d'une autre conversation, de même numéro, vu sept minutes plus tôt : le minuteur n'en part pas.
+  const running = turnState(turn({ started: now - 6_000, items: [tool({ status: "running", cell: { kind: "shell", files: [], command: "pytest -q" } })] }), now - 427_000, now);
+  assert.equal(running?.detail, "Step 1 · 0:06");
+});

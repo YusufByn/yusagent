@@ -365,6 +365,11 @@ export type TurnHead = {
   /** What woke the agent, on its own turns: a background command ended, a usage limit reset, a goal's pause ended, a heartbeat (yusAgent, ticket 25). */
   wake?: "bash" | "quota" | "goal" | "heartbeat";
   state: "running" | "done" | "cancelled" | "failed";
+  /**
+   * yusAgent (ticket 48, C3, retour 1 du contrôle) : quand le tour a commencé (`Date.now()` de l'hôte) ;
+   * le compteur du bloc d'état en part. Absent d'un tour rejoué.
+   */
+  started?: number;
   error?: string;
   /**
    * yusAgent (ticket 40, X5) : un échec d'authentification ; `provider`, l'id du fournisseur du modèle
@@ -807,7 +812,7 @@ export type WebviewMessage =
   /** yusAgent (PR 3) : la réponse de la boîte à la demande d'accord de `toolCallId`. */
   | { type: "permission"; toolCallId: string; optionId: string }
   /** yusAgent (PR 3, étape 4) : l'avant et l'après d'un fichier modifié par une cellule, dans `vscode.diff`. */
-  | { type: "yaOpenDiff"; toolId: string; path: string }
+  | { type: "yaOpenDiff"; toolId: string; path: string; preview?: boolean }
   /** The screen now on display, for the log. */
   | { type: "screen"; screen: Screen }
   /** The panel crashed: what threw, and where. */

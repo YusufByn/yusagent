@@ -85,7 +85,7 @@ export class Reverts {
   }
 
   /** L'avant et l'après de la cellule dans `vscode.diff` ; rien si l'avant n'a pas pu être retrouvé. */
-  async openDiff(toolId: string, path: string): Promise<boolean> {
+  async openDiff(toolId: string, path: string, _preview = true): Promise<boolean> {
     const entry = this.entries.get(key(toolId, path));
     if (!entry || entry.after === undefined || entry.before === undefined) return false;
     await this.files().showDiff(path, entry.before ?? "", entry.after, `${entry.shown} (before ↔ after the cell)`);

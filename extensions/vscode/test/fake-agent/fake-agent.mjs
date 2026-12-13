@@ -374,6 +374,25 @@ async function onPrompt(id, text) {
       chunk("retirée");
       return finish(id);
     }
+    // Ticket 48 (C3, retours 2 et 5 du contrôle) : une réponse avec du code en ligne et un bloc ```, des `==` et `!=`.
+    case "bloc de code":
+      chunk("Compare `a == b` :\n\n```python\nif a == b and c != d:\n    pass\n```\n\nFin.");
+      return finish(id);
+    // Ticket 48 (C3, retour 3 du contrôle) : une commande qui plante ; la cellule réimprime sa sortie puis son code de sortie.
+    case "trace": {
+      const code = "r = await bash('python t.py')\nprint(r.stdout)\nprint(r.exit_code)";
+      const trace = 'Traceback (most recent call last):\n  File "t.py", line 1, in <module>\nZeroDivisionError: division by zero\n';
+      update({ sessionUpdate: "tool_call", toolCallId: "call-tr", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-tr",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: `${trace}1\n` } }],
+        _meta: { "_yus/bashRuns": [{ command: "python t.py", exitCode: 1, output: trace, durationMs: 40 }] },
+      });
+      chunk("Le script plante.");
+      return finish(id);
+    }
     // PR 3 : une cellule finie avec les données de carte du pont (`ya_cell_display.rs`) : deux
     // `bash()` lus (le second sorti en 1), un `edit()` d'un fichier existant, un fichier créé.
     case "carte": {

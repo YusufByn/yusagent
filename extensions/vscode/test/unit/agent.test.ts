@@ -214,6 +214,18 @@ test("boîte (PR 3, étape 3) : Allow → selected allow-once, la cellule tourne
   assert.equal(permissions.waiting, 0);
 });
 
+test("C3, retour 1 du contrôle : un tour porte son début (`started`, heure de l'hôte), le compteur de Working en part", async () => {
+  const h = open();
+  await ready(h);
+  const before = Date.now();
+  shown(h).chat.send("lent", []);
+  await waitFor(() => shown(h).agent.permissions.waiting === 1, "un tour en cours");
+  const started = (lastTurn(h) as { started?: number } | undefined)?.started;
+  assert.ok(started !== undefined && started >= before && started <= Date.now(), `début du tour : ${started}`);
+  shown(h).chat.cancel();
+  await idle(h);
+});
+
 test("Undo d'une rangée de fichier (ticket 48, C2 ; C3, Q-C3-3 : « Rejeter » retiré) : rien pendant un tour ni sur un tour plus ancien, puis l'avant du message, texte fixe au message suivant", async () => {
   const h = open();
   await ready(h);

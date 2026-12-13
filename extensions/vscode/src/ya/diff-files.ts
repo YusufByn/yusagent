@@ -14,8 +14,11 @@ export interface DiffFiles {
   write(path: string, text: string): Promise<void>;
   /** Retire un fichier que la cellule a créé (VS Code : à la corbeille, C12). */
   remove(path: string): Promise<void>;
-  /** L'avant et l'après d'une cellule côte à côte, en lecture seule (C9). */
-  showDiff(path: string, before: string, after: string, title: string): Promise<void>;
+  /**
+   * L'avant et l'après d'une cellule côte à côte, en lecture seule (C9). `preview` : dans l'onglet
+   * d'aperçu (par défaut) ; faux, un onglet à lui (C3, retour 6 du contrôle : plusieurs fichiers d'une étape).
+   */
+  showDiff(path: string, before: string, after: string, title: string, preview?: boolean): Promise<void>;
 }
 
 const nodeFiles: DiffFiles = {

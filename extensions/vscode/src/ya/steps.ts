@@ -189,6 +189,21 @@ export function stepDetail(tool: Tool, state: StepState, _running: boolean): Ste
   return detail;
 }
 
+/**
+ * C3, retour 3 du contrôle : ce que montre « Output ». Une étape de commande : la sortie de ses
+ * `bash()` seulement ; une cellule sans commande : ce qu'elle imprime.
+ */
+export function stepOutput(tool: Tool): string {
+  const parts = (tool.runs ?? []).filter((run) => run.output.trim()).map((run) => `$ ${run.command}\n${run.output.replace(/\n+$/, "")}`);
+  if (tool.output?.trim()) parts.push(tool.output.replace(/\n+$/, ""));
+  return parts.join("\n\n");
+}
+
+/** C3, retour 3 du contrôle : ce que la cellule d'une étape de commande imprime, sous le code dans le bloc Code. */
+export function cellPrint(_tool: Tool): string {
+  return "";
+}
+
 /** `<1 s` (retour 4 du contrôle de C2), `2 s`, `32 s`, `1 min 4 s`. */
 export function shortTime(ms: number): string {
   if (ms < 1000) return "<1 s";

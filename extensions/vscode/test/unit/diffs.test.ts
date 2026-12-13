@@ -126,19 +126,24 @@ test("undo avec la colonne (ticket 26) : colonne fausse sur un remplacement, ref
 });
 
 /** Des fichiers en mémoire, et ce qui leur arrive. */
-function memory(initial: Record<string, string>): DiffFiles & { disk: Map<string, string>; buffer: Map<string, string>; diffs: string[][] } {
+function memory(initial: Record<string, string>): DiffFiles & { disk: Map<string, string>; buffer: Map<string, string>; diffs: string[][]; previews: boolean[] } {
   const disk = new Map(Object.entries(initial));
   const buffer = new Map<string, string>();
   const diffs: string[][] = [];
+  const previews: boolean[] = [];
   return {
     disk,
     buffer,
     diffs,
+    previews,
     readDisk: async (path) => disk.get(path),
     readCurrent: async (path) => buffer.get(path) ?? disk.get(path),
     write: async (path, text) => void disk.set(path, text),
     remove: async (path) => void disk.delete(path),
-    showDiff: async (path, before, after, title) => void diffs.push([path, before, after, title]),
+    showDiff: async (path, before, after, title, preview = true) => {
+      diffs.push([path, before, after, title]);
+      previews.push(preview);
+    },
   };
 }
 
@@ -191,4 +196,17 @@ test("Reverts : deux cellules sur le même fichier, chacune son avant et son apr
   await reverts.openDiff("c1", "/w/a.py");
   await reverts.openDiff("c2", "/w/a.py");
   assert.deepEqual(files.diffs.map(([, before, after]) => [before, after]), [["v1\n", "v2\n"], ["v2\n", "v3\n"]]);
+});
+
+test("Reverts : diff dans l'onglet d'aperçu par défaut, dans un onglet à lui sur demande (C3, retour 6 du contrôle)", async () => {
+  const files = memory({ "/w/a.py": "a = 20\n", "/w/b.py": "b = 2\n" });
+  const reverts = new Reverts(() => files);
+  await reverts.record("t1", "s1", [fileEdit("/w/a.py", "a.py"), fileEdit("/w/b.py", "b.py")], [
+    { path: "/w/a.py", oldText: "a = 2", newText: "a = 20", startLine: 1 },
+    { path: "/w/b.py", oldText: "b = 1", newText: "b = 2", startLine: 1 },
+  ]);
+  await reverts.openDiff("t1", "/w/a.py");
+  await reverts.openDiff("t1", "/w/a.py", false);
+  await reverts.openDiff("t1", "/w/b.py", false);
+  assert.deepEqual(files.previews, [true, false, false]);
 });
