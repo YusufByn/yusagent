@@ -5,7 +5,7 @@
 // `src/ya/steps.ts`.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { BashRun } from "../src/protocol";
-import { detailText, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
+import { detailText, foldDots, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
 import { clock } from "../src/ya/turn-state";
 import { post } from "./vscode";
 
@@ -90,9 +90,34 @@ export function StepLine({ steps, renderItem }: { steps: Step[]; renderItem: (at
             </li>
           );
         }
-        return <ToolStepView key={step.tool.id || `tool ${step.at}`} step={step} seg={seg} />;
+        return <ToolStepView key={`${step.tool.id || `tool ${step.at}`}${step.part ? ` ${step.part}` : ""}`} step={step} seg={seg} />;
       })}
     </ol>
+  );
+}
+
+/**
+ * PR C2 (§12, Q-C2-2) : la ligne repliée d'un tour fini, une rangée du gabarit d'une étape : une chaîne
+ * de points sur un filet (un par étape de cellule ; le dernier à la couleur d'état du tour, Q-C4),
+ * « See the N steps », une flèche. Un clic déplie la ligne ; le texte devient « Hide the N steps ».
+ */
+export function StepFold({ steps, state, open, onToggle }: { steps: Step[]; state: string; open: boolean; onToggle: () => void }) {
+  const dots = foldDots(steps);
+  const count = steps.filter((step) => step.kind === "tool").length;
+  return (
+    <button type="button" className={`ya-fold is-${state}`} aria-expanded={open} onClick={onToggle}>
+      <span className="ya-fold-dots" aria-hidden="true">
+        {dots.map((dot, at) => (
+          <i key={at} className={dot === "more" ? "ya-fold-more" : `ya-fold-dot is-${dot}`} />
+        ))}
+      </span>
+      <span className="ya-fold-text">
+        {open ? "Hide" : "See"} the {count} step{count === 1 ? "" : "s"}
+      </span>
+      <svg className="ya-fold-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </button>
   );
 }
 

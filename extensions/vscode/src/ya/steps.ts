@@ -203,17 +203,45 @@ export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
       steps.push({ kind: "item", at });
       return;
     }
-    const state = stepState(item, running);
-    steps.push({ kind: "tool", at, tool: item, state, icon: item.cell?.kind ?? "python", title: stepTitle(item, state), detail: stepDetail(item, state, running) });
+    for (const { part, tool } of cellParts(item) ?? [{ part: undefined, tool: item }]) {
+      const state = stepState(tool, running);
+      steps.push({ kind: "tool", at, tool, state, icon: tool.cell?.kind ?? "python", title: stepTitle(tool, state), detail: stepDetail(tool, state, running), ...(part && { part }) });
+    }
   });
   return { steps, answer: last + 1 };
 }
 
-/** PR C2 : les points du repli (rouge d'abord : pas encore codé). */
+/**
+ * PR C2 (Q-C2-4) : une cellule finie qui modifie des fichiers et lance des commandes donne deux
+ * étapes, sa modification puis sa commande, dans l'ordre du code (premier `edit(` contre premier
+ * `bash(`). Chaque part garde la même cellule (son id : diff et « Rejeter ») ; la commande titrée
+ * comme une cellule de commande (premier run en erreur, sinon le dernier) ; une exception de la
+ * cellule va à la dernière part. Une cellule qui tourne encore, ou refusée : une seule étape.
+ */
+export function cellParts(tool: Tool): { part: "edit" | "run"; tool: Tool }[] | undefined {
+  if ((tool.status !== "done" && tool.status !== "failed") || tool.declined) return undefined;
+  const runs = tool.runs ?? [];
+  if (!tool.edits?.length || runs.length === 0) return undefined;
+  const editAt = tool.input.search(/(?<![\w.])edit\(/);
+  const runAt = tool.input.search(/(?<![\w.])bash\(/);
+  const shown = runs.find(failedRun) ?? runs[runs.length - 1];
+  const edit: Tool = { ...tool, status: "done", runs: undefined, output: undefined, ms: undefined };
+  const run: Tool = { ...tool, status: "done", edits: undefined, cell: { kind: "shell", files: [], command: shown.command.trim() } };
+  const parts: { part: "edit" | "run"; tool: Tool }[] =
+    runAt >= 0 && (editAt < 0 || runAt < editAt) ? [{ part: "run", tool: run }, { part: "edit", tool: edit }] : [{ part: "edit", tool: edit }, { part: "run", tool: run }];
+  if (tool.status === "failed") parts[1] = { ...parts[1], tool: { ...parts[1].tool, status: "failed" } };
+  return parts;
+}
+
+/** PR C2 : les points du repli d'un tour fini, un par étape de cellule ; le dernier à la couleur du tour (Q-C4). */
 export type FoldDot = "done" | "error" | "hollow" | "more" | "last";
+
+/** Au-delà de 12 points, les 11 premiers, « … », puis le dernier (Q-C2-2). */
 export function foldDots(steps: Step[]): FoldDot[] {
-  void steps;
-  return [];
+  const tools = steps.filter((step): step is ToolStep => step.kind === "tool");
+  if (tools.length === 0) return [];
+  const head = tools.slice(0, -1).map((step): FoldDot => (step.state === "error" ? "error" : step.state === "done" ? "done" : "hollow"));
+  return [...(head.length > 11 ? [...head.slice(0, 11), "more" as const] : head), "last"];
 }
 
 /**

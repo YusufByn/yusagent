@@ -17,6 +17,7 @@ import type {
   QueuedMessage,
   SessionState,
   Thumb,
+  TurnFile,
   TurnHead,
   TurnItem,
   Usage,
@@ -29,6 +30,7 @@ import { yaMeta } from "./ya/meta";
 import { noticeLines } from "./ya/notice";
 import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, type Fragment } from "./ya/cells";
 import { diffFiles } from "./ya/diff-files";
+import { fileCounts, turnFilePaths } from "./ya/turn-files";
 import { Reverts } from "./ya/reverts";
 import { FILES_RESTORED, modifiedOutsideQuestion, previewOf, RESTORE, RESTORE_PREVIEW, restoreAsk } from "./ya/restore";
 
@@ -600,6 +602,7 @@ export class Chat {
     this.images.set(id, images);
     this.sent = turn;
     this.began.set(turn, Date.now());
+    this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     if (edit !== undefined) {
       const error = await this.rewind(sessionId, edit);
       if (run !== this.run) return;
@@ -690,6 +693,8 @@ export class Chat {
     if (this.sent === turn) this.sent = undefined;
     if (this.live === turn) this.live = undefined;
     this.streaming = undefined;
+    // yusAgent (ticket 48, PR C2) : les fichiers du tour fini, une fois aucun tour en cours.
+    if (!this.busy && !this.loading) void this.yaTurnFiles(turn);
     // The turn is over: the agent let go of what it did not take.
     if (!this.busy) this.requeue();
     this.next();
@@ -824,6 +829,7 @@ export class Chat {
       if (start.rewindTo !== undefined) {
         this.sent.rewindTo = start.rewindTo;
         this.dirtyHeads.add(this.sent.id);
+        void this.yaEndCounts(start.rewindTo); // yusAgent (ticket 48, PR C2)
         this.changed();
       }
       // yusAgent (ticket 43, PR 3b) : le pont prend le premier instantané du dossier avant d'envoyer le prompt.
@@ -840,6 +846,7 @@ export class Chat {
     this.turns.set(agentTurn, turn);
     this.live = turn;
     this.began.set(turn, Date.now());
+    this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     // Our prompt waits for it: the agent's turn shows above it.
     const at = this.sent ? this.entries.indexOf(this.sent) : -1;
     if (at >= 0) {
@@ -876,6 +883,7 @@ export class Chat {
     this.turns.set(agentTurn, turn);
     this.live = turn;
     this.began.set(turn, Date.now());
+    this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     this.streaming = undefined;
     this.entries.push(turn);
     this.dirtyHeads.add(turn.id);
@@ -1086,6 +1094,140 @@ export class Chat {
       this.log.warn(`chat: diff of ${path} before turn ${id} failed: ${errorText(error)}`);
       this.yaNote(turn, "error", `It could not show ${path} before this message: ${errorText(error)}`);
     }
+  }
+
+  /** yusAgent (ticket 48, PR C2) : le dernier tour de la conversation (le seul dont la rangée de fichier a un Undo, Q-C2-1). */
+  private yaLastTurn(): Turn | undefined {
+    for (let at = this.entries.length - 1; at >= 0; at--) {
+      const entry = this.entries[at];
+      if (entry.kind === "turn") return entry;
+    }
+    return undefined;
+  }
+
+  /** yusAgent (ticket 48, PR C2) : un tour part ; les rangées des tours d'avant perdent leur Undo (Q-C2-1, Q-C3). */
+  private yaUndoOnLastOnly(): void {
+    for (const entry of this.entries) {
+      if (entry.kind !== "turn" || !entry.files?.some((file) => file.undo === "ready")) continue;
+      for (const file of entry.files) if (file.undo === "ready") delete file.undo;
+      this.dirtyHeads.add(entry.id);
+    }
+  }
+
+  /**
+   * yusAgent (ticket 48, PR C2, §12) : les fichiers d'un tour fini vu en direct. Pour chacun : le vrai
+   * diff du tour, l'avant du message (instantané `debut`) contre la fin du tour (Q-C2-3) ; la fin du
+   * dernier tour est `fin`, le fichier tel qu'il est s'il n'a pas changé depuis (`modifiedOutside` de
+   * l'aperçu) ; l'Undo s'il n'a pas changé, sur le dernier tour (Q-C2-1). Instantanés coupés : rien.
+   */
+  private async yaTurnFiles(turn: Turn): Promise<void> {
+    const sessionId = this.session.sessionId;
+    const paths = turnFilePaths(turn);
+    if (!sessionId || this.loading || turn.rewindTo === undefined || paths.length === 0) return;
+    const run = this.run;
+    try {
+      const preview = previewOf(await this.agent.request(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo }));
+      if (run !== this.run) return;
+      if (!preview.available) {
+        this.log.info(`chat: files of turn ${turn.id}: no snapshot (${preview.reason ?? "snapshots off"})`);
+        return;
+      }
+      const files: TurnFile[] = [];
+      for (const { path } of paths) {
+        const file: TurnFile = { path, diff: true };
+        if (!preview.modifiedOutside.includes(path)) {
+          const answer = await this.agent.request<{ before?: string | null; binary?: boolean }>(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo, path });
+          if (run !== this.run) return;
+          if (answer.binary !== true) {
+            const before = typeof answer.before === "string" ? answer.before : null;
+            const end = (await diffFiles().readCurrent(join(this.files.cwd, path))) ?? "";
+            Object.assign(file, fileCounts(before, end), { created: before === null });
+            if (this.yaLastTurn() === turn && !this.busy) file.undo = "ready";
+          }
+        }
+        files.push(file);
+      }
+      turn.files = files;
+      this.dirtyHeads.add(turn.id);
+      this.log.info(`chat: files of turn ${turn.id}: ${files.map((file) => `${file.path} ${file.added === undefined ? "changed since" : `+${file.added} -${file.removed}`}${file.undo ? ", undo" : ""}`).join("; ")}`);
+      this.changed();
+    } catch (error) {
+      if (run !== this.run) return;
+      this.log.warn(`chat: files of turn ${turn.id} failed: ${errorText(error)}`);
+    }
+  }
+
+  /**
+   * yusAgent (ticket 48, PR C2) : un tour plus ancien dont un fichier avait changé à sa fin (pas de
+   * chiffres) : sa fin est le début du message suivant (`to`), l'instantané `debut` de ce message
+   * (Q-C2-3). Limite : une modification à la main entre les deux messages compte dans le tour.
+   */
+  private async yaEndCounts(to: string): Promise<void> {
+    const sessionId = this.session.sessionId;
+    const turns = this.entries.filter((entry): entry is Turn => entry.kind === "turn");
+    const turn = turns.at(-2);
+    if (!sessionId || !turn?.files || turn.rewindTo === undefined) return;
+    const missing = turn.files.filter((file) => file.added === undefined);
+    if (missing.length === 0) return;
+    const run = this.run;
+    try {
+      for (const file of missing) {
+        const before = await this.agent.request<{ before?: string | null; binary?: boolean }>(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo, path: file.path });
+        const after = await this.agent.request<{ before?: string | null; binary?: boolean }>(RESTORE_PREVIEW, { sessionId, to, path: file.path });
+        if (run !== this.run) return;
+        if (before.binary === true || after.binary === true) continue;
+        const start = typeof before.before === "string" ? before.before : null;
+        Object.assign(file, fileCounts(start, typeof after.before === "string" ? after.before : ""), { created: start === null });
+      }
+      this.dirtyHeads.add(turn.id);
+      this.changed();
+    } catch (error) {
+      if (run !== this.run) return;
+      this.log.warn(`chat: counts of turn ${turn.id} failed: ${errorText(error)}`);
+    }
+  }
+
+  /**
+   * yusAgent (ticket 48, PR C2) : l'Undo d'une rangée de fichier : le fichier reprend son état d'avant
+   * le message (instantané `debut`), ou part à la corbeille s'il n'existait pas. Revérifié au clic :
+   * dernier tour, aucun tour en cours, instantanés actifs, fichier identique à `fin` (absent de
+   * `modifiedOutside`) ; sinon rien n'est écrit, une ligne le dit, et l'Undo quitte la rangée.
+   * `[user-reverted] <chemin>` part avec le message suivant (C11).
+   */
+  async yaUndoFile(id: number, path: string): Promise<void> {
+    const sessionId = this.session.sessionId;
+    const turn = this.entries.find((entry): entry is Turn => entry.kind === "turn" && entry.id === id);
+    const file = turn?.files?.find((candidate) => candidate.path === path);
+    if (!sessionId || !turn || turn.rewindTo === undefined || file?.undo !== "ready") return;
+    const refuse = (why: string): void => {
+      delete file.undo;
+      this.dirtyHeads.add(turn.id);
+      this.log.info(`chat: undo of ${path} (turn ${id}) refused: ${why}`);
+      this.yaNote(turn, "info", `Not undone: ${path} ${why}.`);
+    };
+    if (this.busy) return refuse("cannot be undone while a turn runs");
+    if (this.yaLastTurn() !== turn) return refuse("belongs to an earlier turn");
+    const run = this.run;
+    try {
+      const preview = previewOf(await this.agent.request(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo }));
+      if (run !== this.run) return;
+      if (!preview.available) return refuse(`cannot be undone: ${preview.reason ?? "snapshots are off"}`);
+      if (preview.modifiedOutside.includes(path)) return refuse("changed since this turn");
+      const answer = await this.agent.request<{ before?: string | null; binary?: boolean }>(RESTORE_PREVIEW, { sessionId, to: turn.rewindTo, path });
+      if (run !== this.run) return;
+      if (answer.binary === true) return refuse("is binary or too large");
+      const absolute = join(this.files.cwd, path);
+      if (typeof answer.before === "string") await diffFiles().write(absolute, answer.before);
+      else await diffFiles().remove(absolute);
+    } catch (error) {
+      if (run !== this.run) return;
+      return refuse(`could not be undone: ${errorText(error)}`);
+    }
+    file.undo = "done";
+    this.yaReverts.note(path);
+    this.dirtyHeads.add(turn.id);
+    this.log.info(`chat: undo of ${path} (turn ${id}): back to before the message`);
+    this.changed();
   }
 
   /**

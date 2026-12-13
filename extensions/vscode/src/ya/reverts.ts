@@ -125,6 +125,12 @@ export class Reverts {
     return true;
   }
 
+  /** Ticket 48 (PR C2) : un fichier remis par l'Undo d'une rangée de fichier, dit au message suivant. */
+  note(shown: string): void {
+    const notice = `${REVERTED_PREFIX} ${shown}`;
+    if (!this.notices.includes(notice)) this.notices.push(notice);
+  }
+
   /** Les lignes à ajouter au message suivant ; elles ne partent qu'une fois. */
   takeNotices(): string[] {
     const notices = this.notices;

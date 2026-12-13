@@ -988,3 +988,63 @@ Vue Details (C3), règle des titres, données du pont, prompt et préfixe : aucu
 - **Q-C2-3, +/− d'une rangée de fichier** : somme des cellules du tour (simple, peut compter deux fois), ou diff net avant le message contre maintenant (exact, une lecture par fichier) ?
 - **Q-C2-4, cellule qui modifie puis relance** : deux étapes (proposé), ou une étape au détail allongé ?
 - **Q-C2-5, rangées de fichier** : sous la réponse, séparées par un filet, sans carte (proposé), ou dans un cadre bordé fin, sans verre ?
+
+### 12.7 Réponses de Yusuf (13/12)
+
+- **Q-C2-1** : Undo sur le dernier tour seulement. Le fichier doit être identique à `fin` et absent de `modifiedOutside`, vérifié au chargement et au clic. Pas d'Undo sur les tours plus anciens : leurs rangées gardent « See ».
+- **Q-C2-2** : gabarit accepté ; « … » au-delà de 12 points.
+- **Q-C2-3** : vrai diff, borné au tour : avant du message contre fin du tour. Pour le dernier tour, la fin est `fin` ; pour un tour plus ancien, c'est le début du message suivant. Pas de somme des cellules, pas de comparaison avec l'état actuel.
+- **Q-C2-4** : deux étapes, « Changed … » puis « Ran … », dans l'ordre du code.
+- **Q-C2-5** : rangées sans cadre, séparées par un filet.
+
+### 12.8 Tests rouges
+
+- Commit `ecd2bd41f`, run `ya-extension` [49108154221](https://github.com/YusufByn/yusagent/actions/runs/49108154221) : e2e 49/55, vrai binaire 22/22.
+- **Les 6 échecs sont attendus** :
+  - les 4 tests de C2 (repli et rangée de fichier, Undo sous condition, fichier créé et instantanés coupés, cellule qui modifie puis relance) ;
+  - les deux tests de C1 qui ouvrent maintenant le repli avant de lire la ligne (`métro fini`, « Arrêter »).
+- **Unitaires** : 6 rouges sur 121 (découpage, `foldDots`, `turnFilePaths`, `fileCounts`, `fileRows`, `stepsLine`).
+- **Sonde** : nouvelle option `within`. Elle limite `userClick` aux boutons sous un sélecteur, pour distinguer l'« Undo » d'une étape de celui d'une rangée de fichier (`webview/ya-probe.ts`, `src/protocol.ts`).
+
+### 12.9 Ce qui est codé
+
+- **Découpage d'une cellule `edit()` + `bash()`** : `cellParts` (`src/ya/steps.ts`).
+  - Il ne concerne qu'une cellule finie, non refusée, qui a des `edits` et des `runs`. Sinon, la cellule reste une seule étape.
+  - L'ordre est celui du premier `edit(` et du premier `bash(` dans le code.
+  - La part « run » est titrée comme une cellule de commande : premier run en erreur, sinon le dernier.
+  - Une exception de la cellule va à la dernière part.
+  - Les deux parts gardent l'id de la cellule. La clé React ajoute `part`.
+  - `stepsLine` compte les parts (`src/ya/turn-state.ts`).
+- **Repli** : `foldDots` (`src/ya/steps.ts`), `StepFold` (`webview/ya-steps.tsx`) et `SimpleWork` (`webview/Chat.tsx`).
+  - Le tour fini est replié par défaut ; l'état reste local au webview.
+  - Points :
+    - `is-done` en `--ya-faint` ;
+    - `is-error` en `--ya-error` ;
+    - `is-hollow` (refusée, non lancée, arrêtée) ;
+    - `is-last` de 7 px, en `--ya-done`, en `--ya-error` (Failed) ou en `--ya-line-strong` (Stopped).
+- **Fichiers du tour**, en trois parties :
+  - modèle pur `src/ya/turn-files.ts` :
+    - chemins dans l'ordre, sans les cellules refusées ni les chemins hors du dossier ;
+    - `fileCounts` : plus longue suite commune de lignes, avec un repli approché au-delà de 4 000 000 cases ;
+  - hôte (`src/chat.ts`) :
+    - `yaTurnFiles` à la fin d'un tour vu en direct ;
+    - `yaEndCounts` quand le message suivant reçoit son point de retour ;
+    - `yaUndoFile` (message webview `yaUndoFile`) ;
+    - `yaUndoOnLastOnly` au départ de chaque tour ;
+  - rangées : `webview/ya-files.tsx` et la CSS dans `webview/ya-screen.css`.
+- **Undo d'une rangée** :
+  - il écrit `before`, ou met le fichier à la corbeille si `before` est `null` (`DiffFiles.write` ou `remove`) ;
+  - `[user-reverted] <chemin>` part avec le message suivant (`Reverts.note`, `src/ya/reverts.ts`) ;
+  - refus au clic (tour en cours, tour plus ancien, instantanés coupés, fichier dans `modifiedOutside`, fichier binaire) : rien n'est écrit, la ligne « Not undone: <chemin> changed since this turn. » s'affiche, et l'Undo quitte la rangée.
+- **See d'une rangée** :
+  - avec les données de l'hôte, `restoreDiff` : avant le message contre maintenant, l'appel existant du ticket 43 ;
+  - sinon, les diffs des cellules dont l'avant est connu (`yaOpenDiff`) ;
+  - sinon, pas de See.
+
+### 12.10 Écarts et limites
+
+- **Tour rejoué, ou agent redémarré** (pas de `rewindTo`) : la rangée n'affiche ni chiffres ni Undo. Elle garde « See » par les diffs de cellule s'ils existent. Les chiffres demandent l'instantané d'avant le message, qui n'est connu que des tours vus en direct.
+- **Dernier tour dont le fichier a changé depuis la fin du tour** (`modifiedOutside`) : pas de chiffres, ni d'Undo. `fin` n'est pas lisible par chemin, et le fichier actuel n'est plus la fin du tour. Les chiffres arrivent au message suivant, avec le début de ce message comme fin du tour (Q-C2-3).
+- **Modification à la main entre deux messages** : elle compte dans le tour d'avant. Cela ne touche que l'affichage des chiffres de ce tour, jamais l'Undo (Q-C2-3).
+- **See** montre l'avant du message contre maintenant, l'appel existant du ticket 43, et non contre la fin du tour : l'API ne rend pas `fin` par chemin. Les chiffres, eux, sont bornés au tour.
+- **Repli** : pas de pastille ni de lueur au dernier point (variante A, §12.1).

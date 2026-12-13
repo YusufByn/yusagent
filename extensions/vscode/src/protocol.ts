@@ -858,6 +858,8 @@ export type WebviewMessage =
   | { type: "restorePreview"; id: number }
   /** yusAgent (ticket 43, PR 3b) : le fichier `path` (relatif au dossier) avant le message, contre son état actuel. */
   | { type: "restoreDiff"; id: number; path: string }
+  /** yusAgent (ticket 48, PR C2) : l'Undo d'une rangée de fichier, depuis l'instantané d'avant le message. */
+  | { type: "yaUndoFile"; id: number; path: string }
   /** yusAgent (ticket 43, PR 3b) : la restauration choisie dans le panneau. */
   | { type: "restore"; id: number; files: boolean; conversation: boolean }
   /** yusAgent (ticket 43, PR 3b) : le panneau se ferme sans rien restaurer. */
