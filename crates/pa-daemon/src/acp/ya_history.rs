@@ -526,7 +526,32 @@ impl Replay {
                 "details": message.get("details").cloned().unwrap_or(Value::Null),
             },
         });
-        let updates = wire_events::wire_updates(&event, &mut self.mapping);
+        let mut updates = wire_events::wire_updates(&event, &mut self.mapping);
+        // yusAgent (YA-10, ticket 48, PR E): a cell the turn's Stop killed settles `aborted`
+        // (`pa-core/src/kernel/manager/execution.rs:185-192`) and the loop ends without an
+        // `aborted` reply (`pa-agent/src/agent_loop/run.rs:118-123`). The turn was stopped: it
+        // ends cancelled, and a user message or a wake that follows starts its own turn. A reply
+        // after it (the run went on) sets `last_stop` again.
+        let aborted = message
+            .get("details")
+            .and_then(|details| details.get("status"))
+            .and_then(Value::as_str)
+            == Some("aborted");
+        if aborted {
+            self.run_open = false;
+            self.last_stop = Some("aborted".to_string());
+            for update in &mut updates {
+                if let AcpSessionUpdate::ToolCallUpdate { meta, .. } = update {
+                    let object = meta.get_or_insert_with(|| json!({}));
+                    if let Some(object) = object.as_object_mut() {
+                        object.insert(
+                            super::ya_cell_display::STOPPED_META.to_string(),
+                            Value::Bool(true),
+                        );
+                    }
+                }
+            }
+        }
         self.push(updates);
     }
 }

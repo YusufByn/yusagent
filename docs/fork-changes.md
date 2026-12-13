@@ -1943,6 +1943,22 @@ La sonde des ports et le battement de 5 s ne tournent que si la vue yusAgent est
 - **Secrets (S-a)** : une variable d'allure secrète nommée exactement dans `kernel.envAllowlist` (pas une clé de fournisseur, jamais passée au kernel) peut apparaître dans la liste des variables (40 caractères au plus), dans un aperçu ou dans la suite d'une commande.
 - **`_yus/kernel/restored`** : non servi (voir plus haut), ticket à part.
 
+## Rejeu d'un tour arrêté pendant une cellule, PR E (YA-10, ticket 48)
+
+Constat, plan et validation : `docs/tickets/48-design.md` §19. Après un Stop pendant une cellule, le kernel finit la cellule en `details.status: "aborted"`, et la boucle s'arrête sans message `aborted`. Au rejeu, le tour revenait « done » dès qu'un message ou un réveil le suivait.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-daemon/src/acp/ya_history.rs` | modif. (fichier du fork) | `tool_result` : une cellule `aborted` ferme le tour en `cancelled`. Un message ou un réveil qui suit ouvre son propre tour. Le `tool_call_update` rejoué porte `_yus/stopped: true`. Une réponse du modèle qui suit (la boucle a continué) garde le tour « done ». | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/ya_cell_display.rs` | modif. (fichier du fork) | Clé `_meta` du fork `_yus/stopped` (`STOPPED_META`), envoyée au rejeu seulement. | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/ya_history_tests.rs` | modif. (tests du fork) | Tour arrêté avant un prompt, `_yus/stopped` (et pas sur une erreur), réveil après l'arrêt, contre-tests (steer, boucle qui a continué). | YA-10 (ticket 48) |
+| `extensions/vscode/src/ya/cells.ts`, `src/chat.ts`, `src/protocol.ts` | modif. (fork ; `chat.ts` : code repris d'Unharnessed, adaptation marquée « yusAgent ») | `isStopped` lit `_yus/stopped`, et `yaCellData` pose `tool.stopped` : la commande tuée s'affiche « stopped » au rejeu, plus « error ». | YA-10 (ticket 48) |
+| `extensions/vscode/test/unit/cells.test.ts`, `test/e2e/suite-real.ts` | modif. (tests du fork) | `isStopped` ; e2e vrai binaire : Stop pendant un `bash()`, un second message, Restart, puis « Stopped », étape « stopped », logo yeux fermés, second tour fini. | YA-10 (ticket 48) |
+
+Aucun fichier upstream. Préfixe de prompt inchangé.
+
+**Limite** : en direct, une mise à jour de cellule arrivée après la fin du tour n'est pas marquée « stopped ». C'est le ticket 49, point 3.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

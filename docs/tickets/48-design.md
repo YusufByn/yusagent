@@ -1603,3 +1603,20 @@ Tests rouges (push sans code) :
   - `a_steer_or_a_cell_aborted_in_a_run_that_went_on_stays_done` (contre-test, vert).
 - Extension, `cells.test.ts` : `isStopped` (rouge ; la fonction est cherchée dynamiquement, pour que le push compile).
 - e2e vrai binaire, `suite-real.ts` : « rejeu d'un tour arrêté », en dernier (rouge attendu sur l'état du premier tour rejoué).
+
+**Runs rouges** (commit `ce81b6e10`, tests seuls) :
+- `ci.yml` 49156280193, shard 3/8 : exactement les trois tests attendus échouent (1276 réussis, 3 en échec) :
+  - `a_turn_stopped_during_a_cell_replays_cancelled_before_the_next_prompt` (`ya_history_tests.rs:651`) ;
+  - `a_cell_stopped_by_the_stop_says_so_and_an_error_does_not` (`:665`) ;
+  - `a_wake_after_a_stopped_turn_opens_its_own_turn` (`:695`, « the wake is a turn of its own »).
+  - Le contre-test passe.
+- `ya-extension` 49156280180 :
+  - unitaires 147/148 (`isStopped` absente) ;
+  - e2e factice 75/75 ;
+  - vrai binaire 22/23. L'échec est le nouveau test, avec `le tour arrêté revient arrêté : [["commande longue","done"],["ensuite","done"]]`. La cause du §19.1 est prouvée sur le vrai binaire.
+
+**Code** :
+- `ya_history.rs` (`tool_result`) : une cellule `aborted` met `run_open = false` et `last_stop = "aborted"`, et pose `_yus/stopped` sur le `tool_call_update`.
+- `ya_cell_display.rs` : `STOPPED_META`.
+- Extension : `isStopped` (`src/ya/cells.ts`) ; `yaCellData` pose `tool.stopped` (`src/chat.ts`) ; commentaire de `stopped` (`src/protocol.ts`). Le test unitaire importe maintenant `isStopped` directement.
+- Docs : section PR E de `docs/fork-changes.md`, fragment `.changes/ya-48-rejeu.md`.

@@ -328,7 +328,7 @@ export type TurnItem =
       /**
        * yusAgent (ticket 48, PR C2, retour 2 de Yusuf) : elle tournait quand l'utilisateur a arrêté le
        * tour (Stop), et elle a fini en erreur à cause de cet arrêt : « stopped », pas « error ». Posé
-       * par l'hôte en direct seulement.
+       * par l'hôte en direct ; au rejeu, par le pont (`_yus/stopped`, ticket 48, PR E).
        */
       stopped?: boolean;
       /**

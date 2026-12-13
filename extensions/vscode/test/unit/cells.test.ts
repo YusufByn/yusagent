@@ -9,8 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { fragmentLines, readCell } from "../../src/cell";
-import * as cells from "../../src/ya/cells";
-import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined } from "../../src/ya/cells";
+import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, isStopped } from "../../src/ya/cells";
 
 test("readCell : edit() d'un fichier existant, diff deviné de ses textes", () => {
   const cell = readCell("await edit('src/a.py', 'x = 1\\n', 'x = 2\\n')");
@@ -156,8 +155,6 @@ test("readCell (C3, point 1, Q-C3-0) : une affectation d'un littéral vaut pour 
 });
 
 test("isStopped (ticket 48, PR E) : `_yus/stopped` du pont au rejeu d'une cellule tuée par Stop", () => {
-  const isStopped = (cells as unknown as { isStopped?: (meta: unknown) => boolean }).isStopped;
-  assert.ok(isStopped, "isStopped exportée par src/ya/cells");
   assert.equal(isStopped({ "_yus/stopped": true }), true);
   assert.equal(isStopped({ "_yus/stopped": true, "_yus/bashRuns": [] }), true);
   for (const meta of [undefined, null, {}, { "_yus/stopped": false }, { "_yus/stopped": "true" }]) assert.equal(isStopped(meta), false, JSON.stringify(meta));
