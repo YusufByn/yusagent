@@ -110,3 +110,42 @@ test("PR logo (Q-L2) : la silhouette des icônes est l'orbe et l'anneau du logo,
     first ??= geometry;
   }
 });
+
+/** Les règles d'une feuille (sélecteurs → déclarations), celles des blocs `@media` à part, par condition. */
+function cssRules(css: string): { media: string | null; selector: string; body: string }[] {
+  const rules: { media: string | null; selector: string; body: string }[] = [];
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  let media: string | null = null;
+  let depth = 0;
+  for (const match of text.matchAll(/([^{}]*)\{|\}/g)) {
+    if (match[0] === "}") {
+      if (depth > 0 && media !== null && --depth === 0) media = null;
+      continue;
+    }
+    const head = match[1].trim();
+    if (head.startsWith("@media")) {
+      media = head;
+      depth = 1;
+      continue;
+    }
+    if (head.startsWith("@keyframes")) continue;
+    const end = text.indexOf("}", match.index);
+    rules.push({ media, selector: head, body: text.slice(match.index + match[0].length, end) });
+  }
+  return rules;
+}
+
+test("PR logo (animé, point 4) : aucune animation avec prefers-reduced-motion ; yeux fermés d'Arrêté sans animation", () => {
+  const rules = cssRules(readFileSync(join(EXTENSION_ROOT, "webview", "ya-logo.css"), "utf8"));
+  const reduced = rules.filter((rule) => rule.media !== null && /prefers-reduced-motion:\s*reduce/.test(rule.media));
+  assert.ok(
+    reduced.some((rule) => /\.ya-logo \*/.test(rule.selector) && /animation:\s*none\s*!important/.test(rule.body)),
+    "un bloc prefers-reduced-motion coupe toute animation dans le logo",
+  );
+  const closed = rules.filter((rule) => rule.media === null && /\.ya-logo\.is-stopped \.ya-logo-eye/.test(rule.selector));
+  assert.ok(closed.some((rule) => /transform:\s*scaleY\(/.test(rule.body)), "Arrêté : yeux fermés par une transformation fixe");
+  assert.ok(closed.every((rule) => !/animation/.test(rule.body)), "Arrêté : pas d'animation");
+  const animated = rules.filter((rule) => rule.media === null && /animation:/.test(rule.body));
+  assert.ok(animated.length > 0, "des animations hors du bloc réduit");
+  assert.ok(animated.every((rule) => /\.ya-logo\.is-|\.ya-think-dots/.test(rule.selector)), "seul un logo à état s'anime (l'en-tête reste fixe)");
+});

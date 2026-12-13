@@ -85,6 +85,13 @@ async function look(request: ProbeLook, min = 1): Promise<Look["items"]> {
   }, `${min} « ${request.selector}${request.text ? ` ${request.text}` : ""} » à l'écran`, 10_000);
 }
 /** Ticket 48 (PR B) : les éléments affichés d'une demande, tout de suite, sans attendre (pour « aucun »). */
+/** Ticket 48 (PR logo, animé) : le logo qui ouvre la réponse de l'agent, dans le fil. */
+const TURN_LOGO = ".turn .ya-agent svg.ya-logo";
+/** L'échelle verticale d'une transformation calculée (`matrix(a, b, c, d, e, f)`), 1 sans transformation. */
+function scaleY(transform: string): number {
+  const match = /^matrix\(([^)]+)\)$/.exec(transform);
+  return match ? Math.hypot(...match[1].split(",").slice(2, 4).map(Number)) : 1;
+}
 async function lookNow(request: ProbeLook): Promise<Look["items"]> {
   return (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
 }
@@ -1180,6 +1187,130 @@ const tests: [string, () => Promise<void>][] = [
       } finally {
         await colorTheme("Default Dark Modern", "vscode-dark");
       }
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : dans le fil, le logo ouvre la réponse (18 px, logo simple) : travail pendant une étape, puis yeux fermés après Stop",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      try {
+        const [logo] = await look({ selector: `${TURN_LOGO}.is-work` });
+        await assertScaled(logo.rect.width, 18, "logo du fil (18 px de la maquette)", 0.5);
+        assert.equal((await lookNow({ selector: `${TURN_LOGO} .ya-logo-star` })).length, 0, "logo simple sous 20 px : pas d'étoiles");
+        assert.equal((await lookNow({ selector: ".working-line .orb" })).length, 0, "plus de bouche-trou ya-orb");
+        const [body] = await look({ selector: `${TURN_LOGO}.is-work .ya-logo-body`, style: ["animation-name", "animation-iteration-count"] });
+        assert.match(body.style["animation-name"], /ya-logo-bob/, "il flotte");
+        assert.equal(body.style["animation-iteration-count"], "infinite", "en boucle");
+        const [moon] = await look({ selector: `${TURN_LOGO}.is-work .ya-logo-moon-b`, style: ["animation-name"] });
+        assert.match(moon.style["animation-name"], /ya-logo-orbit/, "la lune bleue tourne");
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      await look({ selector: `${TURN_LOGO}.is-stopped` });
+      const eyes = await look({ selector: `${TURN_LOGO}.is-stopped .ya-logo-eye`, style: ["transform", "animation-name"] }, 2);
+      for (const eye of eyes) {
+        assert.ok(scaleY(eye.style.transform) < 0.5, `Arrêté : yeux fermés (${eye.style.transform})`);
+        assert.equal(eye.style["animation-name"], "none", "Arrêté : fixe");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : réflexion en cours : les yeux montent, trois points suivent le logo (variante de la bulle à 18 px)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "réfléchit", images: [] });
+      try {
+        await look({ selector: `${TURN_LOGO}.is-think` });
+        const eyes = await look({ selector: `${TURN_LOGO}.is-think .ya-logo-eye`, style: ["animation-name"] }, 2);
+        for (const eye of eyes) assert.match(eye.style["animation-name"], /ya-logo-lookup/, "les yeux montent");
+        const dots = await look({ selector: ".ya-agent .ya-think-dots i", style: ["animation-name"] }, 3);
+        assert.ok(dots.every((dot) => /ya-logo-dot/.test(dot.style["animation-name"])), "trois points animés");
+        assert.equal((await lookNow({ selector: `${TURN_LOGO}.is-work` })).length, 0, "réflexion, pas travail");
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      assert.equal((await lookNow({ selector: ".ya-agent .ya-think-dots" })).length, 0, "les points partent avec la réflexion");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : tour réussi : un clin d'œil, une seule fois, puis immobile (bascule Simple / Details et tour suivant compris)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "bonjour", images: [] });
+      const [eye] = await look({ selector: `${TURN_LOGO}.is-wink .ya-logo-eye-r`, style: ["animation-name", "animation-iteration-count"] });
+      assert.match(eye.style["animation-name"], /ya-logo-wink/, "clin d'œil de l'œil droit");
+      assert.equal(eye.style["animation-iteration-count"], "1", "une seule fois");
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: `${TURN_LOGO}.is-still` })).length === 1, "logo immobile après le clin d'œil", 4000);
+      assert.equal((await lookNow({ selector: `${TURN_LOGO}.is-wink` })).length, 0, "le clin d'œil est passé");
+      await userClicks("Details");
+      await look({ selector: `${TURN_LOGO}.is-still` });
+      await userClicks("Simple");
+      await look({ selector: `${TURN_LOGO}.is-still` });
+      assert.equal((await lookNow({ selector: `${TURN_LOGO}.is-wink` })).length, 0, "la bascule ne rejoue pas le clin d'œil");
+      await post({ type: "send", text: "bonjour", images: [] });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: `${TURN_LOGO}.is-still` })).length === 2, "les deux logos immobiles", 4000);
+      const [first] = await look({ selector: `${TURN_LOGO}.is-still .ya-logo-eye-r`, style: ["animation-name"] });
+      assert.equal(first.style["animation-name"], "none", "le premier tour ne rejoue rien");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : tour en échec : oups (yeux plissés, goutte) une fois, puis immobile",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "échoue", images: [] });
+      const eyes = await look({ selector: `${TURN_LOGO}.is-oops .ya-logo-eye`, style: ["animation-name", "animation-iteration-count"] }, 2);
+      for (const eye of eyes) {
+        assert.match(eye.style["animation-name"], /ya-logo-squint/, "yeux plissés");
+        assert.equal(eye.style["animation-iteration-count"], "1", "une seule fois");
+      }
+      await look({ selector: `${TURN_LOGO}.is-oops .ya-logo-drop` });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: `${TURN_LOGO}.is-still` })).length === 1, "logo immobile après l'oups", 5000);
+      assert.equal((await lookNow({ selector: `${TURN_LOGO} .ya-logo-drop` })).length, 0, "la goutte est partie");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : conversation vide : logo de 72 px au centre, salut puis attente, sans texte ; il part au premier message",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const [empty] = await look({ selector: ".transcript .ya-empty" });
+      assert.equal(empty.content, "", "pas de texte : l'invite de la saisie suffit");
+      const [logo] = await look({ selector: ".ya-empty svg.ya-logo.is-hello" });
+      await assertScaled(logo.rect.width, 72, "logo de la conversation vide (72 px de la maquette)", 0.5);
+      const [transcript] = await look({ selector: ".transcript" });
+      const middle = (rect: { left: number; right: number }) => (rect.left + rect.right) / 2;
+      assert.ok(Math.abs(middle(logo.rect) - middle(transcript.rect)) <= 2, "centré dans le chat");
+      const [sway] = await look({ selector: ".ya-empty svg.ya-logo.is-hello .ya-logo-body", style: ["animation-name", "animation-iteration-count"] });
+      assert.match(sway.style["animation-name"], /ya-logo-sway/, "il se penche");
+      assert.equal(sway.style["animation-iteration-count"], "1", "salut une fois");
+      const [wave] = await look({ selector: ".ya-empty svg.ya-logo.is-hello .ya-logo-moon-g", style: ["animation-name"] });
+      assert.match(wave.style["animation-name"], /ya-logo-wave/, "la lune verte fait signe");
+      await look({ selector: ".ya-empty svg.ya-logo.is-idle" });
+      const eyes = await look({ selector: ".ya-empty svg.ya-logo.is-idle .ya-logo-eye", style: ["animation-name", "animation-iteration-count"] }, 2);
+      for (const eye of eyes) {
+        assert.match(eye.style["animation-name"], /ya-logo-blink/, "il cligne des yeux");
+        assert.equal(eye.style["animation-iteration-count"], "infinite", "de temps en temps, en boucle");
+      }
+      const stars = await look({ selector: ".ya-empty svg.ya-logo.is-idle .ya-logo-star", style: ["animation-name"] }, 3);
+      assert.ok(stars.every((star) => /ya-logo-twinkle/.test(star.style["animation-name"])), "les étoiles scintillent");
+      await post({ type: "send", text: "bonjour", images: [] });
+      await idle();
+      assert.equal((await lookNow({ selector: ".ya-empty" })).length, 0, "le logo part au premier message");
     },
   ],
   [

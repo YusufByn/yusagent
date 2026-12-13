@@ -342,6 +342,12 @@ async function onPrompt(id, text) {
       chunk("je réfléchis", "agent_thought_chunk");
       chunk("ok");
       return finish(id);
+    // Ticket 48 (PR logo, animé) : une réflexion qui dure jusqu'à « Stop » : le logo en réflexion.
+    case "réfléchit": {
+      chunk("je pèse les options", "agent_thought_chunk");
+      await new Promise((resolve) => (cancelled = resolve));
+      return respond(id, { stopReason: "cancelled" });
+    }
     case "outil":
       update({ sessionUpdate: "tool_call", toolCallId: "call-1", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code: "print(1)" } });
       update({ sessionUpdate: "tool_call_update", toolCallId: "call-1", status: "completed" });
