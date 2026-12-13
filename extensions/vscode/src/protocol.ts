@@ -258,13 +258,13 @@ export type Cell = {
 /** yusAgent (PR 3, C6) : un `bash()` lu par la cellule (`_meta` `_yus/bashRuns` du pont). */
 export type BashRun = { command: string; exitCode: number | null; output: string; durationMs?: number };
 
+/** yusAgent (ticket 48, PR C2) : un fichier d'un tour fini, tel que l'hôte le connaît (voir `Turn.files`). */
+export type TurnFile = { path: string; created?: boolean; added?: number; removed?: number; undo?: "ready" | "done"; diff?: boolean };
+
 /**
  * yusAgent (PR 3, C7) : les `edit()` d'une cellule sur un fichier (contenus ACP `diff` du pont) :
  * chemin absolu, chemin montré, fichier créé, lignes des fragments et leur compte.
  */
-/** yusAgent (ticket 48, PR C2) : un fichier d'un tour fini, tel que l'hôte le connaît (voir `Turn.files`). */
-export type TurnFile = { path: string; created?: boolean; added?: number; removed?: number; undo?: "ready" | "done"; diff?: boolean };
-
 export type FileEdit = {
   path: string;
   shown: string;
@@ -328,6 +328,12 @@ export type TurnItem =
       edits?: FileEdit[];
       /** yusAgent (PR 3, C5) : refusée (texte fixe `[permission-denied]`), pas en erreur. */
       declined?: boolean;
+      /**
+       * yusAgent (ticket 48, PR C2, retour 2 de Yusuf) : elle tournait quand l'utilisateur a arrêté le
+       * tour (Stop), et elle a fini en erreur à cause de cet arrêt : « stopped », pas « error ». Posé
+       * par l'hôte en direct seulement.
+       */
+      stopped?: boolean;
       /**
        * yusAgent (ticket 48, PR C) : quand elle a commencé à tourner (`Date.now()` de l'hôte), et `ms`,
        * combien de temps, une fois finie. Mesurées en direct seulement : absentes au rejeu (Q-C6).

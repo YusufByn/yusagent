@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
-import { detailText, foldDots, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
+import { cellParts, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -174,4 +174,30 @@ test("foldDots : un point par étape de cellule, le dernier à part ; au-delà d
   const dots = foldDots(turnSteps(turn({ state: "done", items: many })).steps);
   assert.equal(dots.length, 13);
   assert.deepEqual(dots.slice(10), ["done", "more", "last"]);
+});
+
+test("retour 2 (contrôle de C2) : une commande tuée par Stop est « stopped », neutre ; une vraie erreur reste « error »", () => {
+  const killed = [{ command: "sleep 30", exitCode: -15, output: "", durationMs: 4000 }];
+  assert.equal(stepState(tool({ status: "failed", stopped: true, runs: killed }), false), "stopped");
+  assert.equal(stepState(tool({ status: "done", stopped: true, runs: killed }), false), "stopped");
+  assert.equal(stepState(tool({ status: "failed", runs: killed }), false), "error", "sans arrêt : une vraie erreur");
+  assert.equal(detailText(stepDetail(tool({ status: "failed", stopped: true }), "stopped", false), "stopped"), "stopped");
+  const both = tool({ input: "await edit('a.py', 'x', 'y')\nawait bash('sleep 30')", status: "failed", stopped: true, cell: { kind: "edit", files: ["a.py"] }, edits: [edit()], runs: killed });
+  assert.deepEqual(cellParts(both)?.map((part) => stepState(part.tool, false)), ["done", "stopped"], "la modification reste finie, la commande arrêtée");
+});
+
+test("retour 3 (contrôle de C2) : jamais un côté à zéro : « +2 », « −3 », « +2 −1 »", () => {
+  assert.equal(linesText({ added: 2, removed: 0 }), "+2");
+  assert.equal(linesText({ added: 0, removed: 3 }), "−3");
+  assert.equal(linesText({ added: 2, removed: 1 }), "+2 −1");
+  assert.equal(linesText({ added: 42, removed: 0, created: true }), "+42");
+  assert.equal(detailText({ lines: { added: 2, removed: 0, created: false } }), "+2");
+  assert.equal(detailText({ lines: { added: 0, removed: 3, created: false }, ms: 2000 }), "−3 · 2 s");
+});
+
+test("retour 4 (contrôle de C2) : « See 1 step », « Hide 1 step » ; « See the 4 steps », « Hide the 4 steps »", () => {
+  assert.equal(foldText(1, false), "See 1 step");
+  assert.equal(foldText(1, true), "Hide 1 step");
+  assert.equal(foldText(4, false), "See the 4 steps");
+  assert.equal(foldText(4, true), "Hide the 4 steps");
 });

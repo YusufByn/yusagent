@@ -381,7 +381,7 @@ const tests: [string, () => Promise<void>][] = [
       assert.ok(cancel >= 0 && answer > cancel, "session/cancel puis la réponse");
       assert.deepEqual(frames[answer], { jsonrpc: "2.0", id: "ya-permission-1", result: { outcome: { outcome: "cancelled" } } });
       // C2 : le tour arrêté replie sa ligne ; on la déplie.
-      await userClicks("See the 1 step");
+      await userClicks("See 1 step"); // retour 4 du contrôle de C2 : singulier sans « the »
       const after = await shows("not run", "carte jamais lancée après Arrêter");
       assert.ok(!after.includes(BOX), "boîte fermée");
       assert.ok(!after.includes("Demande d'autorisation"), "plus de ligne d'attente");
@@ -1911,6 +1911,69 @@ const tests: [string, () => Promise<void>][] = [
       const lasts = await look({ selector: ".turn .ya-fold .ya-fold-dot.is-last", style: ["background-color"], colors: ["--ya-line-strong"] }, 2);
       const last = lasts.at(-1)!;
       assert.equal(last.style["background-color"], last.colors["--ya-line-strong"], "dernier point aux couleurs de Stopped");
+    },
+  ],
+  [
+    "ticket 48 (PR C2, contrôle de Yusuf, retours 2 et 4) : commande tuée par Stop : « stopped » en couleur neutre, icône comprise, pas « error » ; « See 1 step » puis « Hide 1 step »",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "commande arrêtée", images: [] });
+      await look({ selector: ".ya-step.is-running" });
+      await post({ type: "cancel" });
+      await idle();
+      const [fold] = await look({ selector: ".turn .ya-fold" });
+      assert.equal(fold.content, "See 1 step", "singulier sans « the »");
+      await userClicks("See 1 step");
+      assert.equal((await look({ selector: ".turn .ya-fold" }))[0].content, "Hide 1 step");
+      await look({ selector: ".ya-steps .ya-step.is-stopped" });
+      const [title] = await look({ selector: ".ya-step .ya-step-title" });
+      assert.equal(title.content, "Ran sleep");
+      const [detail] = await look({ selector: ".ya-step .ya-step-detail", style: ["color"], colors: ["--ya-faint", "--ya-error-text"] });
+      assert.equal(detail.content, "stopped", "pas « error · 4 s »");
+      assert.equal(detail.style.color, detail.colors["--ya-faint"], "détail en couleur neutre");
+      const [icon] = await look({ selector: ".ya-step .ya-step-icon", style: ["color"], colors: ["--ya-faint"] });
+      assert.equal(icon.style.color, icon.colors["--ya-faint"], "icône en couleur neutre");
+      assert.equal((await lookNow({ selector: ".ya-step.is-error" })).length, 0, "aucune étape en erreur");
+      const [last] = await look({ selector: ".ya-fold .ya-fold-dot.is-last", style: ["background-color"], colors: ["--ya-line-strong"] });
+      assert.equal(last.style["background-color"], last.colors["--ya-line-strong"], "tour arrêté : dernier point gris");
+    },
+  ],
+  [
+    "ticket 48 (PR C2, contrôle de Yusuf, retours 1 et 3) : fichier réécrit à l'identique : ni rangée ni « file changed » ; lignes seulement ajoutées : « +2 », jamais « +2 −0 » (rangée et étape)",
+    async () => {
+      setScenario(control, {
+        restorePreview: { available: true, files: [], modifiedOutside: [], uncovered: [] },
+        restoreBefore: { "src/calc.py": { before: "x = 1\n", binary: false } },
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "réécrit à l'identique", images: [] });
+      await idle();
+      const [block] = await look({ selector: ".ya-state-detail" });
+      assert.equal(block.content, "1 step", "un fichier sans changement net ne compte pas");
+      await look({ selector: ".turn .md", text: "Rien à changer." });
+      await pause(1000);
+      assert.equal((await lookNow({ selector: ".ya-files .ya-file" })).length, 0, "pas de rangée pour un fichier sans changement net");
+      assert.equal((await lookNow({ selector: ".ya-state-detail" }))[0]?.content, "1 step", "toujours rien de changé une fois les fichiers du tour connus");
+      // Lignes seulement ajoutées à un fichier existant.
+      setScenario(control, {
+        restorePreview: { available: true, files: [{ status: "M", path: "src/notes.py" }], modifiedOutside: [], uncovered: [] },
+        restoreBefore: { "src/notes.py": { before: "a = 1\n", binary: false } },
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "ajoute des lignes", images: [] });
+      await idle();
+      const [row] = await waitFor(async () => {
+        const found = await lookNow({ selector: ".ya-file .ya-file-detail" });
+        return found[0]?.content ? found : undefined;
+      }, "chiffres de la rangée");
+      assert.equal(row.content, "+2", "rangée : pas de « −0 »");
+      await userClicks("See 1 step");
+      const [detail] = await look({ selector: ".ya-step .ya-step-detail" });
+      assert.equal(detail.content, "+2", "étape : pas de « −0 »");
     },
   ],
 ];

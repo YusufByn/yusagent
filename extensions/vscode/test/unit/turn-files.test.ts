@@ -44,3 +44,15 @@ test("fileRows : chemins du tour, chiffres et Undo de l'hôte (turn.files) ; san
     { path: "neuf.txt", created: true },
   ]);
 });
+
+test("retour 1 (contrôle de C2) : un fichier sans changement net n'a pas de rangée : modification à l'identique, ou diff du tour vide", () => {
+  const same = tool({ id: "a", edits: [edit("src/calc.py", { added: 0, removed: 0 })] });
+  assert.deepEqual(turnFilePaths(turn({ items: [same] })), [], "réécrit à l'identique");
+  const items: TurnItem[] = [tool({ edits: [edit("src/calc.py", { added: 1, removed: 1 }), edit("src/b.py")] })];
+  const files = [
+    { path: "src/calc.py", added: 0, removed: 0, created: false, diff: true },
+    { path: "src/b.py", added: 1, removed: 0, created: false, diff: true },
+  ];
+  assert.deepEqual(fileRows(turn({ items, files })).map((row) => row.path), ["src/b.py"], "diff du tour vide : pas de rangée");
+  assert.deepEqual(fileRows(turn({ items: [tool({ edits: [edit("vide.txt", { created: true, added: 0 })] })] })).map((row) => row.path), ["vide.txt"], "un fichier créé vide reste un changement");
+});

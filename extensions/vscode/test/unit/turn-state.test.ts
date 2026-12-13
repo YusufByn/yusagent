@@ -61,3 +61,10 @@ test("stepsLine (PR C2, Q-C2-4) : une cellule qui modifie puis relance compte po
   });
   assert.equal(stepsLine(turn({ state: "done", items: [both] })), "2 steps · 1 file changed");
 });
+
+test("stepsLine (retour 1 du contrôle de C2) : un fichier sans changement net ne compte pas", () => {
+  const same = tool({ cell: { kind: "edit", files: ["calc.py"] }, edits: [{ path: "/w/calc.py", shown: "calc.py", created: false, lines: [], added: 0, removed: 0 }] });
+  assert.equal(stepsLine(turn({ state: "done", items: [same] })), "1 step", "réécrit à l'identique");
+  const net = tool({ cell: { kind: "edit", files: ["calc.py"] }, edits: [{ path: "/w/calc.py", shown: "calc.py", created: false, lines: [], added: 1, removed: 1 }] });
+  assert.equal(stepsLine(turn({ state: "done", items: [net], files: [{ path: "calc.py", added: 0, removed: 0, diff: true }] })), "1 step", "diff du tour vide");
+});

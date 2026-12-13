@@ -263,6 +263,16 @@ export function detailText(detail: StepDetail, state: StepState = "done"): strin
   return head.join(" · ");
 }
 
+/** Le texte des lignes changées : « +2 −1 » (retour 3 de Yusuf : rouge d'abord, pas encore codé). */
+export function linesText(lines: { added: number; removed: number; created?: boolean }): string {
+  return `+${lines.added}${lines.created ? "" : ` −${lines.removed}`}`;
+}
+
+/** Le texte du repli (retour 4 de Yusuf : rouge d'abord, pas encore codé). */
+export function foldText(count: number, open: boolean): string {
+  return `${open ? "Hide" : "See"} the ${count} step${count === 1 ? "" : "s"}`;
+}
+
 /** Variante A (13/12) : les liens courts d'une étape, à droite : « See », « Undo » puis « Undone », « Output » ou « Hide ». */
 export function stepLinks(detail: StepDetail, open = false): string[] {
   const links: string[] = [];

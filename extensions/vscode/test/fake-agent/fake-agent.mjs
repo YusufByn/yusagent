@@ -250,6 +250,52 @@ async function onPrompt(id, text) {
       chunk("Fichier créé.");
       return finish(id);
     }
+    // Retour 1 de Yusuf (contrôle de C2) : une cellule qui réécrit un fichier à l'identique (déjà corrigé).
+    case "réécrit à l'identique": {
+      const cwd = process.cwd();
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "calc.py"), "x = 1\n");
+      const code = "await edit('src/calc.py', 'x = 1\\n', 'x = 1\\n')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-id", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-id",
+        status: "completed",
+        content: [{ type: "diff", path: `${cwd}/src/calc.py`, oldText: "x = 1\n", newText: "x = 1\n", _meta: { "_yus/startLine": 1, "_yus/startColumn": 0 } }],
+      });
+      chunk("Rien à changer.");
+      return finish(id);
+    }
+    // Retour 3 de Yusuf : deux lignes ajoutées à un fichier existant, aucune retirée.
+    case "ajoute des lignes": {
+      const cwd = process.cwd();
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "notes.py"), "a = 1\nb = 2\nc = 3\n");
+      const code = "await edit('src/notes.py', 'a = 1\\n', 'a = 1\\nb = 2\\nc = 3\\n')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-aj", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-aj",
+        status: "completed",
+        content: [{ type: "diff", path: `${cwd}/src/notes.py`, oldText: "a = 1\n", newText: "a = 1\nb = 2\nc = 3\n", _meta: { "_yus/startLine": 1, "_yus/startColumn": 0 } }],
+      });
+      chunk("Lignes ajoutées.");
+      return finish(id);
+    }
+    // Retour 2 de Yusuf : une commande tuée par Stop ; le pont la rend en erreur (code de sortie du signal).
+    case "commande arrêtée": {
+      const code = "await bash('sleep 30')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-sl", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      await new Promise((resolve) => (cancelled = resolve));
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-sl",
+        status: "failed",
+        content: [{ type: "content", content: { type: "text", text: "KeyboardInterrupt" } }],
+        _meta: { "_yus/bashRuns": [{ command: "sleep 30", exitCode: -15, output: "", durationMs: 4000 }] },
+      });
+      return respond(id, { stopReason: "cancelled" });
+    }
     case "métro":
       return metroTurn(id, false);
     case "métro fini":
