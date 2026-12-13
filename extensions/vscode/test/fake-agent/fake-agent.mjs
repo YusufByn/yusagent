@@ -296,6 +296,19 @@ async function onPrompt(id, text) {
       });
       return respond(id, { stopReason: "cancelled" });
     }
+    // C3, point 1 (contrôle de C2) : `read()` d'un fichier nommé par une variable, sur la même ligne.
+    case "lit par variable": {
+      const code = "p='calc.py'; print(read(p))";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-lv", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-lv",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: "     1\tdef add(a, b):\n     2\t    return a + b\n" } }],
+      });
+      chunk("Lu.");
+      return finish(id);
+    }
     case "métro":
       return metroTurn(id, false);
     case "métro fini":

@@ -30,6 +30,8 @@ export type StepDetail = {
   lines?: { added: number; removed: number; created: boolean };
   /** Le lien « See changes ». */
   changes?: boolean;
+  /** C3 : le code de sortie du premier `bash()` en erreur (« exit 1 » en Details). */
+  exit?: number;
   /** Retour 3 du contrôle de C2 : des modifications à l'identique, « no change », sans See ni Undo. */
   noChange?: boolean;
   /** « Undone » : « Rejeter » fait. */
@@ -198,7 +200,8 @@ export function shortTime(ms: number): string {
  * Les étapes d'un tour, et où commence sa réponse (`answer`, un index de `turn.items`) : après la
  * dernière cellule. Sans cellule, aucune étape : tout est réponse.
  */
-export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
+export function turnSteps(turn: Turn, options: { thoughts?: boolean } = {}): { steps: Step[]; answer: number } {
+  void options;
   const running = turn.state === "running";
   let last = -1;
   turn.items.forEach((item, at) => {
@@ -284,6 +287,23 @@ export function lineParts(lines: { added: number; removed: number; created?: boo
 export function linesText(lines: { added: number; removed: number; created?: boolean }): string {
   const parts = lineParts(lines);
   return [parts.added !== undefined && `+${parts.added}`, parts.removed !== undefined && `−${parts.removed}`].filter(Boolean).join(" ");
+}
+
+/** C3 (rouge d'abord : pas encore codé) : le titre d'une étape en Details, son code. */
+export function codeTitle(tool: Tool): string {
+  void tool;
+  return "";
+}
+
+/** C3 (rouge d'abord : pas encore codé) : le détail d'une étape en Details. */
+export function detailsText(detail: StepDetail, state: StepState = "done"): string {
+  return detailText(detail, state);
+}
+
+/** C3 (rouge d'abord : pas encore codé) : la ligne de bilan d'un tour fini en Details. */
+export function turnSummary(turn: Turn): string {
+  void turn;
+  return "";
 }
 
 /** Le texte du repli : « See the 4 steps », « Hide the 4 steps » ; au singulier, « See 1 step » (retour 4 du contrôle de C2). */

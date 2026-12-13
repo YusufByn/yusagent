@@ -144,3 +144,12 @@ test("ticket 48 : une cellule bash() se titre « Ran <commande> », même ls, rg
   const runs = [{ command: "ls", exitCode: 0, output: "a\n" }];
   assert.deepEqual(cellOfRuns({ kind: "search", files: [] }, runs), { kind: "shell", files: [], command: "ls" }, "un bash() réel : « Ran »");
 });
+
+test("readCell (C3, point 1, Q-C3-0) : une affectation d'un littéral vaut pour la suite de la cellule, après un « ; » aussi", () => {
+  assert.deepEqual(readCell("p='calc.py'; print(read(p))").files, ["calc.py"], "cellule du contrôle de Yusuf");
+  assert.deepEqual(readCell("p='calc.py'; s=read(p); print(repr(s))").files, ["calc.py"], "cellule du contrôle de Yusuf, sortie repr");
+  assert.deepEqual(readCell("p = 'calc.py'; print(open(p).read())"), { kind: "read", files: ["calc.py"] }, "open()");
+  assert.deepEqual(readCell("p='calc.py'; s=open(p).read(); await edit(p, s, s.replace('a', 'b'))").files, ["calc.py"], "edit()");
+  assert.deepEqual(readCell("p = 'a;b.py'; print(read(p))").files, ["a;b.py"], "un « ; » dans une chaîne ne coupe pas");
+  assert.deepEqual(readCell("a = 1; p = 'x.py'\nprint(read(p))").files, ["x.py"], "deux affectations sur une ligne");
+});

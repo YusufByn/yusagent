@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
-import { cellParts, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
+import { cellParts, codeTitle, detailsText, turnSummary, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -211,4 +211,61 @@ test("retour 3 (contrôle de C2) : une modification à l'identique : « no chang
   assert.deepEqual(stepLinks(stepDetail(same, "done", false)), []);
   const created = tool({ cell: { kind: "write", files: ["vide.txt"] }, edits: [edit({ shown: "vide.txt", created: true, added: 0, removed: 0, revert: { state: "ready" } })] });
   assert.notEqual(detailText(stepDetail(created, "done", false)), "no change", "un fichier créé vide est un changement");
+});
+
+test("C3, point 1 (Q-C3-0b) : une lecture reconnue sans fichier connu : « Read a file »", () => {
+  const read = tool({ input: "print(read(chemin()))", cell: { kind: "read", files: [] } });
+  assert.equal(stepTitle(read, "done"), "Read a file");
+  assert.equal(stepTitle(read, "running"), "Reading a file");
+});
+
+test("C3 codeTitle : le code de l'étape en Details : « $ commande », « edit chemin », première ligne utile", () => {
+  assert.equal(codeTitle(shell("pytest -q")), "$ pytest -q");
+  assert.equal(codeTitle(tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit()] })), "edit src/parser.py");
+  assert.equal(codeTitle(tool({ cell: { kind: "edit", files: ["src/a.py", "neuf.txt"] } })), "edit src/a.py, neuf.txt");
+  assert.equal(codeTitle(tool({ input: 'print(read("src/parser.py", 30, 31))', cell: { kind: "read", files: ["src/parser.py"] } })), 'print(read("src/parser.py", 30, 31))');
+  assert.equal(codeTitle(tool({ input: "import os\n\n# résumé\nfrom x import y\n  print(summary)\nprint(2)" })), "print(summary)", "sans import ni commentaire");
+  assert.equal(codeTitle(tool({ input: "import os" })), "import os", "rien d'autre : la première ligne");
+  const both = tool({
+    input: "r = await bash('echo lu')\nawait bash('false')\nawait edit('src/a.py', 'x', 'y')",
+    cell: { kind: "edit", files: ["src/a.py"] },
+    edits: [edit({ shown: "src/a.py" })],
+    runs: [
+      { command: "echo lu", exitCode: 0, output: "lu\n", durationMs: 6 },
+      { command: "false", exitCode: 1, output: "", durationMs: 3 },
+    ],
+  });
+  assert.deepEqual(cellParts(both)?.map((part) => codeTitle(part.tool)), ["$ false", "edit src/a.py"], "cellule découpée : la commande en erreur, puis la modification");
+});
+
+test("C3 detailsText : « exit 1 » pour une commande en erreur, sinon comme en Simple", () => {
+  const failed = shell("pytest", { runs: [{ command: "pytest", exitCode: 1, output: "FAILED\n", durationMs: 2100 }] });
+  const detail = stepDetail(failed, "error", false);
+  assert.equal(detail.exit, 1);
+  assert.equal(detailsText(detail, "error"), "exit 1 · 2 s");
+  assert.equal(detailText(detail, "error"), "error · 2 s", "Simple inchangé");
+  const python = tool({ status: "failed", ms: 2100 });
+  assert.equal(detailsText(stepDetail(python, "error", false), "error"), "error · 2 s", "exception Python : « error »");
+  assert.equal(detailsText({ ms: 300 }, "done"), "<1 s");
+  assert.equal(detailsText({}, "declined"), "declined");
+});
+
+test("C3 turnSummary (Q-C3-1) : cellules, éditions, durée ; rien de la session ; rien pendant le tour", () => {
+  const items: TurnItem[] = [
+    tool({ id: "a", cell: { kind: "read", files: ["p.py"] } }),
+    shell("pytest", { id: "b" }),
+    tool({ id: "c", cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit()] }),
+    tool({ id: "d", cell: { kind: "edit", files: ["calc.py"] }, edits: [edit({ shown: "calc.py", added: 0, removed: 0 })] }),
+  ];
+  assert.equal(turnSummary(turn({ state: "done", items, ms: 38_200 })), "4 cells · 1 edit · 38 s", "l'édition à l'identique ne compte pas");
+  assert.equal(turnSummary(turn({ state: "done", items: items.slice(0, 1) })), "1 cell", "durée inconnue (rejeu) : omise");
+  assert.equal(turnSummary(turn({ state: "done", items: items.slice(0, 3), ms: 400 })), "3 cells · 1 edit · <1 s");
+  assert.equal(turnSummary(turn({ state: "running", items, ms: 1000 })), "", "pendant le tour : pas de bilan");
+  assert.equal(turnSummary(turn({ state: "done", items: [{ kind: "text", text: "x" }] })), "", "sans cellule : pas de bilan");
+});
+
+test("C3 turnSteps en Details (Q-C3-2) : la réflexion est une étape-texte ; en Simple, elle n'y est pas", () => {
+  const items: TurnItem[] = [{ kind: "thought", text: "je regarde", started: 0, ms: 6000 }, tool({ id: "a", cell: { kind: "read", files: ["p.py"] } })];
+  assert.deepEqual(turnSteps(turn({ state: "done", items })).steps.map((step) => step.kind), ["tool"]);
+  assert.deepEqual(turnSteps(turn({ state: "done", items }), { thoughts: true }).steps.map((step) => `${step.kind} ${step.at}`), ["item 0", "tool 1"]);
 });
