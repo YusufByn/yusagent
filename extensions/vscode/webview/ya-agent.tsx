@@ -6,14 +6,19 @@ import { Logo, LOGO_ONCE_MS, type LogoState } from "./ya-logo";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
 
+/** Un tour fini qui a commencé il y a moins que cela, à l'affichage de son logo, a été vu en direct. */
+const FRESH_MS = 5000;
+
 /**
  * L'état du logo d'un tour. En cours : réflexion si le dernier élément est une réflexion qui arrive, travail
  * sinon. Fini ou en échec sous les yeux de l'utilisateur : clin d'œil ou oups, une fois, puis immobile ; un
  * tour déjà fini à l'affichage (l'historique) reste immobile. Arrêté : yeux fermés.
  */
 function useTurnLogo(turn: Turn): LogoState {
-  // Le tour a tourné sous nos yeux : seul ce cas joue le clin d'œil ou l'oups, une seule fois.
-  const [live, setLive] = useState(turn.state === "running");
+  // Le tour a tourné sous nos yeux : seul ce cas joue le clin d'œil ou l'oups, une seule fois. Un tour
+  // très court arrive déjà fini (l'hôte envoie début et fin ensemble) : il compte s'il a commencé il y a
+  // moins de FRESH_MS (`started`, posé par l'hôte, absent d'un tour rejoué).
+  const [live, setLive] = useState(() => turn.state === "running" || (turn.started !== undefined && Date.now() - turn.started < FRESH_MS));
   const [played, setPlayed] = useState(false);
   if (turn.state === "running" && (!live || played)) {
     setLive(true);

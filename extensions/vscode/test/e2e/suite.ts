@@ -85,6 +85,16 @@ async function look(request: ProbeLook, min = 1): Promise<Look["items"]> {
   }, `${min} « ${request.selector}${request.text ? ` ${request.text}` : ""} » à l'écran`, 10_000);
 }
 /** Ticket 48 (PR B) : les éléments affichés d'une demande, tout de suite, sans attendre (pour « aucun »). */
+/**
+ * Ticket 48 (PR logo, animé) : tous les éléments d'une demande, même sous 1 px (`onScreen`, `ya-probe.ts`) :
+ * des yeux fermés sur un logo de 18 px font 0,3 px de haut.
+ */
+async function lookAll(request: ProbeLook, min = 1): Promise<Look["items"]> {
+  return waitFor(async () => {
+    const items = (await probeInput({ look: [request] }))?.looks?.[0]?.items ?? [];
+    return items.length >= min ? items : undefined;
+  }, `${min} « ${request.selector} » dans la page`, 10_000);
+}
 /** Ticket 48 (PR logo, animé) : le logo qui ouvre la réponse de l'agent, dans le fil. */
 const TURN_LOGO = ".turn .ya-agent svg.ya-logo";
 /** L'échelle verticale d'une transformation calculée (`matrix(a, b, c, d, e, f)`), 1 sans transformation. */
@@ -1211,7 +1221,7 @@ const tests: [string, () => Promise<void>][] = [
         await idle();
       }
       await look({ selector: `${TURN_LOGO}.is-stopped` });
-      const eyes = await look({ selector: `${TURN_LOGO}.is-stopped .ya-logo-eye`, style: ["transform", "animation-name"] }, 2);
+      const eyes = await lookAll({ selector: `${TURN_LOGO}.is-stopped .ya-logo-eye`, style: ["transform", "animation-name"] }, 2);
       for (const eye of eyes) {
         assert.ok(scaleY(eye.style.transform) < 0.5, `Arrêté : yeux fermés (${eye.style.transform})`);
         assert.equal(eye.style["animation-name"], "none", "Arrêté : fixe");
@@ -1246,7 +1256,7 @@ const tests: [string, () => Promise<void>][] = [
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
       await post({ type: "send", text: "bonjour", images: [] });
-      const [eye] = await look({ selector: `${TURN_LOGO}.is-wink .ya-logo-eye-r`, style: ["animation-name", "animation-iteration-count"] });
+      const [eye] = await lookAll({ selector: `${TURN_LOGO}.is-wink .ya-logo-eye-r`, style: ["animation-name", "animation-iteration-count"] });
       assert.match(eye.style["animation-name"], /ya-logo-wink/, "clin d'œil de l'œil droit");
       assert.equal(eye.style["animation-iteration-count"], "1", "une seule fois");
       await idle();
