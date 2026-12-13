@@ -364,13 +364,16 @@
 }
 
 .composer-input,
-.composer-mirror {
+.composer-mirror,
+.composer-placeholder {
   padding: 2px 0;
   font-size: calc(var(--ya-u) * 13.5);
   line-height: 1.5;
 }
 
 .composer-input {
+  /* Bloc : pas d'espace de ligne de base sous la zone (point 4). */
+  display: block;
   border: 0;
   color: var(--ya-text);
   background: transparent;
@@ -379,6 +382,22 @@
 
 .composer-input:focus {
   outline: none;
+}
+
+/* Contrôle de Yusuf du 13/12, point 4 : l'invite « Ask yusAgent » (un <span> après la zone de texte,
+   `Composer.tsx`) n'avait aucune règle et tombait sous la zone. Elle se pose sur sa première ligne,
+   même padding et même police que la zone, sans prendre le clic. Couleur : --faint de la maquette. */
+.composer-placeholder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  color: var(--ya-faint);
+  font-family: inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .composer-bar {
