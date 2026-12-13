@@ -9,12 +9,12 @@
 // - la réflexion, repliée (« Thought for 6 s ») ; la ligne de bilan du tour fini ;
 // - pas de repli (propre à Simple), et pas d'Undo sur les étapes (sur les rangées de fichier).
 // Le modèle est dans `src/ya/steps.ts`.
-import { useState, type ReactNode } from "react";
-import type { ChatEntry, DiffLine, TurnItem } from "../src/protocol";
-import { cellPrint, codeTitle, shortTime, stepOutput, turnSteps, turnSummary, type ToolStep } from "../src/ya/steps";
+import { Fragment, useState, type ReactNode } from "react";
+import type { ChatEntry, TurnItem } from "../src/protocol";
+import { cellPrint, codeTitle, diffBlocks, lineParts, shortTime, stepOutput, turnSteps, turnSummary, type DiffBlock, type ToolStep } from "../src/ya/steps";
 import { IconExternal } from "./icons";
 import { FileRows } from "./ya-files";
-import { Clock, Detail, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
+import { Clock, Detail, EndPre, LineCounts, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
 import { post } from "./vscode";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
@@ -67,12 +67,9 @@ export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running
   );
 }
 
-/** Le diff en ligne d'une étape : les vrais diffs du pont, fichier après fichier ; sinon celui deviné du code. */
-function diffLines(step: ToolStep): DiffLine[] {
-  const { tool, detail } = step;
-  if (detail.noChange) return [];
-  if (tool.edits?.length) return tool.edits.flatMap((edit, at): DiffLine[] => (at > 0 ? [["…", ""], ...edit.lines] : edit.lines));
-  return tool.status === "done" ? (tool.cell?.diff?.lines ?? []) : [];
+/** Le diff en ligne d'une étape : les vrais diffs du pont, un bloc par fichier (`diffBlocks`) ; sinon celui deviné du code. */
+function stepDiff(step: ToolStep): DiffBlock[] {
+  return step.detail.noChange ? [] : diffBlocks(step.tool);
 }
 
 /**
@@ -87,11 +84,11 @@ function DetailsStep({ step, seg, live }: { step: ToolStep; seg: ReactNode; live
   // C3, retour 3 du contrôle : Output, la sortie de la commande seule ; ce que la cellule imprime va sous le code.
   const out = stepOutput(tool);
   const print = cellPrint(tool);
-  const lines = diffLines(step);
+  const blocks = stepDiff(step);
   const outputOpen = out !== "" && (output ?? (live && (state === "error" || state === "running")));
-  const diffOpen = lines.length > 0 && (diff ?? live);
+  const diffOpen = blocks.length > 0 && (diff ?? live);
   const links: StepLink[] = [{ label: code ? "Hide code" : "Code", run: () => setCode(!code), expanded: code }];
-  if (lines.length > 0) links.push({ label: diffOpen ? "Hide diff" : "Diff", run: () => setDiff(!diffOpen), expanded: diffOpen });
+  if (blocks.length > 0) links.push({ label: diffOpen ? "Hide diff" : "Diff", run: () => setDiff(!diffOpen), expanded: diffOpen });
   if (detail.changes) {
     links.push({ label: "See", run: () => openDiffs(tool) });
   }
@@ -113,21 +110,31 @@ function DetailsStep({ step, seg, live }: { step: ToolStep; seg: ReactNode; live
       {code && (
         <div className="ya-step-code">
           <pre>{highlight(tool.input)}</pre>
-          {print && <pre className="ya-step-print">{print}</pre>}
+          {print && <EndPre className="ya-step-print" text={print} />}
           <OpenTab id={tool.id} part="input" />
         </div>
       )}
       {diffOpen && (
         <div className="ya-step-diff">
-          {lines.map(([sign, text], at) => (
-            <div key={at} className={sign === "+" ? "ya-diff-line is-add" : sign === "-" ? "ya-diff-line is-del" : "ya-diff-line"}>
-              <span className="ya-diff-sign">{sign === "+" ? "+" : sign === "-" ? "−" : ""}</span>
-              {sign === "…" ? "…" : text || " "}
-            </div>
+          {blocks.map((block, at) => (
+            <Fragment key={at}>
+              {/* Retour 3 du contrôle de C3 : un en-tête discret par fichier d'une étape qui en touche plusieurs. */}
+              {block.file && (
+                <div className="ya-diff-file">
+                  {block.file.shown} <LineCounts {...lineParts(block.file.lines)} />
+                </div>
+              )}
+              {block.lines.map(([sign, text], line) => (
+                <div key={line} className={sign === "+" ? "ya-diff-line is-add" : sign === "-" ? "ya-diff-line is-del" : "ya-diff-line"}>
+                  <span className="ya-diff-sign">{sign === "+" ? "+" : sign === "-" ? "−" : ""}</span>
+                  {sign === "…" ? "…" : text || " "}
+                </div>
+              ))}
+            </Fragment>
           ))}
         </div>
       )}
-      {outputOpen && <pre className="ya-step-output">{out}</pre>}
+      {outputOpen && <EndPre className="ya-step-output" text={out} />}
     </li>
   );
 }

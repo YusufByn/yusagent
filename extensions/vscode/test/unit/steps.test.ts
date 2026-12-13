@@ -270,7 +270,7 @@ test("C3 turnSteps en Details (Q-C3-2) : la réflexion est une étape-texte ; en
 
 test("C3, retour 3 du contrôle : Output d'une étape de commande, la sortie de sa commande seule ; ce que la cellule imprime va sous le code", () => {
   const trace = "Traceback (most recent call last):\n  File \"t.py\", line 1\nZeroDivisionError: division by zero\n";
-  const failing = shell("python t.py", { status: "failed", input: "r = await bash('python t.py')\nprint(r.stdout)\nprint(r.exit_code)", runs: [{ command: "python t.py", exitCode: 1, output: trace, durationMs: 40 }], output: `${trace}1\n` });
+  const failing = shell("python t.py", { status: "failed", input: "r = await bash('python t.py')\nprint(r.output)\nprint(r.exit_code)", runs: [{ command: "python t.py", exitCode: 1, output: trace, durationMs: 40 }], output: `${trace}1\n` });
   assert.equal(stepOutput(failing), trace.trimEnd(), "la sortie de la commande, une fois, sans « 1 »");
   assert.equal(cellPrint(failing), `${trace}1`, "ce que la cellule imprime, pour le bloc Code");
   // Deux commandes : chacune précédée de sa ligne « $ … », pour les distinguer.

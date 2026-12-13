@@ -1293,3 +1293,20 @@ Conformes : Details pendant et après le tour, titres (point 1), repli en Simple
 - **Retour 2, repr du retour d'`edit()`** : la cellule `await edit('mul.py', …)` se termine sur la valeur d'`edit()`. Le REPL l'affiche donc en `repr` (`'Edited …/mul.py\n     1\tdef mul…'`), et cette valeur devient la sortie de la cellule. En Details, le lien Output apparaissait dès qu'il y avait une sortie, quel que soit le genre de la cellule. La TUI d'upstream masque déjà la confirmation d'`edit()` (`crates/pa-tui/src/tool_card/ipython_details.rs:161-173`).
 - **Retour 3** : `diffLines` mettait les fichiers bout à bout, séparés par « … » (§13.8, limites).
 - **Retour 4, mon exemple de contrôle** : `BashResult` a `exit_code`, `output` et `duration` (avec la propriété `running`), mais pas de `stdout` (`prime-agent-runtime/src/rlm/bash.py:326-336`, identique dans le kernel installé). Mon scénario factice « trace » et un test unitaire du retour 3 de §14 utilisaient aussi `r.stdout`. Un test lit désormais les champs de `BashResult` dans sa définition et refuse tout autre attribut dans les cellules de nos scénarios et tests (`test/unit/bash-api.test.ts`).
+
+**Run rouge** : run 49133983580, commit 17edbd8eb (tests seuls).
+- Tests unitaires : 3 échecs sur 141, les trois nouveaux.
+- e2e, tentative 1 : arrêtée par une panne réseau au téléchargement de VS Code (`connect ETIMEDOUT 150.171.109.119:443`), avant l'exécution des tests. Le job a été relancé une fois, seul et sans push, et la relance est notée dans la PR #106.
+- e2e, tentative 2 : 3 échecs sur 66, chacun avec le symptôme de son retour : en-têtes `.ya-diff-file` introuvables, `Simple, Output : la dernière ligne à l'écran (0 + 254 / 503)` (le bloc défile depuis le haut, la moitié du contenu est sous le bord), `Details : pas d'Output`.
+- Vrai binaire : il passe.
+
+### 15.2 Code
+
+- **Retour 1** : `EndPre` (`webview/ya-steps.tsx`) ouvre une sortie sur sa fin, comme un terminal : à l'ouverture et à chaque ajout, le bloc défile jusqu'à sa dernière ligne. Il sert à Output, en Simple comme en Details, et à ce que la cellule imprime sous le code. Le bloc Code ne coupe plus son contenu : le code défile dans 240 px, l'impression dans 160 px (`webview/ya-screen.css`).
+- **Retour 2** : `fromRepr` remet en texte normal une valeur affichée en `repr`, seulement quand c'est une chaîne entière qui contient un échappement. Les retours d'`edit()` (« Edited <chemin> » et ses lignes numérotées) sont retirés de la sortie d'une cellule qui modifie des fichiers. Sans autre sortie, il n'y a pas d'Output (`src/ya/steps.ts`). Une cellule d'édition qui imprime autre chose a son Output, en Simple aussi.
+- **Retour 3** : `diffBlocks` (`src/ya/steps.ts`) donne un bloc par fichier, avec un en-tête (nom, +a −b) quand l'étape en touche plusieurs. Le « … » est retiré. L'en-tête est en `--ya-faint`, dans la police de Simple (le moins de JetBrains Mono a le dessin du tiret), séparé du bloc précédent par un filet.
+- **Retour 4** : le scénario « trace » et le test unitaire du retour 3 de §14 lisent `r.output`. `test/unit/bash-api.test.ts` empêche qu'un autre attribut y revienne.
+
+**Choix à contrôler** :
+- Toute sortie s'ouvre sur sa fin, pas seulement celle d'une erreur. Pendant une commande en cours, Output suit les nouvelles lignes.
+- L'impression sous le code est limitée à 160 px, sous un code limité à 240 px.

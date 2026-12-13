@@ -380,7 +380,7 @@ async function onPrompt(id, text) {
       return finish(id);
     // Ticket 48 (C3, retour 3 du contrôle) : une commande qui plante ; la cellule réimprime sa sortie puis son code de sortie.
     case "trace": {
-      const code = "r = await bash('python t.py')\nprint(r.stdout)\nprint(r.exit_code)";
+      const code = "r = await bash('python t.py')\nprint(r.output)\nprint(r.exit_code)";
       const trace = 'Traceback (most recent call last):\n  File "t.py", line 1, in <module>\nZeroDivisionError: division by zero\n';
       update({ sessionUpdate: "tool_call", toolCallId: "call-tr", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
       update({

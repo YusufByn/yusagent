@@ -3,7 +3,7 @@
 // détail, liens à droite), reliées par un filet de 1 px ; l'étape en cours a un point qui pulse. Un
 // texte de l'agent entre deux cellules est une étape sans icône (Q-C1). Le modèle est dans
 // `src/ya/steps.ts`.
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { detailsText, detailText, foldDots, foldText, lineParts, linesText, stepLinks, stepOutput, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
 import { clock } from "../src/ya/turn-state";
 import { post } from "./vscode";
@@ -132,7 +132,7 @@ function ToolStepView({ step, seg }: { step: ToolStep; seg: ReactNode }) {
         <Detail state={state} detail={detail} />
         <Links step={step} open={open} onOutput={() => setOpen(!open)} />
       </div>
-      {open && detail.output && <pre className="ya-step-output">{stepOutput(tool)}</pre>}
+      {open && detail.output && <EndPre className="ya-step-output" text={stepOutput(tool)} />}
     </li>
   );
 }
@@ -175,6 +175,23 @@ export function LineCounts({ added, removed }: { added?: number; removed?: numbe
 export function openDiffs(tool: ToolStep["tool"]): void {
   const edits = tool.edits ?? [];
   for (const edit of edits) post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path, preview: edits.length < 2 });
+}
+
+/**
+ * Retour 1 du contrôle de C3 : une sortie, ouverte sur sa fin. Un bloc plus haut que sa hauteur
+ * maximale défile jusqu'à sa dernière ligne (« AttributeError: … » d'une trace), comme un terminal ;
+ * on remonte pour le début.
+ */
+export function EndPre({ className, text }: { className: string; text: string }) {
+  const ref = useRef<HTMLPreElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [text]);
+  return (
+    <pre ref={ref} className={className}>
+      {text}
+    </pre>
+  );
 }
 
 /** Un lien court d'une étape : son texte, son geste, et s'il ouvre un bloc, son état. */

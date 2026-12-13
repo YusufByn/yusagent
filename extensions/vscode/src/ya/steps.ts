@@ -186,18 +186,45 @@ export function stepDetail(tool: Tool, state: StepState, _running: boolean): Ste
   const ms = stepMs(tool);
   if (ms !== undefined && (kind === "shell" || kind === "python" || state === "error")) detail.ms = ms;
   // C3, retour 3 du contrôle : le lien Output seulement s'il a quelque chose à montrer (`stepOutput`).
-  if ((kind === "shell" || kind === "python") && stepOutput(tool) !== "") detail.output = true;
+  // C3, retour 2 du contrôle de C3 : une cellule d'édition qui imprime autre chose que le retour d'`edit()` a son Output.
+  if ((kind === "shell" || kind === "python" || kind === "edit" || kind === "write") && stepOutput(tool) !== "") detail.output = true;
   return detail;
+}
+
+/**
+ * C3, retour 2 du contrôle de C3 : une valeur que le REPL affiche en `repr` (`'un\ndeux'`), en texte
+ * normal. Seulement une chaîne entière entre guillemets qui contient un échappement : `'oui'` reste tel quel.
+ */
+export function fromRepr(text: string): string {
+  const match = /^(['"])((?:\\[\s\S]|(?!\1)[^\\])*)\1$/.exec(text.trim());
+  if (!match || !match[2].includes("\\")) return text;
+  return match[2].replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[\s\S])/g, (_, code: string) => {
+    if (code.length > 1) return String.fromCodePoint(parseInt(code.slice(1), 16));
+    return ({ n: "\n", t: "\t", r: "\r", "0": "\0" } as Record<string, string>)[code] ?? code;
+  });
+}
+
+/** C3, retour 2 du contrôle de C3 : sans les retours d'`edit()` (« Edited <chemin> » et ses lignes numérotées) ; le diff les montre. */
+function withoutEditReturns(text: string): string {
+  return text.replace(/^Edited [^\n]+(?:\n *\d+\t[^\n]*)*\n?/gm, "");
+}
+
+/** Ce que la cellule imprime, en texte normal ; sans les retours d'`edit()` quand elle modifie des fichiers. */
+function printed(tool: Tool): string {
+  let text = fromRepr(tool.output ?? "");
+  if (tool.edits?.length || tool.cell?.kind === "edit" || tool.cell?.kind === "write") text = withoutEditReturns(text);
+  return text.trim() ? text.replace(/\n+$/, "") : "";
 }
 
 /**
  * C3, retour 3 du contrôle : ce que montre « Output ». Une étape de commande : la sortie de ses
  * `bash()` seulement (précédée de « $ commande » s'il y en a plusieurs, pour les distinguer) ; une
- * cellule sans commande : ce qu'elle imprime.
+ * cellule sans commande : ce qu'elle imprime (retour 2 du contrôle de C3 : sans le retour d'`edit()`,
+ * jamais en `repr`).
  */
 export function stepOutput(tool: Tool): string {
   const runs = tool.runs ?? [];
-  if (runs.length === 0) return tool.output?.replace(/\n+$/, "").trim() ? tool.output.replace(/\n+$/, "") : "";
+  if (runs.length === 0) return printed(tool);
   const shown = runs.filter((run) => run.output.trim());
   if (runs.length === 1) return shown.length ? shown[0].output.replace(/\n+$/, "") : "";
   return shown.map((run) => `$ ${run.command}\n${run.output.replace(/\n+$/, "")}`).join("\n\n");
@@ -205,15 +232,17 @@ export function stepOutput(tool: Tool): string {
 
 /** C3, retour 3 du contrôle : ce que la cellule d'une étape de commande imprime, sous le code dans le bloc Code. */
 export function cellPrint(tool: Tool): string {
-  if (!tool.runs?.length || !tool.output?.trim()) return "";
-  return tool.output.replace(/\n+$/, "");
+  return tool.runs?.length ? printed(tool) : "";
 }
 
 /** C3, retour 3 du contrôle de C3 : les blocs du diff en ligne d'une étape, un par fichier (nom, +a −b) quand elle en touche plusieurs. */
 export type DiffBlock = { file?: { shown: string; lines: { added: number; removed: number; created?: boolean } }; lines: DiffLine[] };
 
 export function diffBlocks(tool: Tool): DiffBlock[] {
-  if (tool.edits?.length) return [{ lines: tool.edits.flatMap((edit, at): DiffLine[] => (at > 0 ? [["…", ""], ...edit.lines] : edit.lines)) }];
+  const edits = (tool.edits ?? []).filter((edit) => edit.lines.length > 0);
+  if (edits.length === 1) return [{ lines: edits[0].lines }];
+  if (edits.length > 1) return edits.map((edit) => ({ file: { shown: edit.shown, lines: { added: edit.added, removed: edit.removed, created: edit.created } }, lines: edit.lines }));
+  if (tool.edits?.length) return [];
   const lines = tool.status === "done" ? (tool.cell?.diff?.lines ?? []) : [];
   return lines.length ? [{ lines }] : [];
 }

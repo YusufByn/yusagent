@@ -938,9 +938,7 @@ kbd {
 .ya-step-code,
 .ya-step-diff {
   position: relative;
-  max-height: 240px;
   margin: 2px 0 8px calc(var(--ya-u) * 13 + 8px);
-  overflow: auto;
   border: 1px solid var(--ya-line);
   border-radius: 10px;
   color: var(--ya-muted);
@@ -952,9 +950,18 @@ kbd {
   line-height: 1.6;
 }
 
+/* Retour 1 du contrôle de C3 : le bloc ne coupe plus son contenu ; le code et ce que la cellule
+   imprime défilent chacun dans sa hauteur, l'impression ouverte sur sa fin (`EndPre`). */
+.ya-step-diff {
+  max-height: 240px;
+  overflow: auto;
+}
+
 .ya-step-code pre {
+  max-height: 240px;
   margin: 0;
   padding: 7px 34px 7px 10px;
+  overflow: auto;
   color: var(--ya-text-2);
   font: inherit;
   white-space: pre-wrap;
@@ -1007,9 +1014,24 @@ kbd {
 
 /* C3, retour 3 du contrôle : ce que la cellule d'une étape de commande imprime, sous son code, après un filet. */
 .ya-step-code .ya-step-print {
+  max-height: 160px;
   padding-top: 6px;
   border-top: 1px solid var(--ya-hair);
   color: var(--ya-muted);
+}
+
+/* Retour 3 du contrôle de C3 : l'en-tête discret d'un fichier dans le diff en ligne d'une étape qui en
+   touche plusieurs ; dans la police de Simple, pour le moins (« −1 », retour 4 du contrôle). */
+.ya-diff-file {
+  padding: 4px 10px 2px;
+  color: var(--ya-faint);
+  font-family: var(--ya-font);
+  font-size: calc(var(--ya-u) * 11);
+}
+
+.ya-diff-file:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--ya-hair);
 }
 
 /* C3, retour 4 du contrôle : le moins de JetBrains Mono a le dessin du tiret (« -1 ») ; le compte de
