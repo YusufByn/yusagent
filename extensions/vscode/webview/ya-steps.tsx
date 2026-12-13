@@ -182,7 +182,6 @@ function Links({ step, open, onOutput }: { step: ToolStep; open: boolean; onOutp
   if (labels.length === 0) return null;
   const action: Record<string, (() => void) | undefined> = {
     See: () => edits.forEach((edit) => post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path })),
-    Undo: () => edits.forEach((edit) => post({ type: "yaRevert", toolId: tool.id, path: edit.path })),
     Output: onOutput,
     Hide: onOutput,
   };

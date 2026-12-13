@@ -1081,3 +1081,139 @@ Tests rouges : commit `b256572e5`, run [49116343098](https://github.com/YusufByn
      - une mise à jour de la cellule arrivée après la fin du tour n'est pas marquée.
 3. **Jamais un côté à zéro** : « +2 », « −3 », « +2 −1 », dans les étapes comme dans les rangées. Code : `lineParts`, `linesText` et le composant `LineCounts`.
 4. **Singulier** : « See 1 step » et « Hide 1 step ». Le pluriel garde « See the N steps » (`foldText`).
+
+## 13. PR C3 : retours du contrôle de C2, puis vue Details (constat et plan, 13/12)
+
+PR #105 (C2) mergée sur l'ordre de Yusuf, après les 17 checks requis verts sur `78fe79008`. Merge `3fc719540`.
+
+### 13.1 Retours du contrôle de C2 (points 2 à 4, tests rouges puis code)
+
+- **2. Un seul Undo par changement** : une fois le tour fini, les étapes dépliées ne gardent que « See ». L'Undo reste sur les rangées de fichier.
+  - Code : `stepDetail` ne pose plus `undo` ; le lien « Undo » de l'étape est retiré (`src/ya/steps.ts`, `webview/ya-steps.tsx`).
+  - « Undone » reste, pour un « Rejeter » fait ailleurs.
+- **3. Étape d'édition à l'identique** : elle garde son titre (« Changed calc.py ») et affiche « no change », sans See ni Undo. La condition : toutes ses modifications sont à 0/0 et aucune ne crée de fichier (`detail.noChange`).
+- **4. Durée sous la seconde** : « <1 s » (`shortTime`).
+- **Tests rouges** : commit `693d1a1d3`, run [49119218735](https://github.com/YusufByn/yusagent/actions/runs/49119218735) : 4 unitaires et 3 e2e rouges (e2e 55/58), un ou plusieurs par retour. Unitaires dans `test/unit/steps.test.ts` ; e2e dans le test « ligne d'un tour fini » (C1), le test « réécrit à l'identique » et un nouveau test sur le scénario `outil`.
+
+### 13.2 Point 1 : « Read a Python cell » au lieu de « Read calc.py » (constat, règle proposée, pas de code)
+
+- **Ce qu'a fait le modèle**, d'après les sessions du contrôle (`~/.yusagent/sessions/01a26fb1-….jsonl`, 13/12 vers 15 h). Il a lu le fichier par `read()`, mais à travers une variable, sur la même ligne :
+  - `p='calc.py'; print(read(p))` : titre « Read a Python cell », détail « lines 1 to 2 » ;
+  - `p='calc.py'; s=read(p); print(repr(s))` : titre « Read a Python cell », sans détail.
+- **Pourquoi** : `assignments` (`src/cell.ts`) ne lit qu'une affectation par ligne (`/^\s*(\w+)\s*=(?!=)\s*(.+?)\s*$/`).
+  - Avec `;`, la valeur lue pour `p` est `'calc.py'; print(read(p))`, qui n'est pas un littéral. `p` reste donc inconnu, et `read(p)` ne nomme pas de fichier.
+  - La plage, elle, vient de la sortie (`cat -n`, `readRange`), d'où « lines 1 to 2 » sans le fichier.
+  - Avec `repr(s)`, la sortie tient sur une ligne : pas de plage.
+- **Vérification** : `readCell` lancé sur les cellules réelles, par un script esbuild hors du dépôt :
+
+  | Cellule | Résultat |
+  |---|---|
+  | `p='calc.py'; print(read(p))` | `{kind: read, files: []}`, « Read a Python cell » |
+  | `p='calc.py'\nprint(read(p))` | `files: ["calc.py"]`, « Read calc.py » |
+  | `p = 'calc.py'; print(open(p).read())` | `files: []` |
+
+  Le défaut touche donc toute affectation suivie d'un `;` : `read`, `open`, `edit`, `Path`.
+- **Les autres lectures du contrôle** sont déjà reconnues :
+  - `open('calc.py').read()` donne « Read calc.py » ;
+  - `Path('calc.py').read_text()`, et `p=Path('calc.py')` puis `p.read_text()` sur deux lignes, aussi ;
+  - `bash('cat calc.py')` donne « Ran cat » (règle des commandes, Q3).
+- **Règle proposée** : une affectation d'un littéral à un nom vaut pour la suite de la cellule, qu'elle soit seule sur sa ligne ou séparée des autres instructions par `;`.
+  - On coupe chaque ligne sur les `;` hors chaînes. Les chaînes sont déjà masquées par `skeleton`, donc un `;` dans une chaîne ne coupe pas.
+  - Le fichier lu par `read(p)` devient « Read calc.py ».
+  - La plage reste celle de la sortie, quand elle existe.
+- **Repli possible**, à ta décision (Q-C3-0b) : quand le fichier reste inconnu, « Read a file » plutôt que « Read a Python cell ».
+- **Tests rouges prévus** : les deux cellules réelles ci-dessus, plus `open(p)` et `edit(p, …)` après `;`.
+
+### 13.3 Vue Details aujourd'hui (constat)
+
+- **Code** : la vue Details reste celle d'avant le ticket 48 (`webview/Chat.tsx:298-310`).
+  - Le travail du tour est replié en « Worked for … · N cells » (`WorkRun`, `:696`).
+  - Les cellules qui se suivent sont groupées en « Ran N Python cells » (`CallRun`).
+  - Chaque cellule est une carte `ToolCall` : icône, verbe, cible (fichier ou commande), méta (diff, exception, `exit N`, images), puis un chevron.
+  - Ouverte, la carte montre une feuille `CallSheet` : le code Python coloré, la sortie, les `bash()` lus (`BashRuns`) et les diffs (`FileEdits`) avec « Rejeter » (`webview/ya-cells.tsx`).
+  - La réflexion s'affiche (`Thought`).
+- **Maquettes** `MixedWorkingDetails` et `MixedDoneDetails` : le contenu à garder.
+  - **Une étape par cellule, son code en mono de 12 px** (`.code`) : `read("src/parser.py", 30, 60)`, `$ pytest tests/test_parser.py -q`, `edit src/parser.py`, `print(summary)`.
+  - **Sa durée à droite**, en mono de 10,5 px (`.tm`) : « 0.3s », « 31.8s » ; en cours, « 0:14 ».
+  - **« exit 1 »** pour une commande en erreur (pastille `--red` sur un fond à 12 %).
+  - **Sortie en erreur, ouverte pendant le tour** (`.blk`, mono de 11 px) : `F.......`, `FAILED …`, `AssertionError …`.
+  - **Diff en ligne sous l'étape d'édition** pendant le tour (`.dl`, lignes − et + teintées), avec « +2 −1 », « diff » et « undo ».
+  - **Commande en cours** : sa sortie en direct, ouverte.
+  - **Ligne de bilan** entre deux filets, en mono de 10,5 px : « 5 cells · 1 edit · 38.2s · 61k↑ 1.2k↓ · cache 99% ».
+  - **Tour fini** (`MixedDoneDetails`) :
+    - la liste reste dépliée, sans repli ;
+    - les blocs sont fermés, et l'erreur ne garde que « exit 1 » ;
+    - après la réponse, une carte de fichier avec son diff en ligne.
+- **Ce que la variante A change** : le même habillage qu'en Simple.
+  - Lignes de 28 px de la maquette, icône de 13 px en `--ya-faint`, filet de 1 px, point qui pulse pour l'étape en cours.
+  - Liens courts à droite.
+  - Pas de nœud plein de 18 px, pas de trait de 2 px, pas de pastille ni de verre.
+
+### 13.4 Plan (sans code)
+
+1. **Le gabarit de la variante A, avec le code pour titre.**
+   - Même ligne qu'en Simple : rangée de 28 px de la maquette, icône de 13 px, filet de 1 px, point de 7 px qui pulse.
+   - Le titre est le code de l'étape, en mono de 12 px de la maquette, couleur `--ya-text-2`, coupé d'une ellipse.
+   - Code pour le titre :
+     - commande : `$ <commande>` (celle de l'étape : premier run en erreur, sinon le dernier) ;
+     - édition : `edit <chemin>` ;
+     - lecture et cellule Python : la première ligne utile du code, comme `read("src/parser.py", 30, 60)` ou `print(summary)`.
+   - Une cellule qui modifie puis relance donne deux étapes, comme en Simple (Q-C2-4).
+2. **Détail à droite du titre**, dans le style de la variante A (texte, sans pastille) :
+   - durée en mono, en `--ya-faint` : « <1 s », « 2 s », « 0:14 » en cours ;
+   - « exit 1 » en `--ya-error-text`, sans fond (la pastille de la maquette devient du texte, comme « error » en Simple) ;
+   - « +2 −1 » pour une édition ;
+   - « waiting for you », « declined », « not run », « stopped », comme en Simple.
+3. **Liens à droite** :
+   - « Code » : le code entier de la cellule, coloré, sous la ligne, avec l'ouverture dans un onglet existante (`OpenTab`) ;
+   - « Output » ou « Hide » ;
+   - « See » pour un diff ;
+   - **pas d'Undo sur les étapes**, comme en Simple (retour 2). Le « Rejeter » de cellule ne serait plus atteignable, voir Q-C3-3.
+4. **Blocs sous la ligne**, alignés sur le titre, avec le style existant de `.ya-step-output` (fond `--ya-well`, filet `--ya-line`, mono de 11 px) :
+   - **pendant le tour** : la sortie d'une commande en erreur, le diff en ligne d'une édition (lignes − et + teintées) et la sortie en direct de la commande en cours sont ouverts ;
+   - **tour fini** : tout est fermé ; « Output », « See » et « Code » rouvrent ;
+   - l'état ouvert ou fermé reste local au webview.
+5. **Pas de repli en Details** : la liste reste dépliée, tour fini compris (`MixedDoneDetails`). Le repli « See the N steps » est propre à Simple.
+6. **Texte de l'agent entre deux étapes** : comme en Simple, sans icône.
+7. **Réflexion** : je propose de l'afficher en Details, repliée en une ligne de la variante A (« Thought for 6 s », sans icône), sous la forme d'une étape-texte (Q-C3-2).
+8. **Ligne de bilan**, après la liste, entre deux filets `--ya-hair`, en mono de 10,5 px de la maquette, en `--ya-faint`. Par exemple : « 5 cells · 1 edit · 38 s · cache 99% ».
+   - Les cellules, les éditions et la durée du tour (`turn.ms`) sont connues.
+   - **Jetons ↑↓ du tour** : aucune donnée par tour (`Usage`, `src/protocol.ts:462`, est cumulé sur la session, sans jetons d'entrée et de sortie). Il faudrait toucher au pont. Je propose de les omettre (Q-C3-1).
+   - **Cache du tour** : différence de `cacheReused` et `cacheReusable` entre le début et la fin du tour, calculée par l'hôte.
+9. **Après la réponse** : les rangées de fichier de C2, à l'identique. En Details, chaque rangée a en plus son diff en ligne :
+   - le vrai diff du tour, calculé par l'hôte comme les chiffres (`fragmentLines(before, end)`) ;
+   - ouvert par « See » (Q-C3-4).
+10. **Code** : un module à part, `webview/ya-details.tsx`, avec un modèle pur dans `src/ya/steps.ts` (titre de code, détail).
+    - `Chat.tsx`, fichier hérité d'upstream, ne change que d'un aiguillage.
+    - `WorkRun`, `CallRun` et `ToolCall` ne servent plus en Details ; je propose de les laisser en place (Q-C3-5).
+
+### 13.5 Tests prévus (rouges avant le code)
+
+- **Unitaires** :
+  - titre de code : commande, édition, `read(…)`, Python sur plusieurs lignes (première ligne utile), cellule découpée ;
+  - détail : « exit 1 », durée, « 0:14 » ;
+  - ligne de bilan, avec et sans cache connu.
+- **e2e** (agent factice, sombre puis clair) :
+  - `métro` en Details :
+    - quatre lignes de 28 px, titres en mono (`print(read("src/parser.py", 30, 31))`, `$ pytest tests/test_parser.py -q`, `edit src/parser.py`, `$ pytest -q`) ;
+    - « exit 1 » en `--ya-error-text` ;
+    - sortie de l'erreur ouverte, diff en ligne ouvert, sortie en direct de la commande en cours ;
+    - point qui pulse ;
+  - `métro fini` en Details : liste dépliée, blocs fermés, « Output », « See » et « Code » qui rouvrent, ligne de bilan, rangée de fichier avec son diff ;
+  - bascule Simple / Details sur le même tour : repli en Simple, liste en Details ;
+  - aucune étape avec Undo en Details.
+
+### 13.6 Ce que C3 ne touche pas
+
+- Pont, daemon, prompt et préfixe : aucun impact attendu.
+- Vue Simple : rien ne change, en dehors des retours 13.1.
+
+### 13.7 Questions
+
+- **Q-C3-0 (point 1)** : la règle de 13.2, affectation valable après un `;`, convient-elle ?
+- **Q-C3-0b** : un repli « Read a file » quand le fichier reste inconnu ?
+- **Q-C3-1** : jetons ↑↓ omis de la ligne de bilan (pas de donnée par tour sans toucher au pont), ou ticket à part pour le pont ?
+- **Q-C3-2** : réflexion affichée en Details (repliée, « Thought for 6 s »), ou masquée comme en Simple ?
+- **Q-C3-3** : sans Undo sur les étapes, le « Rejeter » de cellule ne sera plus atteignable une fois Details passée en variante A (il ne vit aujourd'hui que dans les cartes `ToolCall` de Details). Le retirer du code, ou le garder pour plus tard ?
+- **Q-C3-4** : diff en ligne sous la rangée de fichier en Details (vrai diff du tour, ouvert par « See »), ou rangée identique à Simple, « See » ouvrant l'éditeur de diff ?
+- **Q-C3-5** : laisser `WorkRun`, `CallRun` et `ToolCall` dans `Chat.tsx` (diff upstream plus petit), ou les retirer ?

@@ -30,8 +30,8 @@ export type StepDetail = {
   lines?: { added: number; removed: number; created: boolean };
   /** Le lien « See changes ». */
   changes?: boolean;
-  /** Le lien « Undo » : le tour fini, « Rejeter » possible pour chaque fichier. */
-  undo?: boolean;
+  /** Retour 3 du contrôle de C2 : des modifications à l'identique, « no change », sans See ni Undo. */
+  noChange?: boolean;
   /** « Undone » : « Rejeter » fait. */
   undone?: boolean;
   /** Le lien « Show output » : une commande ou une cellule finie qui a une sortie. */
@@ -155,8 +155,11 @@ function changedLines(tool: Tool): StepDetail["lines"] {
   return { added: diff.added, removed: diff.removed, created: tool.cell?.kind === "write" };
 }
 
-/** Le détail d'une étape ; `running` : le tour tourne encore (Q-C3 : pas d'Undo avant sa fin). */
-export function stepDetail(tool: Tool, state: StepState, running: boolean): StepDetail {
+/**
+ * Le détail d'une étape. `_running` (le tour tourne encore) ne change plus rien : l'étape n'a plus
+ * d'Undo, ni pendant ni après le tour (retour 2 du contrôle de C2) ; gardé pour les appels.
+ */
+export function stepDetail(tool: Tool, state: StepState, _running: boolean): StepDetail {
   if (state === "running") return tool.started === undefined ? {} : { since: tool.started };
   if (state === "waiting" || state === "declined" || state === "unrun") return {};
   const kind = tool.cell?.kind ?? "python";
@@ -166,11 +169,15 @@ export function stepDetail(tool: Tool, state: StepState, running: boolean): Step
   if (state === "error") detail.error = true;
   const lines = changedLines(tool);
   if (lines && (lines.added > 0 || lines.removed > 0)) detail.lines = lines;
-  if (tool.edits && tool.edits.length > 0) {
+  if (tool.edits && tool.edits.length > 0 && tool.edits.every((edit) => edit.added === 0 && edit.removed === 0 && !edit.created)) {
+    // Retour 3 du contrôle de C2 : rien de changé, rien à voir ni à défaire.
+    detail.noChange = true;
+  } else if (tool.edits && tool.edits.length > 0) {
     // Le diff s'ouvre une fois l'avant de la cellule retrouvé (`webview/ya-cells.tsx`, `opensDiff`).
     if (tool.edits.some((edit) => edit.revert?.state === "ready" || edit.revert?.state === "reverted")) detail.changes = true;
+    // Retour 2 du contrôle de C2 : un seul Undo par changement, celui de la rangée du fichier
+    // (`webview/ya-files.tsx`) ; pendant le tour non plus (Q-C3). « Undone » reste (Rejeter fait).
     if (tool.edits.some((edit) => edit.revert?.state === "reverted")) detail.undone = true;
-    else if (!running && tool.edits.every((edit) => edit.revert?.state === "ready")) detail.undo = true;
   }
   const ms = stepMs(tool);
   if (ms !== undefined && (kind === "shell" || kind === "python" || state === "error")) detail.ms = ms;
@@ -178,9 +185,9 @@ export function stepDetail(tool: Tool, state: StepState, running: boolean): Step
   return detail;
 }
 
-/** `0.3 s`, `2 s`, `32 s`, `1 min 4 s`. */
+/** `<1 s` (retour 4 du contrôle de C2), `2 s`, `32 s`, `1 min 4 s`. */
 export function shortTime(ms: number): string {
-  if (ms < 1000) return `${(Math.max(ms, 0) / 1000).toFixed(1)} s`;
+  if (ms < 1000) return "<1 s";
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return `${seconds} s`;
   const rest = seconds % 60;
@@ -260,6 +267,7 @@ export function detailText(detail: StepDetail, state: StepState = "done"): strin
   const head: string[] = [];
   if (detail.range) head.push(`lines ${detail.range[0]} to ${detail.range[1]}`);
   if (detail.error) head.push("error");
+  if (detail.noChange) head.push("no change");
   if (detail.lines && linesText(detail.lines)) head.push(linesText(detail.lines));
   if (detail.ms !== undefined) head.push(shortTime(detail.ms));
   return head.join(" · ");
@@ -289,7 +297,6 @@ export function stepLinks(detail: StepDetail, open = false): string[] {
   const links: string[] = [];
   if (detail.changes) links.push("See");
   if (detail.undone) links.push("Undone");
-  else if (detail.undo) links.push("Undo");
   if (detail.output) links.push(open ? "Hide" : "Output");
   return links;
 }
