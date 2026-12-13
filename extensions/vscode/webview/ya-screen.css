@@ -931,3 +931,15 @@ kbd {
   }
 }
 
+/* Ticket 48 (PR C1, contrôle de Yusuf, point 3) : le code en ligne d'une réponse, comme la maquette
+   (MixedDone : texte, fond --soft, bordure fine, rayon de 5 px, mono de 12 px) ; VS Code le teintait
+   de `--vscode-textPreformat-foreground` (rouge foncé en clair). */
+.md :not(pre) > code {
+  padding: 1px 5px;
+  border: 1px solid var(--ya-line);
+  border-radius: 5px;
+  color: var(--ya-text);
+  background: var(--ya-tint);
+  font-family: var(--ya-mono);
+  font-size: calc(var(--ya-u) * 12);
+}
