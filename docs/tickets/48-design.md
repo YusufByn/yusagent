@@ -1282,3 +1282,14 @@ Conformes : Details pendant et après le tour, titres (point 1), repli en Simple
 - En Details, « +3 −1 » est en Inter, au milieu d'un détail en mono (« exit 1 · 2 s » reste en mono).
 
 **Premier run des retours** (run 49128506540, commit 5fb4f2691) : 63 e2e sur 64 avec l'agent factice, et un échec sur le vrai binaire. Les deux échecs viennent des tests, pas de l'affichage. Le test bash() du vrai binaire attendait encore l'ancienne sortie mise bout à bout ; il vérifie maintenant `lu` dans Output et `LU 0` sous le code. Le test du bloc Code lisait `textContent`, qui colle les deux `pre` (`print(r.exit_code)Traceback`) ; il lit maintenant `innerText`.
+
+**Contrôle du .vsix 49129496944 (13/12)** : compteur, ligatures, Output et Code d'une commande, signe moins, blocs de code des réponses, « See » sur plusieurs fichiers : conformes, en sombre et en clair. Relance du shard 8/8 (`rpc_fork_messages_and_fork_swap`, run 49129496914) : réussie à la tentative 2 (job 151134614122), notée dans la PR #106. L'instabilité sera ajoutée à `docs/fork-changes.md` au premier commit de doc après le merge.
+
+## 15. Contrôle du .vsix 49129496944 : quatre retours
+
+### 15.1 Constats
+
+- **Retour 1, trace coupée sous le code** : les données sont entières. Le `toolResult` de la session (`~/.yusagent/sessions/01a2702d-….jsonl`, ligne 22) finit par `AttributeError: 'BashResult' object has no attribute 'stdout'`. Le pont le transmet entier (`crates/pa-daemon/src/acp/wire_events.rs:432-457`), et l'hôte ne coupe qu'au-delà de 20 000 caractères (`extensions/vscode/src/chat.ts:40`). La coupure est à l'affichage : le bloc Code est limité à 240 px de haut et défile depuis le haut (`webview/ya-screen.css`, `.ya-step-code`). La fin de la trace est donc sous le bord, et la barre de défilement de macOS n'apparaît qu'au survol. Output a la même limite.
+- **Retour 2, repr du retour d'`edit()`** : la cellule `await edit('mul.py', …)` se termine sur la valeur d'`edit()`. Le REPL l'affiche donc en `repr` (`'Edited …/mul.py\n     1\tdef mul…'`), et cette valeur devient la sortie de la cellule. En Details, le lien Output apparaissait dès qu'il y avait une sortie, quel que soit le genre de la cellule. La TUI d'upstream masque déjà la confirmation d'`edit()` (`crates/pa-tui/src/tool_card/ipython_details.rs:161-173`).
+- **Retour 3** : `diffLines` mettait les fichiers bout à bout, séparés par « … » (§13.8, limites).
+- **Retour 4, mon exemple de contrôle** : `BashResult` a `exit_code`, `output` et `duration` (avec la propriété `running`), mais pas de `stdout` (`prime-agent-runtime/src/rlm/bash.py:326-336`, identique dans le kernel installé). Mon scénario factice « trace » et un test unitaire du retour 3 de §14 utilisaient aussi `r.stdout`. Un test lit désormais les champs de `BashResult` dans sa définition et refuse tout autre attribut dans les cellules de nos scénarios et tests (`test/unit/bash-api.test.ts`).

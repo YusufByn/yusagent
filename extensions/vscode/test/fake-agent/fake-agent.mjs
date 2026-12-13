@@ -393,6 +393,42 @@ async function onPrompt(id, text) {
       chunk("Le script plante.");
       return finish(id);
     }
+    // Ticket 48 (C3, retour 1 du contrôle de C3) : une cellule en erreur dont la trace dépasse la hauteur du
+    // bloc (comme celle de Yusuf, `ya_hints.py`) ; la commande a aussi une longue sortie. La dernière ligne compte.
+    case "trace longue": {
+      const code = "r = await bash('python3 t.py'); report(r)";
+      const frames = Array.from({ length: 12 }, (_, at) => `  File "/k/rlm/ya_hints.py", line ${at + 40}, in _frame_${at}\n    _missing(self, name)\n`).join("\n");
+      const trace = `Traceback (most recent call last):\n\n${frames}\nAttributeError: 'BashResult' object has no attribute 'stdout'\n`;
+      const output = `${Array.from({ length: 30 }, (_, at) => `ligne ${at + 1}`).join("\n")}\nAssertionError: x vaut 1\n`;
+      update({ sessionUpdate: "tool_call", toolCallId: "call-tl", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-tl",
+        status: "failed",
+        content: [{ type: "content", content: { type: "text", text: trace } }],
+        _meta: { "_yus/bashRuns": [{ command: "python3 t.py", exitCode: 1, output, durationMs: 50 }] },
+      });
+      chunk("Le script plante.");
+      return finish(id);
+    }
+    // Ticket 48 (C3, retour 2 du contrôle de C3) : une cellule qui ne fait qu'un edit() ; le REPL affiche sa valeur (repr).
+    case "edit seul": {
+      const cwd = process.cwd();
+      writeFileSync(join(cwd, "mul.py"), "def mul(a, b):\n    return a * b\n");
+      const code = "await edit('mul.py', '    return a + b', '    return a * b')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-es", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-es",
+        status: "completed",
+        content: [
+          { type: "content", content: { type: "text", text: `'Edited ${cwd}/mul.py\\n     1\\tdef mul(a, b):\\n     2\\t    return a * b\\n     3\\t'` } },
+          { type: "diff", path: `${cwd}/mul.py`, oldText: "    return a + b", newText: "    return a * b", _meta: { "_yus/startLine": 2, "_yus/startColumn": 0 } },
+        ],
+      });
+      chunk("Corrigé.");
+      return finish(id);
+    }
     // PR 3 : une cellule finie avec les données de carte du pont (`ya_cell_display.rs`) : deux
     // `bash()` lus (le second sorti en 1), un `edit()` d'un fichier existant, un fichier créé.
     case "carte": {

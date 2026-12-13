@@ -426,6 +426,11 @@ const tests: [string, () => Promise<void>][] = [
         assert.equal((await probeInput({ userClick: "Diff", within: step }))?.clicked, "clicked");
         const [diff] = await look({ selector: ".ya-steps.is-details .ya-step-diff" });
         for (const part of ["DEUX", "nouveau"]) assert.ok(diff.content.includes(part), `diff en ligne : ${part}`);
+        // Retour 3 du contrôle de C3 : un en-tête discret par fichier (nom, +a −b), plus de « … » entre les blocs.
+        const heads = await look({ selector: ".ya-steps.is-details .ya-step-diff .ya-diff-file", style: ["color"], colors: ["--ya-faint"] }, 2);
+        assert.deepEqual(heads.map((head) => head.content), ["a.txt +1 −1", "neuf.txt +1"]);
+        assert.equal(heads[0].style.color, heads[0].colors["--ya-faint"], "en-tête discret (--ya-faint)");
+        assert.equal(diff.text.includes("…"), false, "plus de « … » entre les fichiers");
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Revert" })).length, 0, "pas de « Revert »");
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Undo" })).length, 0, "pas d'« Undo » sur l'étape");
         // « See » : vscode.diff de la cellule, comme en Simple, un par fichier. Retour 6 du contrôle de C3 :
@@ -2146,6 +2151,50 @@ const tests: [string, () => Promise<void>][] = [
         assert.equal((await probeInput({ userClick: "Diff", within: edit }))?.clicked, "clicked");
         const [diff] = await look({ selector: `${edit} .ya-step-diff`, style: ["font-variant-ligatures"] });
         assert.equal(diff.style["font-variant-ligatures"], "none", "pas de ligature dans le diff");
+      });
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 1 du contrôle de C3) : la dernière ligne d'une trace en erreur (« AttributeError: … ») toujours visible, sous le code comme dans Output, en Simple comme en Details",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "trace longue", images: [] });
+      await idle();
+      /** Le bloc déborde, et son défilement est au bout : la dernière ligne est à l'écran. */
+      const atEnd = async (selector: string, last: string, what: string) => {
+        const [block] = await look({ selector });
+        assert.ok(block.text.trimEnd().endsWith(last), `${what} : finit par « ${last} »`);
+        assert.ok(block.scroll.height > block.scroll.client, `${what} : déborde (${block.scroll.height} > ${block.scroll.client}), sinon le test ne prouve rien`);
+        assert.ok(block.scroll.top + block.scroll.client >= block.scroll.height - 1, `${what} : la dernière ligne à l'écran (${block.scroll.top} + ${block.scroll.client} / ${block.scroll.height})`);
+      };
+      await userClicks("See 1 step", "Output");
+      await atEnd(".ya-steps:not(.is-details) .ya-step-output", "AssertionError: x vaut 1", "Simple, Output");
+      await inDetails(async () => {
+        const step = ".ya-steps.is-details .ya-step:last-of-type";
+        assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
+        await atEnd(`${step} .ya-step-print`, "AttributeError: 'BashResult' object has no attribute 'stdout'", "Details, sous le code");
+        assert.equal((await probeInput({ userClick: "Output", within: step }))?.clicked, "clicked");
+        await atEnd(`${step} .ya-step-output`, "AssertionError: x vaut 1", "Details, Output");
+      });
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 2 du contrôle de C3) : une cellule qui ne fait qu'un edit() n'a pas d'Output (le diff suffit), ni en Simple ni en Details ; jamais un repr",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "edit seul", images: [] });
+      await idle();
+      await userClicks("See 1 step");
+      await look({ selector: ".ya-steps .ya-step-title", text: "mul.py" });
+      assert.equal((await lookNow({ selector: ".ya-steps button", text: "Output" })).length, 0, "Simple : pas d'Output");
+      await inDetails(async () => {
+        await look({ selector: ".ya-steps.is-details .ya-step-title", text: "edit mul.py" });
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details button", text: "Output" })).length, 0, "Details : pas d'Output");
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details", text: "\\n" })).length, 0, "aucun repr à l'écran");
       });
     },
   ],

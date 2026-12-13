@@ -129,6 +129,7 @@ function lookAt({ selector, text, style = [], colors = [], pseudo }: ProbeLook):
         text: (element as HTMLElement).innerText ?? element.textContent ?? "",
         content: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
         clipped: element.scrollWidth > element.clientWidth + 1,
+        scroll: { top: element.scrollTop, height: element.scrollHeight, client: element.clientHeight },
         rect: rectOf(element),
         visible: onScreen(element),
         children: Array.from(element.children)

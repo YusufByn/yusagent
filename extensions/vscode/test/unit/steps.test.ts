@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
-import { cellParts, cellPrint, codeTitle, stepOutput, detailsText, turnSummary, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
+import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -290,4 +290,38 @@ test("C3, retour 3 du contrôle : Output d'une étape de commande, la sortie de 
   const run = cellParts(both)!.find((part) => part.part === "run")!.tool;
   assert.equal(stepOutput(run), "1 passed");
   assert.equal(cellPrint(run), "0");
+});
+
+test("C3, retour 2 du contrôle de C3 : Output d'une étape d'édition, sans le retour d'edit() (le diff suffit), jamais un repr", () => {
+  const editTool = (output: string) =>
+    tool({ cell: { kind: "edit", files: ["mul.py"] }, input: "await edit('mul.py', '    return a + b', '    return a * b')", edits: [edit({ path: "/w/mul.py", shown: "mul.py" })], output });
+  // La valeur d'edit() affichée par le REPL (repr), puis imprimée par print() : rien d'autre, pas d'Output.
+  const shown = "'Edited /w/mul.py\\n     1\\tdef mul(a, b):\\n     2\\t    return a * b\\n     3\\t'\n";
+  assert.equal(stepOutput(editTool(shown)), "", "repr du retour d'edit() : pas d'Output");
+  assert.equal(stepDetail(editTool(shown), "done", false).output, undefined, "pas de lien Output");
+  const printed = "Edited /w/mul.py\n     1\tdef mul(a, b):\n     2\t    return a * b\n     3\t\n";
+  assert.equal(stepOutput(editTool(printed)), "", "retour d'edit() imprimé : pas d'Output");
+  // Autre chose imprimé : Output le garde, sans le retour d'edit(), en texte normal.
+  assert.equal(stepOutput(editTool(`${printed}fini\n`)), "fini");
+  assert.equal(stepDetail(editTool(`${printed}fini\n`), "done", false).output, true, "lien Output");
+  // Une valeur affichée en repr par le REPL : du texte normal, jamais \\n ni \\t.
+  const repr = tool({ cell: { kind: "python", files: [] }, input: "s", output: "'un\\ndeux\\ttrois \\'cité\\' \\\\ fin'\n" });
+  assert.equal(stepOutput(repr), "un\ndeux\ttrois 'cité' \\ fin");
+});
+
+test("C3, retour 3 du contrôle de C3 : diff en ligne d'une étape à plusieurs fichiers, un bloc par fichier avec son en-tête (nom, +a −b), sans « … »", () => {
+  const two = tool({
+    cell: { kind: "edit", files: ["a.txt", "neuf.txt"] },
+    edits: [
+      edit({ path: "/w/a.txt", shown: "a.txt", added: 1, removed: 1, lines: [["-", "deux"], ["+", "DEUX"]] }),
+      edit({ path: "/w/neuf.txt", shown: "neuf.txt", created: true, added: 1, removed: 0, lines: [["+", "nouveau"]] }),
+    ],
+  });
+  assert.deepEqual(diffBlocks(two), [
+    { file: { shown: "a.txt", lines: { added: 1, removed: 1, created: false } }, lines: [["-", "deux"], ["+", "DEUX"]] },
+    { file: { shown: "neuf.txt", lines: { added: 1, removed: 0, created: true } }, lines: [["+", "nouveau"]] },
+  ]);
+  // Un seul fichier : pas d'en-tête (le titre de l'étape le nomme).
+  const one = tool({ cell: { kind: "edit", files: ["a.txt"] }, edits: [edit({ shown: "a.txt", lines: [["+", "x"]] })] });
+  assert.deepEqual(diffBlocks(one), [{ lines: [["+", "x"]] }]);
 });

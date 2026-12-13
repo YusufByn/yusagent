@@ -10,7 +10,7 @@
 // - Détail : plage lue dans la sortie de `read()` (Q-C5), erreur, durée (celle des `bash()` d'une
 //   commande, vraie au rejeu ; celle mesurée par l'extension sinon, absente au rejeu, Q-C6), lignes
 //   changées, liens.
-import type { BashRun, Cell, TurnItem } from "../protocol";
+import type { BashRun, Cell, DiffLine, TurnItem } from "../protocol";
 import type { Turn } from "./turn-state";
 
 type Tool = Extract<TurnItem, { kind: "tool" }>;
@@ -207,6 +207,15 @@ export function stepOutput(tool: Tool): string {
 export function cellPrint(tool: Tool): string {
   if (!tool.runs?.length || !tool.output?.trim()) return "";
   return tool.output.replace(/\n+$/, "");
+}
+
+/** C3, retour 3 du contrôle de C3 : les blocs du diff en ligne d'une étape, un par fichier (nom, +a −b) quand elle en touche plusieurs. */
+export type DiffBlock = { file?: { shown: string; lines: { added: number; removed: number; created?: boolean } }; lines: DiffLine[] };
+
+export function diffBlocks(tool: Tool): DiffBlock[] {
+  if (tool.edits?.length) return [{ lines: tool.edits.flatMap((edit, at): DiffLine[] => (at > 0 ? [["…", ""], ...edit.lines] : edit.lines)) }];
+  const lines = tool.status === "done" ? (tool.cell?.diff?.lines ?? []) : [];
+  return lines.length ? [{ lines }] : [];
 }
 
 /** `<1 s` (retour 4 du contrôle de C2), `2 s`, `32 s`, `1 min 4 s`. */

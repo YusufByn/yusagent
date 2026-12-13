@@ -745,6 +745,8 @@ export type Look = {
     content: string;
     /** Le texte déborde de la boîte en largeur (`scrollWidth > clientWidth`) : il est coupé. */
     clipped: boolean;
+    /** Ticket 48 (C3, retour 1 du contrôle) : le défilement vertical de l'élément (haut, hauteur du contenu, hauteur visible). */
+    scroll: { top: number; height: number; client: number };
     rect: LookRect;
     visible: boolean;
     children: (LookRect & { text: string })[];
