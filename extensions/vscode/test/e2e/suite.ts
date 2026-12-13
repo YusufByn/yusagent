@@ -1242,7 +1242,8 @@ const tests: [string, () => Promise<void>][] = [
       const [logo] = await look({ selector: TURN_LOGO });
       const STYLE = ["font-family", "font-size", "font-weight", "letter-spacing", "color"];
       const [name] = await look({ selector: ".turn .ya-agent .wordmark", style: STYLE });
-      const [head] = await look({ selector: ".topbar .wordmark", style: STYLE });
+      // Le nom de l'en-tête s'efface sous 381 px (panneau de la CI) : son style se lit quand même.
+      const [head] = await lookAll({ selector: ".topbar .wordmark", style: STYLE });
       assert.equal(name.content, "yusAgent", "le nom suit le logo");
       assert.deepEqual(name.style, head.style, "même style que le nom de l'en-tête (Geist 600, 14,5 px de la maquette)");
       assert.ok(logo.rect.right <= name.rect.left, "logo, puis nom");
@@ -1376,8 +1377,9 @@ const tests: [string, () => Promise<void>][] = [
             const [row] = await look({ selector: ".turn .ya-agent" });
             assert.ok(Math.abs(block.rect.left - row.rect.left) <= 1, `${theme}, ${view} : bloc à gauche`);
             assert.equal((await lookNow({ selector: ".ya-answer .ya-steps, .ya-answer .ya-fold, .ya-answer .ya-files" })).length, 0, `${theme}, ${view} : ni étapes ni fichiers dans le bloc`);
-            const [between] = await look({ selector: ".turn .md", text: "Le test échoue sur les lignes vides." });
             if (view === "Details") {
+              // En Simple, le tour fini replie ses étapes, et le texte entre deux étapes avec elles.
+              const [between] = await look({ selector: ".turn .md", text: "Le test échoue sur les lignes vides." });
               assert.ok(between.rect.bottom <= block.rect.top + 0.5, "le texte entre deux étapes, au-dessus du bloc");
               const [steps] = await look({ selector: ".turn ol.ya-steps" });
               assert.ok(steps.rect.top >= row.rect.bottom - 0.5 && steps.rect.bottom <= block.rect.top + 0.5, "les étapes entre la ligne du nom et le bloc");

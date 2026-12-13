@@ -1474,7 +1474,9 @@ Référence : `docs/design/logo/animations.html`, le prototype de Yusuf (mêmes 
 - Tests unitaires : 1 échec sur 147, le nouveau (règle de verre partagée).
 - e2e factice : 70 réussis sur 75. Les cinq échecs ont le symptôme attendu : logo du fil de 16,1 px au lieu de 19,7 (22 px de la maquette) ; logo de la conversation vide de 64,5 px au lieu de 100,4 (112 px) ; pas de `.ya-agent .wordmark` ; pas de `.ya-answer` (deux tests).
 
-**Code** (`1fc298205`) :
+**Code** (`1d2257fbc`) :
 - `ya-screen.css` : une règle de verre pour `.composer`, `.kernel-stack` et `.ya-answer` (copies retirées) ; `.ya-answer` (rayon de 16 px, à la largeur du texte, 100 % avec un bloc de code) ; une règle de nom pour `.topbar .wordmark` et `.ya-agent .wordmark`.
 - `ya-agent.tsx` : logo de 22 px suivi de `Wordmark` ; logo de la conversation vide à 112 px ; `answerTexts` et `AnswerBlock`.
 - `Chat.tsx` (Simple) et `ya-details.tsx` (Details) : les textes de la réponse finale dans `AnswerBlock`, sous les étapes et au-dessus de `FileRows`.
+
+**Premier run du code** (run 49148557992, commit `1d2257fbc`) : tests unitaires 147/147, vrai binaire 22/22, e2e factice 73/75. Les deux échecs viennent des tests : le nom de l'en-tête est masqué dans le panneau de la CI (moins de 381 px), et son style se lit maintenant sans filtre de visibilité ; en Simple, le texte entre deux étapes est replié avec elles, et le test ne le cherche plus qu'en Details.
