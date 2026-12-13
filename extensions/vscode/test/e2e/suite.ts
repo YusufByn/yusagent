@@ -61,6 +61,19 @@ async function userClicks(...texts: string[]): Promise<void> {
     assert.equal(done.clicked, "clicked");
   }
 }
+
+/**
+ * Ticket 48 (PR C, C1) : en Simple, les étapes sont sur la ligne ; l'ancien rendu des cellules
+ * (« Worked », cartes, « Revert ») reste en Details jusqu'à C3. Le test y passe, puis revient en Simple.
+ */
+async function inDetails(run: () => Promise<void>): Promise<void> {
+  await userClicks("Details");
+  try {
+    await run();
+  } finally {
+    await userClicks("Simple");
+  }
+}
 const lastPid = () => starts(control).at(-1)!.pid;
 
 // Ticket 48 (PR A) : ce qui se voit, mesuré par la sonde (`Probe.looks`).
@@ -76,19 +89,35 @@ async function lookNow(request: ProbeLook): Promise<Look["items"]> {
   return (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Ticket 48 (PR C1, contrôle de Yusuf, point 1) : une taille de la maquette rapportée à la police de
+ * VS Code : 14,5 px de la maquette valent `--vscode-font-size`, le reste en proportion.
+ */
+async function scaled(mockPx: number): Promise<number> {
+  const [body] = await look({ selector: "body", style: ["--vscode-font-size"] });
+  const base = parseFloat(body.style["--vscode-font-size"]);
+  assert.ok(base > 0, `--vscode-font-size lue : « ${body.style["--vscode-font-size"]} »`);
+  return (base * mockPx) / 14.5;
+}
+/** Une taille calculée (`"11.2px"`) égale à la taille `mockPx` de la maquette, rapportée à la police de VS Code. */
+async function assertScaled(actual: string | number, mockPx: number, what: string, tolerance = 0.05): Promise<void> {
+  const expected = await scaled(mockPx);
+  const value = typeof actual === "number" ? actual : parseFloat(actual);
+  assert.ok(Math.abs(value - expected) <= tolerance, `${what} : ${actual} (maquette ${mockPx} px → ${expected.toFixed(2)} px)`);
+}
 /** Ticket 48 (PR B) : le bloc d'état et son trait, pour un surtitre attendu, à la couleur d'état `tone`. */
 async function stateBlock(eyebrow: string, tone: "work" | "wait" | "done"): Promise<{ title: string; detail: string; bar: Look["items"][number]; run: Look["items"][number] }> {
   const [head] = await look({ selector: ".ya-state-eyebrow", text: eyebrow, style: ["font-size", "font-weight", "text-transform", "color"], colors: [`--ya-${tone}-text`] });
   assert.equal(head.content, eyebrow, "surtitre");
-  assert.equal(head.style["font-size"], "11.5px", "surtitre de 11,5 px");
+  await assertScaled(head.style["font-size"], 11.5, "surtitre (11,5 px de la maquette)");
   assert.equal(head.style["font-weight"], "600", "surtitre gras");
   assert.equal(head.style["text-transform"], "uppercase", "surtitre en capitales");
   assert.equal(head.style.color, head.colors[`--ya-${tone}-text`], `surtitre à la couleur --ya-${tone}-text`);
   const [title] = await look({ selector: ".ya-state-title", style: ["font-family", "font-size"] });
   assert.match(title.style["font-family"], /^"?Geist"?(,|$)/, `titre en Geist : ${title.style["font-family"]}`);
-  assert.equal(title.style["font-size"], "28px", "titre de 28 px");
+  await assertScaled(title.style["font-size"], 28, "titre (28 px de la maquette)");
   const [detail] = await look({ selector: ".ya-state-detail", style: ["font-size"] });
-  assert.equal(detail.style["font-size"], "12.5px", "détail de 12,5 px");
+  await assertScaled(detail.style["font-size"], 12.5, "détail (12,5 px de la maquette)");
   const [bar] = await look({ selector: ".ya-state-bar" });
   assert.ok(Math.abs(bar.rect.height - 2) <= 0.5, `trait de ${bar.rect.height} px (2)`);
   const [run] = await look({ selector: ".ya-state-bar > i", style: ["background-color", "animation-duration", "animation-name"], colors: [`--ya-${tone}`] });
@@ -334,8 +363,12 @@ const tests: [string, () => Promise<void>][] = [
     async () => {
       await post({ type: "send", text: "lent", images: [] });
       await shows(BOX, "boîte de permission");
-      // PR 3, défaut 3 : la carte attend l'accord, elle ne tourne pas.
-      const waiting = await shows("Awaiting permission", "carte en attente d'accord");
+      // PR 3, défaut 3 : la carte attend l'accord, elle ne tourne pas. Ticket 48 (PR C, C1) : en Simple,
+      // l'étape de la ligne dit « Waiting for you » (« Awaiting permission » reste en Details).
+      // Variante A (13/12) : « waiting for you », icône à la couleur d'attente.
+      const waiting = await shows("waiting for you", "étape en attente d'accord");
+      const [pendingIcon] = await look({ selector: ".ya-step.is-waiting .ya-step-icon", style: ["color"], colors: ["--ya-wait-text"] });
+      assert.equal(pendingIcon.style.color, pendingIcon.colors["--ya-wait-text"], "icône de l'étape en attente à la couleur d'attente");
       // Ticket 43 (PR 4) : sans le titre du panneau du kernel replié (« Running servers », `Kernel.tsx`).
       assert.ok(!waiting.replaceAll("Running servers", "").includes("Running"), "pas de « Running » avant l'accord");
       await post({ type: "cancel" });
@@ -345,7 +378,7 @@ const tests: [string, () => Promise<void>][] = [
       const answer = frames.findIndex((frame) => frame.id === "ya-permission-1");
       assert.ok(cancel >= 0 && answer > cancel, "session/cancel puis la réponse");
       assert.deepEqual(frames[answer], { jsonrpc: "2.0", id: "ya-permission-1", result: { outcome: { outcome: "cancelled" } } });
-      const after = await shows("Not run", "carte jamais lancée après Arrêter");
+      const after = await shows("not run", "carte jamais lancée après Arrêter");
       assert.ok(!after.includes(BOX), "boîte fermée");
       assert.ok(!after.includes("Demande d'autorisation"), "plus de ligne d'attente");
     },
@@ -383,99 +416,102 @@ const tests: [string, () => Promise<void>][] = [
   ],
   [
     "boîte de permission (PR 3, étape 3) : code, badge, touches (calme de 1 s, focus, jamais Entrée), refus",
-    async () => {
-      try {
-        await permissionBox();
-      } finally {
-        // Une demande restée ouverte bloquerait les tests suivants (tour sans fin).
-        if ((await state()).chat.busy) {
-          await post({ type: "cancel" });
-          await idle();
+    async () =>
+      inDetails(async () => {
+        try {
+          await permissionBox();
+        } finally {
+          // Une demande restée ouverte bloquerait les tests suivants (tour sans fin).
+          if ((await state()).chat.busy) {
+            await post({ type: "cancel" });
+            await idle();
+          }
         }
-      }
-    },
+      }),
   ],
   [
     "diffs (PR 3, étape 4) : vscode.diff, Revert par applyEdit, fichier créé à la corbeille, texte au message suivant",
-    async () => {
-      const a = join(workspace, "a.txt");
-      const created = join(workspace, "neuf.txt");
-      writeFileSync(a, "un\ndeux\ntrois\n");
-      const workedBefore = await workedCount();
-      await post({ type: "send", text: "diff", images: [] });
-      await idle();
-      const edits = async () => {
-        for (const entry of (await state()).chat.entries) {
-          if (entry.kind !== "turn") continue;
-          const tool = entry.items.find((item) => item.kind === "tool" && item.id === "call-d");
-          if (tool?.kind === "tool") return tool.edits;
-        }
-        return undefined;
-      };
-      await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state === "ready"), "avant retrouvé, Revert possible");
-      // Contrôle de Yusuf : rien d'affiché n'ignore les clics (repli fermé affiché mais `inert`).
-      assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
-      // Le geste de Yusuf : un clic sur la carte telle qu'on la voit. Repliée dans « Worked », elle
-      // n'est pas affichée (« covered ») ; affichée, elle doit répondre, pas être inerte.
-      assert.notEqual((await probeInput({ userClick: "Edited" }))?.clicked, "inert", "carte affichée mais inerte");
-      // Puis tout par des clics d'utilisateur : le travail replié, la carte, le nom du fichier (diff).
-      await openNewWork(workedBefore);
-      await userClicks("Edited", "a.txt");
-      assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché, replis ouverts");
-      const sheet = await shows("Revert", "carte dépliée avec Revert");
-      for (const part of ["DEUX", "nouveau", "a.txt", "neuf.txt"]) assert.ok(sheet.includes(part), `carte dépliée : ${part}`);
-      const diff = await waitFor(() => {
-        for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
-          if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
-        }
-        return undefined;
-      }, "vscode.diff ouvert");
-      assert.equal((await vscode.workspace.openTextDocument(diff.original)).getText(), "un\ndeux\ntrois\n", "avant");
-      assert.equal((await vscode.workspace.openTextDocument(diff.modified)).getText(), "un\nDEUX\ntrois\n", "après");
-      // Revert par les boutons de la carte : applyEdit puis enregistrement ; le fichier créé va à la corbeille (C12).
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-      await vscode.commands.executeCommand("yusagent.open");
-      await userClicks("Revert");
-      await waitFor(async () => (await edits())?.some((edit) => edit.revert?.state === "reverted"), "premier Revert");
-      // Le panneau a remplacé ce bouton par « Reverted » avant le second clic.
-      await shows("Reverted", "premier Revert affiché");
-      await userClicks("Revert");
-      await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state !== "ready" || edit.revert.refused), "Revert traité");
-      assert.deepEqual((await edits())?.map((edit) => edit.revert), [{ state: "reverted" }, { state: "reverted" }]);
-      assert.equal(readFileSync(a, "utf8"), "un\ndeux\ntrois\n", "a.txt restauré et enregistré");
-      assert.equal(existsSync(created), false, "neuf.txt retiré");
-      await post({ type: "send", text: "bonjour", images: [] });
-      await idle();
-      const prompt = received(control, lastPid())
-        .filter((frame) => frame.method === "session/prompt")
-        .at(-1) as { params: { prompt: { text: string }[] } };
-      // Une ligne par fichier, dans l'ordre où les restaurations ont fini (les deux Revert partent ensemble).
-      const [text, lines] = prompt.params.prompt[0].text.split("\n\n");
-      assert.equal(text, "bonjour");
-      assert.deepEqual(lines.split("\n").sort(), ["[user-reverted] a.txt", "[user-reverted] neuf.txt"]);
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-    },
+    async () =>
+      inDetails(async () => {
+        const a = join(workspace, "a.txt");
+        const created = join(workspace, "neuf.txt");
+        writeFileSync(a, "un\ndeux\ntrois\n");
+        const workedBefore = await workedCount();
+        await post({ type: "send", text: "diff", images: [] });
+        await idle();
+        const edits = async () => {
+          for (const entry of (await state()).chat.entries) {
+            if (entry.kind !== "turn") continue;
+            const tool = entry.items.find((item) => item.kind === "tool" && item.id === "call-d");
+            if (tool?.kind === "tool") return tool.edits;
+          }
+          return undefined;
+        };
+        await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state === "ready"), "avant retrouvé, Revert possible");
+        // Contrôle de Yusuf : rien d'affiché n'ignore les clics (repli fermé affiché mais `inert`).
+        assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
+        // Le geste de Yusuf : un clic sur la carte telle qu'on la voit. Repliée dans « Worked », elle
+        // n'est pas affichée (« covered ») ; affichée, elle doit répondre, pas être inerte.
+        assert.notEqual((await probeInput({ userClick: "Edited" }))?.clicked, "inert", "carte affichée mais inerte");
+        // Puis tout par des clics d'utilisateur : le travail replié, la carte, le nom du fichier (diff).
+        await openNewWork(workedBefore);
+        await userClicks("Edited", "a.txt");
+        assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché, replis ouverts");
+        const sheet = await shows("Revert", "carte dépliée avec Revert");
+        for (const part of ["DEUX", "nouveau", "a.txt", "neuf.txt"]) assert.ok(sheet.includes(part), `carte dépliée : ${part}`);
+        const diff = await waitFor(() => {
+          for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
+            if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
+          }
+          return undefined;
+        }, "vscode.diff ouvert");
+        assert.equal((await vscode.workspace.openTextDocument(diff.original)).getText(), "un\ndeux\ntrois\n", "avant");
+        assert.equal((await vscode.workspace.openTextDocument(diff.modified)).getText(), "un\nDEUX\ntrois\n", "après");
+        // Revert par les boutons de la carte : applyEdit puis enregistrement ; le fichier créé va à la corbeille (C12).
+        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+        await vscode.commands.executeCommand("yusagent.open");
+        await userClicks("Revert");
+        await waitFor(async () => (await edits())?.some((edit) => edit.revert?.state === "reverted"), "premier Revert");
+        // Le panneau a remplacé ce bouton par « Reverted » avant le second clic.
+        await shows("Reverted", "premier Revert affiché");
+        await userClicks("Revert");
+        await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state !== "ready" || edit.revert.refused), "Revert traité");
+        assert.deepEqual((await edits())?.map((edit) => edit.revert), [{ state: "reverted" }, { state: "reverted" }]);
+        assert.equal(readFileSync(a, "utf8"), "un\ndeux\ntrois\n", "a.txt restauré et enregistré");
+        assert.equal(existsSync(created), false, "neuf.txt retiré");
+        await post({ type: "send", text: "bonjour", images: [] });
+        await idle();
+        const prompt = received(control, lastPid())
+          .filter((frame) => frame.method === "session/prompt")
+          .at(-1) as { params: { prompt: { text: string }[] } };
+        // Une ligne par fichier, dans l'ordre où les restaurations ont fini (les deux Revert partent ensemble).
+        const [text, lines] = prompt.params.prompt[0].text.split("\n\n");
+        assert.equal(text, "bonjour");
+        assert.deepEqual(lines.split("\n").sort(), ["[user-reverted] a.txt", "[user-reverted] neuf.txt"]);
+        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      }),
   ],
   [
     "cartes (PR 3, étape 2) : édition réelle, code de sortie, cellule refusée",
-    async () => {
-      let workedBefore = await workedCount();
-      await post({ type: "send", text: "carte", images: [] });
-      await idle();
-      // En-tête : type et fichiers d'après les vrais diffs, lignes changées, premier `bash()` en erreur.
-      // Le travail du tour est replié : « Worked » l'ouvre ; `exit 1` n'est que sur cette carte.
-      await openNewWork(workedBefore);
-      const shown = await shows("exit 1", "carte d'une cellule qui édite");
-      for (const part of ["Edited", "a.py", "neuf.txt", "+3", "−1"]) assert.ok(shown.includes(part), `en-tête : ${part}`);
-      // Dépliée par un clic : une ligne par bash(), séparateurs lisibles (contrôle de Yusuf : « exit 0·32 ms »).
-      await userClicks("Edited");
-      const sheet = await shows("$ false", "carte dépliée");
-      assert.ok(sheet.includes("exit 0 · 6 ms") && sheet.includes("exit 1 · 3 ms"), "exit puis durée, séparés");
-      workedBefore = await workedCount();
-      await post({ type: "send", text: "refus", images: [] });
-      await openNewWork(workedBefore);
-      await shows("Declined", "carte d'une cellule refusée");
-    },
+    async () =>
+      inDetails(async () => {
+        let workedBefore = await workedCount();
+        await post({ type: "send", text: "carte", images: [] });
+        await idle();
+        // En-tête : type et fichiers d'après les vrais diffs, lignes changées, premier `bash()` en erreur.
+        // Le travail du tour est replié : « Worked » l'ouvre ; `exit 1` n'est que sur cette carte.
+        await openNewWork(workedBefore);
+        const shown = await shows("exit 1", "carte d'une cellule qui édite");
+        for (const part of ["Edited", "a.py", "neuf.txt", "+3", "−1"]) assert.ok(shown.includes(part), `en-tête : ${part}`);
+        // Dépliée par un clic : une ligne par bash(), séparateurs lisibles (contrôle de Yusuf : « exit 0·32 ms »).
+        await userClicks("Edited");
+        const sheet = await shows("$ false", "carte dépliée");
+        assert.ok(sheet.includes("exit 0 · 6 ms") && sheet.includes("exit 1 · 3 ms"), "exit puis durée, séparés");
+        workedBefore = await workedCount();
+        await post({ type: "send", text: "refus", images: [] });
+        await openNewWork(workedBefore);
+        await shows("Declined", "carte d'une cellule refusée");
+      }),
   ],
   [
     "sélecteurs : modèle affiché, set_config_option seulement sur un changement",
@@ -933,28 +969,29 @@ const tests: [string, () => Promise<void>][] = [
   // Ticket 48, PR A : jetons et défauts connus. Chaque cas fixe son état de départ.
   [
     "ticket 48 (PR A) : en-têtes espacés, « Worked for », « Ran 2 Python cells », « Ran ls » (ticket 24, défaut « Workedfor », « Ranls »)",
-    async () => {
-      setScenario(control, {});
-      await post({ type: "newChat", draft: { text: "", images: [] } });
-      await ready();
-      const before = await workedCount();
-      await post({ type: "send", text: "en-têtes", images: [] });
-      await openNewWork(before);
-      const [worked] = await look({ selector: ".work-head" });
-      assertSpaced(worked, "« Worked for »");
-      const [group] = await look({ selector: ".call-group:not(.is-flat) > .call-head-wrap .call-head", text: "Python cells" });
-      assertSpaced(group, "« Ran 2 Python cells »");
-      for (const lead of await look({ selector: ".call-head .call-lead" })) assertSpaced(lead, "icône et verbe");
-      await userClicks("2 Python cells");
-      const [card] = await look({ selector: ".call > .call-head", text: "ls" });
-      assertSpaced(card, "« Ran ls »");
-      // Contrôle de Yusuf (12/12) : l'écart ne doit pas tenir qu'à la feuille. Le texte même de
-      // l'en-tête porte les espaces (ce qui se copie, ce que lit un lecteur d'écran, ce qui
-      // s'affiche si la feuille manque) ; et une cellule `bash('ls')` se titre « Ran ls » (Q3).
-      assert.match(worked.content, /^Worked for \S+ · 2 cells$/, `texte de l'en-tête du tour : « ${worked.content} »`);
-      assert.equal(group.content, "Ran 2 Python cells", "texte de l'en-tête du groupe");
-      assert.match(card.content, /^Ran ls( |$)/, `texte de l'en-tête de la carte : « ${card.content} »`);
-    },
+    async () =>
+      inDetails(async () => {
+        setScenario(control, {});
+        await post({ type: "newChat", draft: { text: "", images: [] } });
+        await ready();
+        const before = await workedCount();
+        await post({ type: "send", text: "en-têtes", images: [] });
+        await openNewWork(before);
+        const [worked] = await look({ selector: ".work-head" });
+        assertSpaced(worked, "« Worked for »");
+        const [group] = await look({ selector: ".call-group:not(.is-flat) > .call-head-wrap .call-head", text: "Python cells" });
+        assertSpaced(group, "« Ran 2 Python cells »");
+        for (const lead of await look({ selector: ".call-head .call-lead" })) assertSpaced(lead, "icône et verbe");
+        await userClicks("2 Python cells");
+        const [card] = await look({ selector: ".call > .call-head", text: "ls" });
+        assertSpaced(card, "« Ran ls »");
+        // Contrôle de Yusuf (12/12) : l'écart ne doit pas tenir qu'à la feuille. Le texte même de
+        // l'en-tête porte les espaces (ce qui se copie, ce que lit un lecteur d'écran, ce qui
+        // s'affiche si la feuille manque) ; et une cellule `bash('ls')` se titre « Ran ls » (Q3).
+        assert.match(worked.content, /^Worked for \S+ · 2 cells$/, `texte de l'en-tête du tour : « ${worked.content} »`);
+        assert.equal(group.content, "Ran 2 Python cells", "texte de l'en-tête du groupe");
+        assert.match(card.content, /^Ran ls( |$)/, `texte de l'en-tête de la carte : « ${card.content} »`);
+      }),
   ],
   [
     "ticket 48 : menu de l'historique sous son icône, aligné à droite, dans le panneau, titre long entier (contrôle de Yusuf du 12/12)",
@@ -1126,7 +1163,7 @@ const tests: [string, () => Promise<void>][] = [
       if (width > 380) {
         const [name] = await look({ selector: ".topbar .wordmark", style: ["font-family", "font-size", "font-weight"] });
         assert.match(name.style["font-family"], /^"?Geist"?(,|$)/, `« yusAgent » en Geist : ${name.style["font-family"]}`);
-        assert.equal(name.style["font-size"], "14.5px", "« yusAgent » de 14,5 px");
+        await assertScaled(name.style["font-size"], 14.5, "« yusAgent » (14,5 px de la maquette)");
         assert.equal(name.style["font-weight"], "600", "« yusAgent » gras");
         assert.ok(orb.rect.right <= name.rect.left, "orbe, puis nom");
         before = name.rect.right;
@@ -1256,7 +1293,7 @@ const tests: [string, () => Promise<void>][] = [
       for (const chip of await look({ selector: ".composer-bar .chip" })) assert.ok(Math.abs(chip.rect.height - 26) <= 1, `puce « ${chip.content} » de ${chip.rect.height} px (26)`);
       assert.equal((await lookNow({ selector: ".effort-picker .gauge" })).length, 0, "effort : le libellé seul, sans jauge");
       const [line] = await look({ selector: ".ya-under", style: ["font-size"] });
-      assert.equal(line.style["font-size"], "10.5px", "ligne de 10,5 px");
+      await assertScaled(line.style["font-size"], 10.5, "ligne sous la saisie (10,5 px de la maquette)");
       assert.ok(line.rect.top >= box.rect.bottom, "sous la saisie");
       const [mode] = await look({ selector: ".ya-under button", text: "Acts without asking" });
       assert.equal(mode.content, AUTO_BADGE);
@@ -1435,6 +1472,248 @@ const tests: [string, () => Promise<void>][] = [
         await idle();
       }
       await look({ selector: ".dock > .kernel-collapse.is-shown .kernel-pill" });
+    },
+  ],
+  [
+    "ticket 48 (PR C1, variante A du 13/12) : la ligne des étapes en Simple pendant le tour : une ligne par étape (icône, titre, détail, liens à droite), filet de 1 px, point qui pulse pour l'étape en cours, texte de l'agent sans icône, réflexion masquée ; ellipse du titre en panneau étroit ; sombre et clair ; Details garde l'ancien rendu",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro", images: [] });
+      try {
+        const steps = await look({ selector: ".turn ol.ya-steps > li.ya-step" }, 5);
+        assert.equal(steps.length, 5, "4 cellules et 1 texte sur la ligne");
+        const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
+        assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Running pytest"], "titres (Q3), programme seul");
+        // « See » une fois l'avant de la cellule retrouvé (lecture du fichier, asynchrone).
+        await look({ selector: ".ya-step .ya-step-links", text: "See" });
+        const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
+        assert.equal(details[0].content, "lines 30 to 60", "plage lue dans la sortie de read()");
+        assert.equal(details[1].content, "error · 2 s", "commande sortie en erreur, durée de son bash()");
+        assert.equal(details[2].content, "+2 −1", "modification");
+        assert.match(details[3].content, /^0:\d\d$/, `étape en cours : sa durée seule, sans « so far » (${details[3].content})`);
+        // Une ligne par étape : icône, titre, détail et liens sur la même ligne, de 28 px de la maquette.
+        const rows = await look({ selector: ".ya-step .ya-step-row" }, 4);
+        assert.equal(rows.length, 4, "une ligne par cellule");
+        for (const [at, row] of rows.entries()) await assertScaled(row.rect.height, 28, `ligne ${at + 1} (28 px de la maquette)`, 1);
+        const links = await look({ selector: ".ya-step .ya-step-links" }, 2);
+        assert.deepEqual(links.map((link) => link.content), ["Output", "See"], "liens courts : Output (commande en erreur), See (modification) ; pas d'Undo pendant le tour (Q-C3)");
+        for (const [at, part] of [...titles, ...details, ...links].entries()) {
+          const row = rows.find((candidate) => part.rect.top >= candidate.rect.top - 0.5 && part.rect.bottom <= candidate.rect.bottom + 0.5);
+          assert.ok(row, `élément ${at + 1} (« ${part.content} ») dans une seule ligne`);
+        }
+        for (const link of links) {
+          const row = rows.find((candidate) => link.rect.top >= candidate.rect.top - 0.5 && link.rect.bottom <= candidate.rect.bottom + 0.5)!;
+          assert.ok(Math.abs(link.rect.right - row.rect.right) <= 1, `liens alignés à droite (${link.rect.right.toFixed(1)} contre ${row.rect.right.toFixed(1)})`);
+        }
+        assert.ok(details[0].rect.left >= titles[0].rect.right && details[0].rect.left - titles[0].rect.right <= 10, "détail juste après le titre");
+        const [titleSize] = await look({ selector: ".ya-step .ya-step-title", style: ["font-size"] });
+        await assertScaled(titleSize.style["font-size"], 13, "titre d'étape (13 px de la maquette)");
+        await assertScaled((await look({ selector: ".ya-step .ya-step-detail", style: ["font-size"] }))[0].style["font-size"], 12, "détail d'étape (12 px de la maquette)");
+        await assertScaled((await look({ selector: ".ya-step .ya-step-links button", style: ["font-size"] }))[0].style["font-size"], 12, "lien (12 px de la maquette)");
+        // Texte de l'agent entre deux étapes, sans icône ; plus de rond, de carré ni de matrice.
+        const [text] = await look({ selector: ".ya-step.is-text" });
+        assert.equal(text.content, "Le test échoue sur les lignes vides.", "texte de l'agent sur la ligne (Q-C1)");
+        assert.equal((await lookNow({ selector: ".ya-step.is-text .ya-step-icon" })).length, 0, "texte sans icône");
+        assert.equal((await lookNow({ selector: ".turn .thought" })).length, 0, "réflexion masquée en Simple (Q-C1)");
+        assert.equal((await lookNow({ selector: ".turn .call-head" })).length, 0, "plus de cartes « Ran N Python cells » en Simple");
+        assert.equal((await lookNow({ selector: ".ya-step-node, .ya-step-matrix, .ya-step-seg.is-live" })).length, 0, "plus de rond, de carré, de matrice ni de pointillés");
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          // Icône seule de 13 px, sans rond ni fond plein, en --faint ; rouge-orangé en erreur.
+          const icons = await look({ selector: ".ya-step .ya-step-icon", style: ["color", "border-top-width", "border-top-left-radius"], colors: ["--ya-faint", "--ya-error"] }, 4);
+          const svgs = await look({ selector: ".ya-step .ya-step-icon svg" }, 3);
+          assert.equal(svgs.length, 3, `${theme} : trois icônes (l'étape en cours a son point)`);
+          for (const [at, svg] of svgs.entries()) await assertScaled(svg.rect.width, 13, `${theme} : icône ${at + 1} (13 px de la maquette)`, 0.5);
+          for (const icon of icons) {
+            assert.equal(icon.style["border-top-width"], "0px", `${theme} : icône sans rond`);
+          }
+          assert.equal(icons[0].style.color, icons[0].colors["--ya-faint"], `${theme} : icône en --faint`);
+          assert.equal(icons[1].style.color, icons[1].colors["--ya-error"], `${theme} : icône en erreur en --red-ring`);
+          // Étape en cours : un point de 7 px à la couleur d'état, avec un halo qui pulse ; titre en --ink.
+          const [dot] = await look({ selector: ".ya-step.is-running .ya-step-icon .ya-step-pulse", style: ["background-color", "border-top-left-radius", "animation-name"], colors: ["--ya-st"] });
+          await assertScaled(dot.rect.width, 7, `${theme} : point de l'étape en cours (7 px de la maquette)`, 0.5);
+          assert.equal(dot.style["background-color"], dot.colors["--ya-st"], `${theme} : point à la couleur d'état`);
+          assert.equal(dot.style["animation-name"], "ya-step-pulse", `${theme} : halo qui pulse`);
+          const lineTitles = await look({ selector: ".ya-step .ya-step-title", style: ["color"], colors: ["--ya-text", "--ya-text-2"] }, 4);
+          assert.equal(lineTitles[0].style.color, lineTitles[0].colors["--ya-text-2"], `${theme} : titre en --ink2`);
+          assert.equal(lineTitles[3].style.color, lineTitles[3].colors["--ya-text"], `${theme} : titre de l'étape en cours en --ink`);
+          const lineDetails = await look({ selector: ".ya-step .ya-step-detail", style: ["color", "font-weight"], colors: ["--ya-faint", "--ya-error-text"] }, 4);
+          assert.equal(lineDetails[0].style.color, lineDetails[0].colors["--ya-faint"], `${theme} : détail en --faint`);
+          assert.equal(lineDetails[1].style.color, lineDetails[1].colors["--ya-error-text"], `${theme} : « error · 2 s » en rouge`);
+          assert.equal(lineDetails[1].style["font-weight"], "500", `${theme} : « error · 2 s » de poids 500`);
+          const [link] = await look({ selector: ".ya-step .ya-step-links button", style: ["color"], colors: ["--ya-faint"] });
+          assert.equal(link.style.color, link.colors["--ya-faint"], `${theme} : liens en --faint`);
+          // Filet de 1 px en --hair, centré sous les icônes, de la première à la dernière étape.
+          const segs = await look({ selector: ".ya-step .ya-step-seg", style: ["width", "background-color"], colors: ["--ya-hair"] }, 4);
+          assert.equal(segs.length, 4, `${theme} : un morceau de filet sous chaque étape sauf la dernière`);
+          for (const seg of segs) {
+            assert.equal(seg.style.width, "1px", `${theme} : filet de 1 px`);
+            assert.equal(seg.style["background-color"], seg.colors["--ya-hair"], `${theme} : filet en --hair`);
+          }
+          const center = icons[0].rect.left + icons[0].rect.width / 2;
+          assert.ok(Math.abs(segs[0].rect.left + 0.5 - center) <= 0.5, `${theme} : filet centré sous les icônes (${(segs[0].rect.left + 0.5).toFixed(2)} contre ${center.toFixed(2)})`);
+          const first = icons[0].rect.top + icons[0].rect.height / 2;
+          const last = icons[3].rect.top + icons[3].rect.height / 2;
+          assert.ok(Math.abs(segs[0].rect.top - first) <= 1, `${theme} : le filet part de la première icône`);
+          assert.ok(Math.abs(segs[3].rect.bottom - last) <= 1, `${theme} : le filet finit à la dernière icône (${segs[3].rect.bottom.toFixed(1)} contre ${last.toFixed(1)})`);
+        }
+        await colorTheme("Default Dark Modern", "vscode-dark");
+        // Panneau étroit : le titre se coupe d'une ellipse avant le détail, les liens restent sur la ligne.
+        const [wide] = await look({ selector: ".ya-step .ya-step-title", text: "Changed parser.py" });
+        try {
+          await probeInput({ width: 170 });
+          const narrow = await waitFor(async () => {
+            const [title] = await lookNow({ selector: ".ya-step .ya-step-title", text: "Changed parser.py", style: ["text-overflow", "white-space", "overflow-x"] });
+            return title && title.rect.width < wide.rect.width - 4 ? title : undefined;
+          }, "titre resserré en panneau étroit");
+          assert.equal(narrow.style["text-overflow"], "ellipsis", "titre coupé d'une ellipse");
+          assert.equal(narrow.style["white-space"], "nowrap", "titre sur une ligne");
+          const [detail] = await lookNow({ selector: ".ya-step .ya-step-detail", text: "+2 −1" });
+          assert.ok(detail.rect.left >= narrow.rect.right - 0.5, "le détail vient après le titre coupé");
+          const narrowRows = await look({ selector: ".ya-step .ya-step-row" }, 4);
+          for (const [at, row] of narrowRows.entries()) await assertScaled(row.rect.height, 28, `panneau étroit : ligne ${at + 1} toujours d'une ligne`, 1);
+          const [see] = await lookNow({ selector: ".ya-step .ya-step-links", text: "See" });
+          assert.ok(see.rect.right <= narrowRows[2].rect.right + 0.5, "le lien reste dans la ligne");
+        } finally {
+          await probeInput({ width: null });
+        }
+        // Output : la sortie de la commande, sous l'étape ; le lien devient « Hide ».
+        await userClicks("Output");
+        const [output] = await look({ selector: ".ya-step .ya-step-output", style: ["font-family"] });
+        assert.match(output.content, /FAILED tests\/test_parser\.py::test_blank_lines/, "sortie de la commande");
+        assert.match(output.style["font-family"], /^"?JetBrains Mono"?(,|$)/, "sortie en mono");
+        await look({ selector: ".ya-step .ya-step-links", text: "Hide" });
+        // Details : l'ancien rendu jusqu'à C3, la ligne masquée.
+        await userClicks("Details");
+        await look({ selector: ".turn .call-head" });
+        assert.equal((await lookNow({ selector: ".turn ol.ya-steps" })).length, 0, "ligne masquée en Details");
+        await userClicks("Simple");
+        await look({ selector: ".turn ol.ya-steps" });
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR C1, variante A du 13/12) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), plus de point en cours, Undo puis Undone une fois le tour fini, réponse hors de la ligne",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      const titles = await look({ selector: ".ya-step .ya-step-title" }, 4);
+      assert.deepEqual(titles.map((title) => title.content), ["Read parser.py", "Ran pytest", "Changed parser.py", "Ran pytest"]);
+      const details = await look({ selector: ".ya-step .ya-step-detail" }, 4);
+      assert.equal(details[3].content, "32 s", "commande réussie : sa durée seule (Q-C2)");
+      assert.equal((await lookNow({ selector: ".ya-step .ya-step-pulse" })).length, 0, "aucune étape en cours");
+      const [answer] = await look({ selector: ".turn .md", text: "les 8 tests passent" });
+      assert.equal((await lookNow({ selector: ".ya-steps .md", text: "les 8 tests passent" })).length, 0, "la réponse est hors de la ligne");
+      const [list] = await look({ selector: ".turn ol.ya-steps" });
+      assert.ok(answer.rect.top >= list.rect.bottom - 0.5, "la réponse vient après la ligne");
+      // Undo, le tour fini : « Rejeter » de la cellule, fichier remis, puis « Undone ».
+      const file = join(workspace, "src", "parser.py");
+      await waitFor(async () => (await lookNow({ selector: ".ya-step .ya-step-links", text: "Undo" })).length === 1, "Undo une fois le tour fini");
+      const links = await look({ selector: ".ya-step .ya-step-links" }, 3);
+      assert.deepEqual(links.map((link) => link.content), ["Output", "See Undo", "Output"], "liens : Output, See et Undo, Output");
+      await userClicks("Undo");
+      await waitFor(() => readFileSync(file, "utf8") === "for line in text.splitlines():\n    items.append(line)\n", "fichier remis par Undo");
+      await look({ selector: ".ya-step .ya-step-links", text: "Undone" });
+    },
+  ],
+  [
+    "ticket 48 (PR C1, contrôle de Yusuf, points 2 et 3) : en clair, bulle, saisie et carte blanches comme les champs de VS Code, bordure fine ; code en ligne de la maquette (texte, fond --soft, petit rayon, mono), en sombre puis en clair",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "code en ligne", images: [] });
+      await idle();
+      try {
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [code] = await look({ selector: ".turn .md :not(pre) > code", style: ["color", "background-color", "border-top-left-radius", "font-family", "font-size", "border-top-width"], colors: ["--ya-text", "--ya-tint"] });
+          assert.equal(code.content, "parse()");
+          assert.equal(code.style.color, code.colors["--ya-text"], `${theme} : code en ligne à la couleur du texte`);
+          assert.equal(code.style["background-color"], code.colors["--ya-tint"], `${theme} : code en ligne sur --ya-tint (--soft)`);
+          assert.equal(code.style["border-top-left-radius"], "5px", `${theme} : petit rayon`);
+          assert.equal(code.style["border-top-width"], "1px", `${theme} : bordure fine`);
+          assert.match(code.style["font-family"], /^"?JetBrains Mono"?(,|$)/, `${theme} : code en mono`);
+          await assertScaled(code.style["font-size"], 12, `${theme} : code en ligne (12 px de la maquette)`);
+          // Contrôle de Yusuf (.vsix 49096990107) : les pastilles d'une ligne touchaient celles de la suivante.
+          // Interligne des réponses à 1,65 (MixedDone), pastille sans marge verticale (padding 0 4px).
+          const pills = await look({ selector: ".turn .md :not(pre) > code", style: ["padding-top", "padding-bottom", "padding-left", "padding-right"] });
+          assert.equal(pills.length, 2, `${theme} : deux pastilles, une par ligne`);
+          assert.deepEqual([pills[0].style["padding-top"], pills[0].style["padding-bottom"], pills[0].style["padding-left"], pills[0].style["padding-right"]], ["0px", "0px", "4px", "4px"], `${theme} : padding 0 4px`);
+          const [answer] = await look({ selector: ".turn .md", text: "test_parse_empty", style: ["line-height", "font-size"] });
+          assert.ok(Math.abs(parseFloat(answer.style["line-height"]) - 1.65 * parseFloat(answer.style["font-size"])) <= 0.1, `${theme} : interligne de 1,65 comme MixedDone (${answer.style["line-height"]} pour ${answer.style["font-size"]})`);
+          assert.ok(pills[1].rect.top - pills[0].rect.top > 1, `${theme} : les deux pastilles sur deux lignes`);
+          assert.ok(pills[0].rect.bottom <= pills[1].rect.top, `${theme} : la pastille de la ligne 1 ne déborde pas sur la ligne 2 (bas ${pills[0].rect.bottom.toFixed(1)}, haut de la suivante ${pills[1].rect.top.toFixed(1)})`);
+          assert.ok(pills[0].rect.height <= parseFloat(answer.style["line-height"]), `${theme} : pastille de ${pills[0].rect.height.toFixed(1)} px dans une ligne de ${answer.style["line-height"]}`);
+          const [bubble] = await look({ selector: ".user-message", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background", "--ya-tint"] });
+          const [box] = await look({ selector: ".composer", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background"] });
+          if (theme === "light") {
+            for (const [what, item] of [["bulle", bubble], ["saisie", box]] as const) {
+              assert.equal(item.style["background-color"], item.colors["--vscode-input-background"], `clair : ${what} de la couleur des champs de VS Code`);
+              assert.equal(item.style["background-image"], "none", `clair : ${what} sans dégradé`);
+              assert.equal(item.style["border-top-width"], "1px", `clair : ${what} bordée`);
+            }
+          } else {
+            assert.equal(bubble.style["background-color"], bubble.colors["--ya-tint"], "sombre : bulle inchangée (--ya-tint)");
+          }
+        }
+        // La carte de permission, en clair.
+        await post({ type: "send", text: "lent", images: [] });
+        const [card] = await look({ selector: "section.ya-permission", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background"] });
+        assert.equal(card.style["background-color"], card.colors["--vscode-input-background"], "clair : carte de la couleur des champs de VS Code");
+        assert.equal(card.style["background-image"], "none", "clair : carte sans dégradé");
+        assert.equal(card.style["border-top-width"], "1px", "clair : carte bordée");
+      } finally {
+        if ((await state()).chat.busy) {
+          await post({ type: "cancel" });
+          await idle();
+        }
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR C1, contrôle de Yusuf du 13/12, point 4) : saisie compacte, deux lignes, l'invite sur la première ligne de la zone, en sombre puis en clair",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [input] = await look({ selector: ".composer-input", style: ["line-height", "padding-top", "padding-bottom", "font-size", "font-family"] });
+          const [invite] = await look({ selector: ".composer-placeholder", style: ["position", "padding-top", "font-size", "font-family", "pointer-events"] });
+          assert.equal(invite.content, "Ask yusAgent", `${theme} : l'invite`);
+          assert.ok(Math.abs(invite.rect.top - input.rect.top) <= 1, `${theme} : invite en haut de la zone (${invite.rect.top.toFixed(1)} contre ${input.rect.top.toFixed(1)})`);
+          assert.ok(invite.rect.bottom <= input.rect.bottom + 0.5, `${theme} : invite dans la zone (${invite.rect.bottom.toFixed(1)} contre ${input.rect.bottom.toFixed(1)})`);
+          assert.equal(invite.style["padding-top"], input.style["padding-top"], `${theme} : même padding que la zone`);
+          assert.equal(invite.style["font-size"], input.style["font-size"], `${theme} : même taille que la zone`);
+          assert.equal(invite.style["font-family"], input.style["font-family"], `${theme} : même police que la zone`);
+          assert.equal(invite.style["pointer-events"], "none", `${theme} : l'invite laisse passer le clic`);
+          const lines = 2 * parseFloat(input.style["line-height"]) + parseFloat(input.style["padding-top"]) + parseFloat(input.style["padding-bottom"]);
+          assert.ok(Math.abs(input.rect.height - lines) <= 1, `${theme} : zone de deux lignes (${input.rect.height.toFixed(1)} px contre ${lines.toFixed(1)})`);
+        }
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
     },
   ],
 ];

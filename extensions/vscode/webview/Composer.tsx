@@ -453,7 +453,7 @@ export function Composer({
             <textarea
               ref={input}
               className="composer-input"
-              rows={3}
+              rows={2}
               aria-label={PLACEHOLDER}
               spellCheck={false}
               value={draft.text}

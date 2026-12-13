@@ -150,7 +150,7 @@ body.vscode-high-contrast-light .kernel-tray {
 /* What the open list holds, said once at its top. */
 .kernel-title {
   padding: 7px 11px 5px;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   font-weight: 500;
   color: var(--ya-text);
 }
@@ -168,7 +168,7 @@ body.vscode-high-contrast-light .kernel-tray {
   gap: 6px;
   height: 27px;
   padding: 0 9px 0 8px;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   font-weight: 500;
   color: var(--ya-muted);
   cursor: pointer;
@@ -314,7 +314,7 @@ body.vscode-high-contrast-light .kernel-tray {
 .kernel-cmd,
 .kernel-vname {
   overflow: hidden;
-  font: 11.5px var(--ya-mono);
+  font: calc(var(--ya-u) * 11.5) var(--ya-mono);
   color: var(--ya-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -338,7 +338,7 @@ body.vscode-high-contrast-light .kernel-tray {
 .kernel-port {
   flex: none;
   padding: 2px 7px;
-  font: 500 11px var(--ya-mono);
+  font: 500 calc(var(--ya-u) * 11) var(--ya-mono);
   color: var(--ya-accent);
   text-decoration: none;
   background: color-mix(in srgb, var(--ya-accent) 13%, transparent);
@@ -353,7 +353,7 @@ body.vscode-high-contrast-light .kernel-tray {
 .kernel-time {
   flex: none;
   min-width: 26px;
-  font-size: 11.5px;
+  font-size: calc(var(--ya-u) * 11.5);
   color: var(--ya-faint);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -411,7 +411,7 @@ body.vscode-high-contrast-light .kernel-tray {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: calc(var(--ya-u) * 11.5);
   color: var(--ya-faint);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -421,7 +421,7 @@ body.vscode-high-contrast-light .kernel-tray {
   flex: none;
   max-width: 45%;
   overflow: hidden;
-  font: 11px var(--ya-mono);
+  font: calc(var(--ya-u) * 11) var(--ya-mono);
   color: var(--ya-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -451,7 +451,7 @@ body.vscode-high-contrast-light .kernel-tray {
   margin: 4px 4px 6px;
   padding: 9px 11px;
   overflow: hidden;
-  font: 11px/1.55 var(--ya-mono);
+  font: calc(var(--ya-u) * 11)/1.55 var(--ya-mono);
   color: var(--ya-muted);
   background: var(--ya-bg);
   border-radius: 10px;

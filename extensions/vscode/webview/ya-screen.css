@@ -75,7 +75,7 @@
 
 .topbar .wordmark {
   font-family: var(--ya-head);
-  font-size: 14.5px;
+  font-size: calc(var(--ya-u) * 14.5);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -198,7 +198,7 @@
   color: var(--ya-faint);
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   font-weight: 500;
   cursor: pointer;
 }
@@ -227,7 +227,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: calc(var(--ya-u) * 11.5);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -258,7 +258,7 @@
   margin-top: 6px;
   overflow: hidden;
   font-family: var(--ya-head);
-  font-size: 28px;
+  font-size: calc(var(--ya-u) * 28);
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.1;
@@ -270,7 +270,7 @@
 
 .ya-state .ya-state-detail {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   color: var(--ya-muted);
 }
 
@@ -332,7 +332,7 @@
   border: 1px solid var(--ya-line);
   border-radius: 14px 14px 4px 14px;
   color: var(--ya-text);
-  background: var(--ya-tint);
+  background: var(--ya-bubble);
 }
 
 .user-message .user-text {
@@ -364,13 +364,16 @@
 }
 
 .composer-input,
-.composer-mirror {
+.composer-mirror,
+.composer-placeholder {
   padding: 2px 0;
-  font-size: 13.5px;
+  font-size: calc(var(--ya-u) * 13.5);
   line-height: 1.5;
 }
 
 .composer-input {
+  /* Bloc : pas d'espace de ligne de base sous la zone (point 4). */
+  display: block;
   border: 0;
   color: var(--ya-text);
   background: transparent;
@@ -379,6 +382,22 @@
 
 .composer-input:focus {
   outline: none;
+}
+
+/* Contrôle de Yusuf du 13/12, point 4 : l'invite « Ask yusAgent » (un <span> après la zone de texte,
+   `Composer.tsx`) n'avait aucune règle et tombait sous la zone. Elle se pose sur sa première ligne,
+   même padding et même police que la zone, sans prendre le clic. Couleur : --faint de la maquette. */
+.composer-placeholder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  color: var(--ya-faint);
+  font-family: inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .composer-bar {
@@ -448,7 +467,7 @@
   color: var(--ya-text);
   background: var(--ya-tint);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   white-space: nowrap;
 }
 
@@ -495,7 +514,7 @@
   gap: 10px;
   margin-top: 8px;
   padding: 0 6px;
-  font-size: 10.5px;
+  font-size: calc(var(--ya-u) * 10.5);
   color: var(--ya-faint);
   white-space: nowrap;
 }
@@ -567,7 +586,7 @@
 .ya-permission .ya-permission-title {
   margin: 0;
   font-family: var(--ya-head);
-  font-size: 16px;
+  font-size: calc(var(--ya-u) * 16);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -575,7 +594,7 @@
 
 .ya-permission .ya-permission-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   color: var(--ya-muted);
 }
 
@@ -589,7 +608,7 @@
   color: var(--ya-text);
   background: var(--ya-well);
   font-family: var(--ya-mono);
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -603,7 +622,7 @@
   flex: 1;
   height: 40px;
   border-radius: 12px;
-  font-size: 13.5px;
+  font-size: calc(var(--ya-u) * 13.5);
 }
 
 .ya-permission .ya-permission-keys {
@@ -611,7 +630,7 @@
   align-items: center;
   gap: 4px;
   margin: 0;
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
   color: var(--ya-faint);
 }
 
@@ -628,7 +647,7 @@ kbd {
   color: var(--ya-muted);
   background: var(--ya-tint);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: calc(var(--ya-u) * 10.5);
 }
 
 /* Une demande ouverte : les pastilles du kernel et leur fondu, posés au-dessus du dock, la
@@ -649,7 +668,7 @@ kbd {
 /* L'historique d'après `History.dc.html` : groupes, « current », touches. */
 .history-menu .history-group {
   margin: 8px 16px 2px;
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
   font-weight: 600;
   color: var(--ya-faint);
 }
@@ -673,7 +692,7 @@ kbd {
   width: 0;
   min-width: calc(100% - 32px);
   margin: 8px 16px 2px;
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
   color: var(--ya-faint);
 }
 
@@ -691,4 +710,225 @@ kbd {
   box-shadow: var(--ya-glass-shadow);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
+}
+
+/* Ticket 48 (PR C, C1) : la ligne des étapes, vue Simple, « variante A » validée par Yusuf le 13/12
+   (référence `docs/design/etapes-variantes-*.html`, panneau du milieu, non suivie ; écart à
+   MixedWorking, §11.12) : une ligne par étape de 28 px de la maquette (icône, titre, détail, liens à
+   droite), un filet de 1 px d'une icône à l'autre. Jetons : `--ink2` → `--ya-text-2`, `--faint` →
+   `--ya-faint`, `--hair` → `--ya-hair`, `--red-ring` → `--ya-error`, `--red` → `--ya-error-text`,
+   `--green` → `--ya-done-text`, couleur d'état → `--ya-st`. */
+.ya-steps {
+  margin: 20px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ya-step {
+  position: relative;
+}
+
+/* Le filet : du milieu de l'icône de l'étape (14 px de la maquette sous le haut de sa ligne) au milieu
+   de la suivante, la hauteur de l'étape ; centré sous l'icône de 13 px. */
+.ya-step-seg {
+  position: absolute;
+  top: calc(var(--ya-u) * 14);
+  left: calc(var(--ya-u) * 6.5 - 0.5px);
+  width: 1px;
+  height: 100%;
+  background: var(--ya-hair);
+}
+
+.ya-step-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: calc(var(--ya-u) * 28);
+  font-size: calc(var(--ya-u) * 13);
+  line-height: 1.35;
+}
+
+/* L'icône seule, sans rond ni fond plein ; le fond du panneau autour d'elle coupe le filet. */
+.ya-step-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--ya-u) * 13);
+  height: calc(var(--ya-u) * 13);
+  color: var(--ya-faint);
+  background: var(--ya-bg);
+  box-shadow: 0 0 0 3px var(--ya-bg);
+}
+
+.ya-step-icon svg {
+  width: calc(var(--ya-u) * 13);
+  height: calc(var(--ya-u) * 13);
+}
+
+.ya-step-icon.is-error {
+  color: var(--ya-error);
+}
+
+.ya-step-icon.is-waiting {
+  color: var(--ya-wait-text);
+}
+
+/* L'étape en cours : un point de 7 px à la couleur d'état, son halo qui pulse. */
+.ya-step-pulse {
+  display: block;
+  width: calc(var(--ya-u) * 7);
+  height: calc(var(--ya-u) * 7);
+  border-radius: 50%;
+  background: var(--ya-st);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ya-st) 18%, transparent);
+  animation: ya-step-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ya-step-pulse {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ya-st) 6%, transparent);
+  }
+}
+
+/* Le titre se coupe d'une ellipse avant le détail quand la place manque. */
+.ya-step-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ya-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ya-step.is-running .ya-step-title {
+  color: var(--ya-text);
+}
+
+.ya-step-detail {
+  flex: none;
+  color: var(--ya-faint);
+  font-size: calc(var(--ya-u) * 12);
+  white-space: nowrap;
+}
+
+.ya-step.is-error .ya-step-detail {
+  color: var(--ya-error-text);
+  font-weight: 500;
+}
+
+.ya-step.is-waiting .ya-step-detail {
+  color: var(--ya-wait-text);
+}
+
+.ya-step-detail .add {
+  color: var(--ya-done-text);
+  font-weight: 600;
+}
+
+.ya-step-detail .del {
+  color: var(--ya-error-text);
+  font-weight: 600;
+}
+
+/* Les liens, à droite, jamais à la ligne. */
+.ya-step-links {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.ya-step-link,
+.ya-step-undone {
+  padding: 0;
+  border: 0;
+  color: var(--ya-faint);
+  background: transparent;
+  font: inherit;
+  font-size: calc(var(--ya-u) * 12);
+  font-weight: 500;
+}
+
+.ya-step-link {
+  cursor: pointer;
+}
+
+.ya-step.is-running .ya-step-link {
+  color: var(--ya-st-text);
+}
+
+.ya-step-link:hover {
+  text-decoration: underline;
+}
+
+.ya-step-link:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+/* La sortie, sous la ligne, alignée sur le titre. */
+.ya-step-output {
+  max-height: 240px;
+  margin: 2px 0 8px calc(var(--ya-u) * 13 + 8px);
+  padding: 7px 10px;
+  overflow: auto;
+  border: 1px solid var(--ya-line);
+  border-radius: 10px;
+  color: var(--ya-muted);
+  background: var(--ya-well);
+  font-family: var(--ya-mono);
+  font-size: calc(var(--ya-u) * 11);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Contrôle de Yusuf (.vsix 49096990107) : l'interligne des réponses, 1,65 comme dans MixedDone ;
+   avec l'interligne par défaut (≈ 18 px), les pastilles de code en ligne d'une ligne touchaient
+   celles de la suivante. */
+.md {
+  line-height: 1.65;
+}
+
+/* Un texte de l'agent entre deux étapes, sans icône (Q-C1), aligné sur les titres. */
+.ya-step.is-text {
+  padding: 5px 0 5px calc(var(--ya-u) * 13 + 8px);
+}
+
+.ya-step.is-text .md {
+  font-size: calc(var(--ya-u) * 13.5);
+  line-height: 1.5;
+  color: var(--ya-text);
+}
+
+.ya-step.is-text .md > :first-child {
+  margin-top: 0;
+}
+
+.ya-step.is-text .md > :last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ya-step-pulse {
+    animation: none;
+  }
+}
+
+/* Ticket 48 (PR C1, contrôle de Yusuf, point 3) : le code en ligne d'une réponse, comme la maquette
+   (MixedDone : texte, fond --soft, bordure fine, rayon de 5 px, mono de 12 px) ; VS Code le teintait
+   de `--vscode-textPreformat-foreground` (rouge foncé en clair). */
+.md :not(pre) > code {
+  /* Sans marge verticale : la pastille tient dans la ligne (même contrôle). */
+  padding: 0 4px;
+  border: 1px solid var(--ya-line);
+  border-radius: 5px;
+  color: var(--ya-text);
+  background: var(--ya-tint);
+  font-family: var(--ya-mono);
+  font-size: calc(var(--ya-u) * 12);
 }

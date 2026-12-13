@@ -84,14 +84,14 @@
 .ya-settings .section-label {
   margin: 0;
   padding: 0 4px;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   font-weight: 500;
   color: var(--ya-faint);
 }
 
 .ya-settings .note {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   color: var(--ya-muted);
   overflow-wrap: anywhere;
 }
@@ -167,7 +167,7 @@
 
 .ya-settings .row-meta {
   overflow: hidden;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   color: var(--ya-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -242,7 +242,7 @@
   height: 34px;
   padding: 0 13px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   color: var(--ya-text);
   background: var(--ya-raised);
   border: 0;
@@ -261,7 +261,7 @@
 
 .ya-settings .input::placeholder {
   font-family: var(--ya-font);
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   color: var(--ya-faint);
 }
 
@@ -301,7 +301,7 @@
 
 .ya-settings .badge .logo.is-letter {
   border: 0;
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
 }
 
 .ya-settings .badge.is-brand .logo,
@@ -335,7 +335,7 @@
 }
 
 .ya-settings .setting-help {
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   line-height: 1.4;
   color: var(--ya-muted);
 }
@@ -434,7 +434,7 @@
 .ya-settings .number-unit {
   flex: none;
   margin-left: 5px;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   color: var(--ya-faint);
 }
 
@@ -452,7 +452,7 @@
   align-items: center;
   gap: 7px;
   max-width: 55%;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   color: var(--ya-muted);
 }
 
@@ -527,7 +527,7 @@
   padding: 0 8px;
   white-space: nowrap;
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   font-weight: 500;
   color: var(--ya-muted);
   cursor: pointer;
@@ -555,20 +555,20 @@
 
 .ya-settings .form-label {
   padding: 0 4px;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   color: var(--ya-muted);
 }
 
 .ya-settings .form-help {
   padding: 0 4px;
-  font-size: 11.5px;
+  font-size: calc(var(--ya-u) * 11.5);
   line-height: 1.45;
   color: var(--ya-faint);
 }
 
 .ya-settings .input.is-mono {
   font-family: var(--ya-mono);
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
 }
 
 .ya-settings .choice {
@@ -584,7 +584,7 @@
   height: 26px;
   padding: 0 12px;
   font: inherit;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   color: var(--ya-muted);
   cursor: pointer;
   background: transparent;
@@ -618,7 +618,7 @@
 
 .ya-settings .row-meta.is-mono {
   font-family: var(--ya-mono);
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
 }
 
 .ya-settings .skill-body {
@@ -628,7 +628,7 @@
 .ya-settings .skill-description {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   line-height: 1.4;
   color: var(--ya-muted);
   -webkit-box-orient: vertical;
@@ -641,7 +641,7 @@
   gap: 6px;
   min-width: 0;
   margin-top: 4px;
-  font: 11px/1.4 var(--ya-mono);
+  font: calc(var(--ya-u) * 11)/1.4 var(--ya-mono);
   color: var(--ya-faint);
 }
 
@@ -678,7 +678,7 @@
   gap: 6px;
   min-width: 0;
   margin-top: 4px;
-  font: 11px/1.4 var(--ya-mono);
+  font: calc(var(--ya-u) * 11)/1.4 var(--ya-mono);
   color: var(--ya-faint);
 }
 

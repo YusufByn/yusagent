@@ -325,6 +325,12 @@ export type TurnItem =
       edits?: FileEdit[];
       /** yusAgent (PR 3, C5) : refusée (texte fixe `[permission-denied]`), pas en erreur. */
       declined?: boolean;
+      /**
+       * yusAgent (ticket 48, PR C) : quand elle a commencé à tourner (`Date.now()` de l'hôte), et `ms`,
+       * combien de temps, une fois finie. Mesurées en direct seulement : absentes au rejeu (Q-C6).
+       */
+      started?: number;
+      ms?: number;
     }
   /**
    * The conversation compacted into a summary: on its own (`auto`), or by

@@ -175,8 +175,49 @@ function editCell(id, after) {
   return finish(id);
 }
 
+// Ticket 48 (PR C, C1) : le tour des maquettes MixedWorking et MixedDone, cellule par cellule :
+// lecture (sortie numérotée de `read()`, lignes 30 à 60), texte de l'agent, commande sortie en erreur,
+// modification ; puis une commande en cours (`metro`), ou une commande réussie et la réponse (`fini`).
+async function metroTurn(id, fini) {
+  const cwd = process.cwd();
+  const done = (toolCallId, code, content, meta) => {
+    update({ sessionUpdate: "tool_call", toolCallId, title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+    update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content, ...(meta && { _meta: meta }) });
+  };
+  chunk("je regarde le parseur", "agent_thought_chunk");
+  const numbered = Array.from({ length: 31 }, (_, at) => `${String(30 + at).padStart(6)}\tligne ${30 + at}`).join("\n");
+  done("call-m1", 'print(read("src/parser.py", 30, 31))', [{ type: "content", content: { type: "text", text: `${numbered}\n` } }]);
+  chunk("Le test échoue sur les lignes vides.");
+  done("call-m2", "r = await bash('pytest tests/test_parser.py -q')", [], {
+    "_yus/bashRuns": [{ command: "pytest tests/test_parser.py -q", exitCode: 1, output: "F.......\nFAILED tests/test_parser.py::test_blank_lines\n", durationMs: 2100 }],
+  });
+  mkdirSync(join(cwd, "src"), { recursive: true });
+  writeFileSync(join(cwd, "src", "parser.py"), "for line in text.splitlines():\n    if line.strip():\n        items.append(line)\n");
+  done("call-m3", "await edit('src/parser.py', '    items.append(line)\\n', '    if line.strip():\\n        items.append(line)\\n')", [
+    { type: "content", content: { type: "text", text: `Edited ${cwd}/src/parser.py` } },
+    { type: "diff", path: `${cwd}/src/parser.py`, oldText: "    items.append(line)\n", newText: "    if line.strip():\n        items.append(line)\n", _meta: { "_yus/startLine": 2, "_yus/startColumn": 0 } },
+  ]);
+  if (!fini) {
+    update({ sessionUpdate: "tool_call", toolCallId: "call-m4", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code: "await bash('pytest -q')" } });
+    await new Promise((resolve) => (cancelled = resolve));
+    return respond(id, { stopReason: "cancelled" });
+  }
+  done("call-m4", "await bash('pytest -q')", [], { "_yus/bashRuns": [{ command: "pytest -q", exitCode: 0, output: "........\n8 passed\n", durationMs: 31800 }] });
+  chunk("Les lignes vides sont ignorées ; les 8 tests passent.");
+  return finish(id);
+}
+
 async function onPrompt(id, text) {
   switch (text) {
+    // Ticket 48 (PR C1, contrôle de Yusuf, point 3) : du code en ligne dans la réponse.
+    case "code en ligne":
+      // Deux lignes (saut de ligne forcé), du code en ligne sur chacune (contrôle de Yusuf : pastilles qui se touchaient).
+      chunk("Le correctif : `parse()` ignore les lignes vides.  \nLe test `test_parse_empty` le vérifie.");
+      return finish(id);
+    case "métro":
+      return metroTurn(id, false);
+    case "métro fini":
+      return metroTurn(id, true);
     // Ticket 43 (PR 3b) : le pont publie `turnStart`, prend le premier instantané, puis le prompt part.
     case "premier instantané":
       await later(400);

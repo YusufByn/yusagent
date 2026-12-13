@@ -107,8 +107,10 @@ export function cellOfEdits(cell: Cell | undefined, edits: FileEdit[]): Cell {
  * sinon la première (contrôle de Yusuf : « Ran ls exit 1 » quand c'était `false` qui sortait en 1).
  */
 export function cellOfRuns(cell: Cell | undefined, runs: BashRun[]): Cell {
-  const shown = runs.find((run) => run.exitCode !== null && run.exitCode !== 0) ?? runs[0];
-  const command = shown.command.trim().split("\n", 1)[0];
+  // Contrôle de Yusuf du 13/12, point 5 : le premier run en erreur, sinon le dernier ; sa commande
+  // entière, que `program()` découpe (le titre) et que la carte de Details montre sur une ligne.
+  const shown = runs.find((run) => run.exitCode !== null && run.exitCode !== 0) ?? runs[runs.length - 1];
+  const command = shown.command.trim();
   const base: Cell = cell ?? { kind: "shell", files: [] };
   if (base.kind === "edit" || base.kind === "write" || base.kind === "view" || base.kind === "read") return base;
   // Ticket 48 (Q3) : une cellule de recherche qui a lancé un vrai `bash()` se titre « Ran ».

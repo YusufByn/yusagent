@@ -426,3 +426,442 @@ Bons : le thème clair, les réglages (plus de cyan, interrupteurs à la couleur
   - PR C : symboles de la ligne de métro et vue Details des maquettes (icônes des étapes et Details jugés pauvres).
   - Ticket à ouvrir : carte de question structurée de l'agent (options A, B, C, D), indépendante du mode de permissions. Elle demande un nouvel outil : préfixe et cache à mesurer.
   - Logo de l'en-tête fait à part ; l'orbe reste en attendant.
+
+## 11. PR C : les étapes dans le fil (constat et plan, 12/12)
+
+Référence : `docs/design/design-mixed/` (MixedWorking, MixedDone, MixedPermission et leurs variantes Details). Les variantes Light importent la même planche avec `theme="light"` (`MixedWorkingLight.dc.html:17`).
+
+### 11.1 Ce que montrent les maquettes
+
+- **Ligne (`.stop`, `.seg`, `.node`, `MixedWorking.dc.html:41-48`)** :
+  - chaque étape est en retrait de 34 px, avec 20 px d'écart sous chacune ;
+  - le symbole fait 18 px, posé à gauche ;
+  - le segment fait 2 px, à 8 px du bord, à partir de 20 px du haut ;
+  - entre deux étapes finies, il est plein (`--line`) ; vers l'étape en cours, il est en pointillés de 5 px à la couleur d'état, qui défilent (0,6 s).
+- **Symboles** :
+  - finie : disque plein à l'encre, icône de 11 px en `--on-ink` ;
+  - en erreur : anneau de 2 px `--red-ring`, icône `--red` ;
+  - en cours : carré de 26 px à coins de 8 px, bordé de la couleur d'état, avec un halo et une matrice de 3 × 3 points qui tourne (`.dm`, 1,2 s) ;
+  - en attente d'accord : disque bordé de la couleur d'état, avec un halo (`.node.now`).
+  - icônes : œil (lecture), terminal (commande), crayon (modification), accolades (cellule Python, `MixedDoneDetails`).
+- **Textes (Simple)** :
+  - titre de 14,5 px (500), détail de 12,5 px en `--mute` ;
+  - liens de 12,5 px (500) à la couleur d'état, séparés par un « | » en `--line` ;
+  - « Read parser.py » / « Lines 30 to 60 » ; « Read package.json » / « The whole file » (MixedPermission) ;
+  - « Ran pytest » / « Ended with an error · 2 s » (« Ended with an error » en rouge, 600) ;
+  - « Changed parser.py » / « +2 −1 lines | See changes Undo » ;
+  - en cours : « Running pytest » / « 0:14 so far | Show output » ;
+  - en attente : « Run npm » / « Waiting for you » à la couleur d'état.
+  - Le titre ne garde que le programme (« pytest ») ; la commande entière est dans Details.
+- **Tour fini (MixedDone)** :
+  - les étapes se replient en une pastille de 32 px « See the 5 steps » ›, avec un point de 8 px par étape relié par des traits de 7 px ;
+  - points : encre pour une étape finie, anneau rouge pour une erreur ; le dernier à la couleur d'état avec une lueur ;
+  - puis la réponse (14,5 px, interligne 1,65) ;
+  - puis une carte en verre par fichier modifié : icône, « parser.py », « +2 −1 lines », See, Undo.
+- **Details (MixedWorkingDetails, MixedDoneDetails)** : la même ligne et les mêmes symboles, mais chaque étape montre son code :
+  - `read("src/parser.py", 30, 60)` ; `$ pytest tests/test_parser.py -q` ; `edit src/parser.py` ; `print(summary)` ;
+  - à droite, la durée en mono de 10,5 px (« 0.3s ») ;
+  - une pastille « exit 1 » en rouge ;
+  - le bloc de sortie d'une commande en erreur, avec « FAILED » en rouge ;
+  - le diff en ligne sous la modification, avec « diff » et « undo » ;
+  - l'étape en cours a sa durée à la couleur d'état et sa sortie qui arrive ;
+  - en attente d'accord : « cell 2 », « awaiting permission » et le code.
+  - Tour fini : pas de repli. Après les étapes, une ligne de bilan « 5 cells · 1 edit · 38.2s · 61k↑ 1.2k↓ · cache 99% », puis la réponse, puis la carte du fichier avec son diff.
+
+### 11.2 Ce qui existe déjà, élément par élément
+
+| Élément | Où | État |
+|---|---|---|
+| Type d'action | `Cell.kind` (`src/protocol.ts:242-243`), deviné du code (`src/cell.ts:36-97`) | Existe. Les titres de Q3 sont dans `stepTitle` (`src/ya/turn-state.ts:20-31`), écrit en PR B et encore inutilisé dans le fil : `KINDS` dit toujours « Edited », « Wrote » (`webview/Chat.tsx:770-778`). |
+| État d'une étape | `status`, `declined`, `error` (`src/protocol.ts:309-330`) ; code de sortie des `bash()` (`webview/ya-cells.tsx:24-27`) | Existe. Une commande qui sort en erreur dans une cellule qui réussit (le « Ran pytest » de la maquette) se lit par `runs[].exitCode`. |
+| Durée d'une commande | `BashRun.durationMs` (`src/protocol.ts:259`), du pont (`crates/pa-core/src/tools/ipython.rs:482-490`) | Existe, en direct comme au rejeu. Le rejeu passe par le même `wire_updates` (`crates/pa-daemon/src/acp/ya_history.rs:341-353`). |
+| Durée d'une cellule | `details.durationMs` dans le résultat (`crates/pa-core/src/tools/ipython.rs:458-459`) | **Manque côté extension** : le pont ne l'envoie pas (`crates/pa-daemon/src/acp/wire_events.rs:175-199`, seuls diffs et `_yus/bashRuns`). En direct, l'extension peut la mesurer elle-même ; au rejeu, il faut le pont. |
+| Lignes lues | `read(path, offset=1, limit=2000)` (`prime-agent-runtime/src/rlm/read.py:32`) ; l'extension ne lit que le chemin (`src/cell.ts:278-281`) | **Manque, mais calculable dans l'extension** à partir des arguments littéraux. Sans pont, la fin réelle (fichier plus court) reste inconnue. |
+| +/− par fichier | `FileEdit.added` / `removed` par cellule et par fichier (`src/protocol.ts:265-276`), vrais diffs du pont | Existe. Pour la carte de fin de tour, il faut sommer par fichier sur le tour. |
+| Voir les changements | par cellule : `yaOpenDiff` (`webview/ya-cells.tsx`) ; par tour : `restoreDiff`, le fichier avant le message contre maintenant (`src/chat.ts:1063-1080`, `_yus/session/restore_preview` avec `path`, `crates/pa-daemon/src/acp/ya_turns/checkpoints/restore.rs:104-134`) | Existe des deux façons. |
+| Undo par fichier | par cellule : « Rejeter » (`src/ya/reverts.ts`) ; refusé pendant un tour (`src/ya/reverts.ts:94`) et pour une cellule d'une session précédente (`src/ya/reverts.ts:95`, C13) | Existe par cellule. Pour la carte de fin de tour, voir 11.3. |
+| Sortie de commande | `BashRun.output`, plafonnée à 8 000 caractères (`crates/pa-daemon/src/acp/ya_cell_display.rs:8-9`) ; `output` de la cellule à la fin | Existe une fois l'étape finie. |
+| Sortie pendant l'étape | le cœur envoie les morceaux de sortie d'une cellule en cours (`crates/pa-core/src/tools/ipython.rs:407-415`, `tool_execution_update`) | **Manque côté pont** : `tool_execution_update` n'est pas traduit (`crates/pa-daemon/src/acp/wire_events.rs:116`). Même transmis, ce n'est que ce que la cellule imprime : la sortie d'un `bash()` n'arrive qu'à son retour. |
+| Bilan de Details (jetons, cache) | — | Manque : c'est le `_meta.usage` de la PR D (Q8). |
+| Vue Simple / Details | `.screen.is-simple` / `.is-details` (PR B) | La classe existe, mais rien ne change encore d'une vue à l'autre. |
+
+### 11.3 Ce qui manque : propositions, sans code
+
+1. **Durée des étapes en direct**
+   - L'extension note l'heure de passage à `running` et à la fin, comme pour la réflexion (`src/chat.ts:909-934`).
+   - Au rejeu, sans durée : « Ended with an error » seul, pas de temps (comme « Worked · N cells »).
+   - Ni pont ni prompt.
+2. **Durée au rejeu (option, pont)**
+   - Le pont ajouterait `details.durationMs` dans le `_meta` de la mise à jour, à côté de `_yus/bashRuns`, par une fonction de `ya_cell_display.rs`.
+   - Une ligne changerait dans `wire_events.rs`, fichier d'upstream déjà listé dans `docs/fork-changes.md:1256`.
+   - C'est de l'affichage seul : rien dans le texte du modèle, préfixe inchangé.
+   - PR à part, si tu la veux.
+3. **Lignes lues**
+   - Calculées dans l'extension à partir des arguments littéraux de `read()` :
+     - « Lines 30 to 89 » pour `read(p, 30, 60)` (offset 30, limit 60) ;
+     - « From line 30 » sans limite ;
+     - « The whole file » sans argument.
+   - Écart avec la maquette : elle écrit « Lines 30 to 60 » pour `read(…, 30, 60)`, ce qui ne suit pas la signature réelle (`limit` est un nombre de lignes). Je propose la vraie plage, à valider.
+4. **Sortie pendant l'étape (« Show output », bloc en cours de Details)**
+   - Sans pont : « Show output » n'apparaît qu'une fois l'étape finie, et ouvre la sortie (onglet existant `openCell`).
+   - Avec pont : traduire `tool_execution_update` en `tool_call_update` `in_progress` ; ce serait une modification d'un fichier upstream. Gain limité, puisque la sortie d'un `bash()` n'arrive qu'à la fin.
+   - Je propose sans pont dans la PR C.
+5. **Undo par fichier, carte de fin de tour**
+   - Le fichier est remis tel qu'il était avant le message, à partir de l'instantané du ticket 43 (`restore_preview` avec `path`, déjà utilisé par `restoreDiff`) ; l'écriture se fait dans l'extension.
+   - Gardes reprises de « Rejeter » : pas pendant un tour, et refus si le fichier a changé depuis la fin du tour.
+   - Le modèle est prévenu par le texte fixe `[user-reverted] <chemin>` en tête du message suivant (mécanisme existant, C11). C'est du contenu de conversation, pas le préfixe.
+   - Sans instantané (tour d'un agent précédent : `rewindTo` absent, `src/protocol.ts:363`), repli sur « Rejeter » cellule par cellule, en ordre inverse.
+   - Ni pont ni prompt.
+6. **Undo pendant le tour (maquette Working)** : « Rejeter » est refusé pendant un tour (garde-fou 1). Je propose de garder la garde et d'afficher « Undo » grisé, avec l'infobulle « After the turn ». À trancher (Q-C3).
+7. **Bilan de Details** : en PR C, le bilan dit « 5 cells · 1 edit · 38.2s ». Jetons et cache s'ajoutent avec la PR D, sans retoucher la PR C.
+
+Rien dans la PR C ne touche le prompt, les définitions d'outils, le pont ou le daemon. Seules les options 2 et 4 toucheraient le pont, en affichage seul.
+
+### 11.4 Découpage
+
+- **C1 : ligne et symboles (Simple)**
+  - modèle pur des étapes dans `src/ya/steps.ts` : symbole, état, titre (`stepTitle` élargi : programme seul, impératif en attente), détail, durée, lignes lues ;
+  - rendu de la ligne : nœuds, segments pleins et en pointillés, carré en cours avec matrice, liens See changes, Undo et Show output ;
+  - « Edited » et « Wrote » deviennent « Changed » et « Created ».
+  - Remplace, en Simple, le regroupement « Ran N Python cells » et l'en-tête « Worked for … » pendant le tour.
+- **C2 : repli et cartes de fichier (Simple, tour fini)** :
+  - pastille « See the N steps » avec ses points (elle rouvre la ligne) ;
+  - réponse ;
+  - une carte par fichier modifié, sommée sur le tour, avec See (`restoreDiff`) et Undo (11.3, point 5).
+- **C3 : Details** : la même ligne avec le code de chaque étape, la durée, « exit N », la sortie d'une commande en erreur, le diff en ligne, le bilan, et la carte de fichier avec son diff.
+- **Option, pont** (11.3, points 2 et 4) : PR à part, si tu la demandes.
+
+Chaque PR suit le même ordre : tests rouges d'abord, puis le code, la CI verte, un nouveau .vsix, et ton contrôle en sombre et en clair face aux maquettes.
+
+### 11.5 Tests prévus (rouges avant le code)
+
+- **Unitaires (`test/unit/steps.test.ts`)** :
+  - titre, détail et symbole pour chaque type d'action et chaque état (finie, erreur par exception, erreur par code de sortie, refusée, en attente, en cours) ;
+  - plage de `read()` ;
+  - somme par fichier sur un tour ;
+  - points de la pastille.
+- **e2e (agent factice, scénarios avec `_yus/bashRuns` et diffs)** :
+  - nœuds et classes (fini, erreur, en cours, en attente), segments plein puis en pointillés jusqu'à l'étape en cours ;
+  - titres et détails de la maquette ;
+  - tailles : nœud de 18 px, carré de 26 px, segment de 2 px à 8 px, retrait de 34 px ;
+  - couleurs d'erreur et d'état lues sur les jetons, en sombre et en clair ;
+  - pastille et nombre de points, cartes de fichier, See et Undo (fichier remis, `[user-reverted]` dans le message suivant) ;
+  - Details : code, durée, « exit 1 », bloc de sortie, diff, bilan ;
+  - bascule sans trame vers l'agent.
+
+### 11.6 Questions
+
+- **Q-C1, textes intermédiaires et réflexion** : la maquette n'en montre aucun entre deux étapes. Proposition :
+  - en Simple, un texte de l'agent entre deux étapes reste dans le fil, sur la ligne, comme une étape sans symbole, et la réflexion est masquée ;
+  - en Details, la réflexion se montre repliée, comme aujourd'hui.
+- **Q-C2, détail d'une commande réussie** : la maquette Simple ne montre que l'erreur. Proposition : la durée seule (« 2 s »), sans texte.
+- **Q-C3, Undo pendant le tour** : grisé avec « After the turn » (proposé), ou absent jusqu'à la fin.
+- **Q-C4, dernier point de la pastille** : je le lis comme « dernière étape, à la couleur d'état du tour » (vert pour Done, rouge pour Failed). À confirmer.
+- **Q-C5, plage de `read()`** : vraie plage (« Lines 30 to 89 ») ou texte de la maquette ?
+- **Q-C6, options du pont** (durée au rejeu, sortie en direct) : maintenant en PR à part, plus tard, ou pas du tout ?
+
+### 11.7 Réponses de Yusuf (12/12) et plan arrêté
+
+- **Q-C1** : un texte de l'agent entre deux étapes est une étape sans symbole, sur la ligne. La réflexion est masquée en Simple et repliée en Details.
+- **Q-C2** : pour une commande réussie, la durée seule.
+- **Q-C3** : pas d'Undo pendant le tour, ni grisé ni visible, jusqu'à la fin du tour.
+- **Q-C4** : le dernier point de la pastille prend la couleur d'état du tour, la même que le bloc d'état de la PR B (Done, Failed, Stopped…).
+- **Q-C5** : la plage vient de la sortie de `read()`, par les numéros de la première et de la dernière ligne rendues, pas des arguments. Fichier vide ou offset au-delà de la fin : pas de plage.
+  - Conséquence : sans sortie numérotée (le texte rangé dans une variable sans `print`), pas de plage non plus. Avec plusieurs `read()` dans la cellule, pas de plage (on ne sait pas à quel fichier sont les numéros).
+- **Q-C6** : options du pont hors PR C, notées au ticket 49 (`docs/tickets/49-pont-etapes.md`). Au rejeu, mieux vaut aucune durée de cellule qu'une valeur fausse.
+  - La durée mesurée par l'extension ne vaut donc que pour une cellule vue en direct (`loading` faux, `src/chat.ts:151`).
+  - Une commande garde sa durée vraie au rejeu : celle des `bash()` (`BashRun.durationMs`), que le pont rejoue.
+- **Undo par fichier (C2)** :
+  - seulement si le fichier est identique à l'instantané `fin` de ce tour ; sinon, pas d'Undo sur la carte (ancien tour, fichier changé depuis par un tour suivant ou à la main). Ce cas sera testé en rouge d'abord ;
+  - un fichier créé pendant le tour part à la corbeille, comme « Rejeter » ;
+  - instantanés coupés (pas de git, plafonds) : pas d'Undo ;
+  - le texte `[user-reverted]` existant est gardé.
+- **C1 détaillé**, sur la vue Simple seulement : la vue Details garde le rendu actuel jusqu'à C3, ce qui laisse le code et la sortie accessibles entre-temps.
+  - **Modèle pur `src/ya/steps.ts`** :
+    - les étapes d'un tour : cellules, plus les textes et notices placés avant la dernière cellule ; ce qui suit la dernière cellule est la réponse, hors de la ligne ;
+    - pour chaque étape : symbole, état (fini, erreur, en cours, en attente, refusé, jamais lancé), titre, détail, liens.
+  - **Titres** (Q3) :
+    - passé quand l'étape est finie, présent quand elle tourne, impératif quand elle attend (« Run npm ») ;
+    - pour une commande, le programme seul (« pytest »), sans préfixe `VAR=…` ni `cd … &&` ;
+    - « Edited » et « Wrote » deviennent « Changed » et « Created ».
+  - **Détails** :
+    - « Lines A to B » ;
+    - « Ended with an error » (cellule en erreur, ou un `bash()` au code de sortie non nul), plus la durée si on la connaît ;
+    - « N s » pour une commande réussie ;
+    - « +2 −1 lines | See changes Undo », avec Undo seulement une fois le tour fini et « Rejeter » possible ;
+    - « 0:14 so far » pour l'étape en cours ;
+    - « Waiting for you » à la couleur d'état ;
+    - « Declined » ; « Not run ».
+  - **Show output** : seulement une fois l'étape finie, quand elle a une sortie. Il ouvre l'onglet existant (`openCell`).
+  - **Jetons de la maquette** :
+    - `--line` → `--ya-line-strong`, `--border` → `--ya-line`, `--hair` → `--ya-hair` ;
+    - `--red-ring` → `--ya-error`, `--red` → `--ya-error-text`, `--green` → `--ya-done-text` ;
+    - couleur d'état → `--ya-st` / `--ya-st-text` de l'écran (PR B).
+
+### 11.8 C1 : tests rouges, puis le code
+
+- **§Q.16 du ticket 43** : déjà reporté. Le cherry-pick `4635f0358` (premier commit de la PR A, dans `main`) a le même patch-id que `9bfafc082` de `ya-43-doc-a-reporter-4` (`git patch-id --stable` : `0d23cd77…` pour les deux). La branche locale n'existe plus.
+- **Run rouge `ya-extension` 49029845292** (`fc075a275`) : e2e factice 47 sur 49. Les deux cas de C1 sont rouges sur leur assertion : « 5 « .turn ol.ya-steps > li.ya-step » à l'écran » et « 4 « .ya-step .ya-step-title » à l'écran ». e2e vrai binaire 22 sur 22.
+- **Scénarios de l'agent factice** `métro` et `métro fini`, le tour des maquettes :
+  - `read()` à sortie numérotée de 30 à 60 ;
+  - un texte de l'agent ;
+  - `pytest` sorti en 1 en 2,1 s ;
+  - une modification +2 −1 ;
+  - puis une commande en cours, ou `pytest -q` réussi en 31,8 s et la réponse.
+- **Code** :
+  - `src/ya/steps.ts` (modèle pur, `test/unit/steps.test.ts`) et `webview/ya-steps.tsx` (la ligne) ;
+  - `ViewContext` (`webview/ya-state.tsx`) : `TurnView` rend la ligne en Simple et l'ancien rendu en Details ;
+  - durée d'une cellule mesurée par l'hôte en direct seulement (`started`, `ms` de l'appel, `src/chat.ts`) ;
+  - CSS dans `ya-screen.css`.
+- **« See changes » n'apparaît qu'une fois l'avant de la cellule retrouvé**, comme le diff de la carte (`opensDiff`, `webview/ya-cells.tsx`). Le test e2e l'attend avant de lire les détails.
+  - « Undo » fait passe à « Undone ».
+  - « Show output » ouvre la sortie sous l'étape (chaque `bash()` puis l'impression de la cellule), puis devient « Hide output ».
+- **Anciens tests e2e en Details jusqu'à C3** (helper `inDetails`) : ils cliquaient sur « Worked », les cartes ou « Revert », qui n'existent plus en Simple.
+  - Factice : diffs (PR 3, étape 4) ; cartes (PR 3, étape 2) ; boîte de permission (PR 3, étape 3) ; en-têtes de la PR A.
+  - Vrai binaire : cellule avec `bash()` ; `edit()` et Revert ; suppression après un emoji.
+- **Run `ya-extension` 49030552360** (`602ca02c0`) : e2e factice 45 sur 49, vrai binaire 22 sur 22, unitaires 111 sur 111. Les deux cas de C1 passent.
+  - Échec réel : « Arrêter » attendait « Awaiting permission », le texte de l'ancienne carte. En Simple, l'étape dit « Waiting for you » ; le test l'attend désormais.
+  - Les trois autres échecs en découlent : le tour de « Arrêter » est resté ouvert, avec sa demande d'accord (deux tests du réveil, puis la boîte de permission, qui lisait l'ancienne demande).
+
+### 11.9 Contrôle de C1 par Yusuf (13/12) : retours et écarts à la maquette
+
+- **CI de `3cf57ce6b`** : shards 1/8 et 4/8 en échec dans `ci.yml` 49031319542, puis verts à la relance demandée par Yusuf (tentative 2). Ces deux cas seront notés comme instables dans `docs/fork-changes.md` au premier commit de C2 (accord de Yusuf) :
+  - `scripts/check_launch_env.py` : `[Errno 3] No such process` ;
+  - `tui_two_back_to_back_submits_reach_the_daemon_in_order` (`interactive_daemon_e2e.rs:5160`).
+- **Run rouge `ya-extension` 49095383202** (`ea12e3b23`) : 6 cas rouges sur leur assertion. Par exemple : « surtitre (11,5 px de la maquette) : 11.5px (maquette 11.5 px → 10.31 px) » et « dark : code en ligne à la couleur du texte ». La valeur 10,31 confirme `--vscode-font-size` à 13 px dans le VS Code des tests.
+
+#### Point 1 : tailles de texte à l'échelle de VS Code (écart à la maquette validé par Yusuf)
+
+- Unité `--ya-u: calc(var(--vscode-font-size, 13px) / 14.5)` (`ya-tokens.css:81`) : 14,5 px de la maquette valent `--vscode-font-size`. Une taille N de la maquette s'écrit `calc(var(--ya-u) * N)`. Facteur 13 / 14,5 ≈ 0,897 avec la police par défaut ; la colonne « Avec 13 px » est ce calcul.
+- Les tailles relatives de `styles.css` et `ya-restore.css` (0,88 à 0,92 em) suivaient déjà la police de VS Code (`styles.css:22`) : inchangées.
+- Inchangés : bordures, rayons, la ligne de 2 px, les points de la matrice (3 px, sous le pixel une fois réduits), les espacements hors étapes.
+
+Tailles de police (55 lignes, dont le code en ligne du point 3) :
+
+| Fichier:ligne | Règle | Maquette | Avec 13 px |
+|---|---|---|---|
+| `ya-screen.css:78` | `.topbar .wordmark` | 14,5 px | 13 px |
+| `ya-screen.css:201` | `.ya-view button` | 12,5 px | 11,21 px |
+| `ya-screen.css:230` | `.ya-state-eyebrow` | 11,5 px | 10,31 px |
+| `ya-screen.css:261` | `.ya-state .ya-state-title` | 28 px | 25,1 px |
+| `ya-screen.css:273` | `.ya-state .ya-state-detail` | 12,5 px | 11,21 px |
+| `ya-screen.css:369` | `.composer-input, .composer-mirror` | 13,5 px | 12,1 px |
+| `ya-screen.css:451` | `.composer-bar .chip` | 12 px | 10,76 px |
+| `ya-screen.css:498` | `.ya-under` | 10,5 px | 9,41 px |
+| `ya-screen.css:570` | `.ya-permission .ya-permission-title` | 16 px | 14,34 px |
+| `ya-screen.css:578` | `.ya-permission .ya-permission-note` | 12,5 px | 11,21 px |
+| `ya-screen.css:592` | `.ya-permission .ya-permission-code` | 12 px | 10,76 px |
+| `ya-screen.css:606` | `.ya-permission-actions .button` | 13,5 px | 12,1 px |
+| `ya-screen.css:614` | `.ya-permission .ya-permission-keys` | 11 px | 9,86 px |
+| `ya-screen.css:631` | `kbd` | 10,5 px | 9,41 px |
+| `ya-screen.css:652` | `.history-menu .history-group` | 11 px | 9,86 px |
+| `ya-screen.css:676` | `.history-menu .history-keys` | 11 px | 9,86 px |
+| `ya-screen.css:835` | `.ya-step-title` | 14,5 px | 13 px |
+| `ya-screen.css:848` | `.ya-step-detail` | 12,5 px | 11,21 px |
+| `ya-screen.css:882` | `.ya-step-link` | 12,5 px | 11,21 px |
+| `ya-screen.css:906` | `.ya-step-output` | 11 px | 9,86 px |
+| `ya-screen.css:914` | `.ya-step.is-text .md` | 13,5 px | 12,1 px |
+| `ya-screen.css:944` | `.md :not(pre) > code` | 12 px | 10,76 px |
+| `ya-kernel.css:153` | `.kernel-title` | 12,5 px | 11,21 px |
+| `ya-kernel.css:171` | `.kernel-pill` | 12 px | 10,76 px |
+| `ya-kernel.css:317` | `.kernel-cmd, .kernel-vname` | 11,5 px | 10,31 px |
+| `ya-kernel.css:341` | `.kernel-port` | 11 px | 9,86 px |
+| `ya-kernel.css:356` | `.kernel-time` | 11,5 px | 10,31 px |
+| `ya-kernel.css:414` | `.kernel-vtype` | 11,5 px | 10,31 px |
+| `ya-kernel.css:424` | `.kernel-vmeta` | 11 px | 9,86 px |
+| `ya-kernel.css:454` | `.kernel-tail` | 11 px | 9,86 px |
+| `ya-providers.css:54` | `.ya-settings .button` | 12,5 px | 11,21 px |
+| `ya-providers.css:104` | `.ya-settings .intro h1` | 18 px | 16,14 px |
+| `ya-providers.css:116` | `.ya-settings .step-title` | 13,5 px | 12,1 px |
+| `ya-providers.css:124` | `.ya-settings .row-warning` | 11,5 px | 10,31 px |
+| `ya-providers.css:165` | `.ya-settings .code` | 20 px | 17,93 px |
+| `ya-providers.css:172` | `.ya-settings .error` | 11,5 px | 10,31 px |
+| `ya-providers.css:181` | `.ya-settings .link` | 12 px | 10,76 px |
+| `ya-settings.css:87` | `.ya-settings .section-label` | 12 px | 10,76 px |
+| `ya-settings.css:94` | `.ya-settings .note` | 12 px | 10,76 px |
+| `ya-settings.css:170` | `.ya-settings .row-meta` | 12 px | 10,76 px |
+| `ya-settings.css:245` | `.ya-settings .input` | 12,5 px | 11,21 px |
+| `ya-settings.css:264` | `.ya-settings .input::placeholder` | 12 px | 10,76 px |
+| `ya-settings.css:304` | `.ya-settings .badge .logo.is-letter` | 11 px | 9,86 px |
+| `ya-settings.css:338` | `.ya-settings .setting-help` | 12 px | 10,76 px |
+| `ya-settings.css:437` | `.ya-settings .number-unit` | 12 px | 10,76 px |
+| `ya-settings.css:455` | `.ya-settings .setting-value` | 12,5 px | 11,21 px |
+| `ya-settings.css:530` | `.ya-settings .tab` | 12,5 px | 11,21 px |
+| `ya-settings.css:558` | `.ya-settings .form-label` | 12 px | 10,76 px |
+| `ya-settings.css:564` | `.ya-settings .form-help` | 11,5 px | 10,31 px |
+| `ya-settings.css:571` | `.ya-settings .input.is-mono` | 12 px | 10,76 px |
+| `ya-settings.css:587` | `.ya-settings .choice-option` | 12 px | 10,76 px |
+| `ya-settings.css:621` | `.ya-settings .row-meta.is-mono` | 11 px | 9,86 px |
+| `ya-settings.css:631` | `.ya-settings .skill-description` | 12 px | 10,76 px |
+| `ya-settings.css:644` | `.ya-settings .location` | 11 px | 9,86 px |
+| `ya-settings.css:681` | `.ya-settings .skill-body:hover .skill-open, .ya-settings .skill-body:focus-visible /* A path: a folder icon, .ya-settings then the path, .location` | 11 px | 9,86 px |
+
+Tailles liées au texte des étapes (`ya-screen.css`) :
+
+| Ligne | Ce qui | Maquette | Avec 13 px |
+|---|---|---|---|
+| `:708` | retrait de l'étape (`.ya-step`, padding gauche) | 34 px | 30,48 px |
+| `:747-748` | symbole (`.ya-step-node`) | 18 px | 16,14 px |
+| `:756-757` | icône du symbole (`.ya-step-node svg`, attribut `width=11` de `ya-steps.tsx:14`) | 11 px | 9,86 px |
+| `:783-784` | carré en cours (`.is-running`) | 26 px | 23,31 px |
+| `:781-782` | carré en cours, décalage haut et gauche (centré sur le symbole) | −2 px, −4 px | −1,59 px, −3,59 px |
+| `:718` | haut du segment (`.ya-step-seg`) : sous le symbole | 20 px | 18,14 px |
+| `:720` | gauche du segment : milieu du symbole moins 1 px | 8 px | 7,07 px |
+
+Le test vérifie le centrage du segment sous le symbole à 0,5 px près, et non une valeur fixe.
+
+#### Point 2 : surfaces en clair
+
+- En clair (`body.vscode-light`, `body.vscode-high-contrast-light`), `--ya-surface: var(--vscode-input-background, #ffffff)` (`ya-tokens.css:106`). `--ya-glass` et la nouvelle `--ya-bubble` en dérivent.
+- Ce qui prend cette surface :
+  - la bulle (`ya-screen.css:335`) ;
+  - la saisie (`.composer`) ;
+  - la carte de permission ;
+  - la pile du kernel (même `--ya-glass`).
+- Ces éléments gardent leur bordure fine de 1 px.
+- **Écart à la maquette** : son dégradé de verre clair (`#FFFFFF` vers `#FCFCFD`) devient un aplat, la couleur des champs de VS Code (blanc en Light Modern).
+- Sombre inchangé : bulle sur `--ya-tint`, verre en dégradé.
+
+#### Point 3 : code en ligne des réponses
+
+- La maquette ne montre pas de code en ligne dans une réponse. Le style reprend ses éléments les plus proches, selon la consigne de Yusuf (texte, fond --soft, petit rayon, mono) :
+  - `.kbd` (`MixedDone.dc.html:61`) : rayon de 5 px, fond `--soft`, bordure `--border` ;
+  - `.code` (`MixedDone.dc.html:63`) : JetBrains Mono de 12 px, couleur `--ink`.
+- Règle `.md :not(pre) > code` (`ya-screen.css:937-945`) :
+  - padding 1 px 5 px ;
+  - bordure `--ya-line` ;
+  - rayon de 5 px ;
+  - texte `--ya-text` ;
+  - fond `--ya-tint` ;
+  - mono de 12 px de la maquette.
+- La couleur venait de la feuille par défaut des webviews de VS Code (`--vscode-textPreformat-foreground`), qu'aucune règle du design ne remplaçait.
+
+#### Point 4 : saisie haute, l'invite en bas (constat, sans code)
+
+- **Cause** : l'invite « Ask yusAgent » n'est pas le `placeholder` de la zone de texte. C'est un composant `Placeholder` (`webview/Composer.tsx:943-953`), un `<span class="composer-placeholder">` placé après le `<textarea rows={3}>` (`Composer.tsx:453-472`).
+- **Aucune règle CSS ne vise `.composer-placeholder`** : `grep -rn composer-placeholder webview/*.css` ne trouve rien.
+  - La règle d'Unharnessed (sa `styles.css`) n'a pas été importée : 622b4293e importe le code « sans styles.css », et la feuille minimale vient de bdf7a2a05.
+  - Le `<span>` passe donc dans le flux, sur une ligne sous la zone de texte.
+- **La saisie empile ainsi** :
+  - trois lignes vides (`rows={3}`) ;
+  - puis l'invite.
+- **Estimation d'après le CSS, avec 13 px** :
+  - 3 × 1,5 × 12,1 + 4 ≈ 58,5 px pour la zone, plus une ligne de ≈ 18 px pour l'invite, soit ≈ 76,6 px ;
+  - la maquette : `<textarea rows="2" placeholder="Ask yusAgent">` (`MixedDone.dc.html:107`), soit 2 × 1,5 × 13,5 + 4 = 44,5 px, ≈ 39,9 px à l'échelle.
+- **Depuis quand** : le décalage existe depuis l'import. Avant la PR B, la zone de texte avait sa propre bordure (`styles.css:185-194`), et l'invite tombait visiblement sous cette boîte. La PR B (3d535361d) a retiré cette bordure et mis le fond transparent (`ya-screen.css:373-378`). L'ensemble se lit désormais comme une seule boîte haute, avec un vide au-dessus de l'invite.
+- **En sombre aussi** : rien ne dépend du thème, le rendu est le même.
+- **Correction proposée** (test rouge d'abord) :
+  - poser l'invite sur la première ligne de la zone : `position: absolute`, même padding et même police que la zone, `pointer-events: none` ; elle garde son animation au focus ;
+  - `rows={2}` comme la maquette.
+- **Test** :
+  - saisie vide : le haut de l'invite à 1 px près du haut de la zone de texte ;
+  - hauteur de la zone égale à 2 lignes plus son padding ;
+  - en sombre puis en clair.
+
+#### Point 5 : titre d'une commande (constat et règle proposée, sans code)
+
+- **Constat** :
+  - Le titre vient de `cell.command`. Une fois les `bash()` connus, `cellOfRuns` (`src/ya/cells.ts:109-116`) choisit le premier run en échec, sinon le **premier** run, puis sa première ligne.
+  - Avant les runs, `withCommand` (`src/cell.ts:112-116`) prend la première ligne de la commande.
+  - `program()` (`src/ya/steps.ts`) garde le premier programme après les `cd`, `export`, `source` et les préfixes `sudo`, `env`, `time`, `VAR=`.
+  - Pour `cat calc.py`, puis `sleep 8; python3 test_calc.py`, cela donne « Ran cat ».
+- **Règle proposée** :
+  1. Run retenu : le premier en échec s'il y en a un (l'étape dit « Ended with an error »), sinon le **dernier** run de la cellule.
+  2. Dans sa commande, découpée sur `;`, `&&`, `||` et les retours à la ligne : le **dernier** segment qui n'est pas de la mise en place.
+     - Mise en place : `cd`, `export`, `source`, `.`, `set`, `sleep`, `wait`, `true`, `:`, `echo`.
+     - Si tous les segments en sont, le premier.
+  3. Dans un pipe, le **premier** programme (`pytest | tail` donne pytest).
+  4. Préfixes inchangés : `sudo`, `env`, `time`, `exec`, `nohup`, `VAR=` ; `python -m X` et `npx X` donnent X.
+- **Exemple** : la cellule ci-dessus donne « Ran python3 ».
+- **Variante à trancher** : un interpréteur suivi d'un fichier (`python3 test_calc.py`, `node x.js`, `bash run.sh`) donnerait le nom du fichier, soit « Ran test_calc.py ».
+- **Portée** : la même règle sert aux en-têtes de la vue Details (`cellOfRuns`) et au titre avant les runs (`withCommand`, sur la commande entière et pas seulement sa première ligne).
+- **Tests unitaires prévus** (rouges d'abord) :
+  - le cas `cat` puis `sleep 8; python3 test_calc.py` ;
+  - `cd x && pytest -q; echo done` donne pytest ;
+  - `pytest | tail -5` donne pytest ;
+  - un run en échec au milieu est retenu ;
+  - `sleep 3` seul donne sleep.
+
+### 11.10 Points 4 et 5 (accord de Yusuf du 13/12)
+
+- **Run rouge `ya-extension` 49096619388** (`d9b48bfa9`) :
+  - unitaires : 4 cas en échec sur 115 (les cas du point 5) ;
+  - e2e factice : 50 sur 51 ; le cas du point 4 est rouge : « dark : invite en haut de la zone (699.0 contre 637.5) », soit l'invite 61,5 px sous le haut de la zone ;
+  - vrai binaire : 22 sur 22.
+
+#### Point 4 : saisie
+
+- `.composer-placeholder` (`ya-screen.css`) :
+  - en position absolue en haut de `.composer-field` ;
+  - même padding (2 px 0), même taille et même hauteur de ligne que la zone (règle partagée avec `.composer-input` et `.composer-mirror`) ;
+  - police héritée, comme la zone ;
+  - `pointer-events: none`, ellipse si le panneau est étroit ;
+  - couleur `--ya-faint` (le `--faint` de `input::placeholder` dans la maquette).
+- `rows={2}` (`Composer.tsx`), comme la maquette. `.composer-input` passe en `display: block`, ce qui supprime l'espace de ligne de base sous la zone.
+- **Écart à ma proposition** : j'avais écrit que l'invite « garde son animation au focus ». Aucune animation n'existe : la classe `is-streaming` et les délais par lettre (`Composer.tsx:943-953`) n'ont pas de règle CSS (même cause que l'invite, §11.9). Rien n'est ajouté ici.
+
+#### Point 5 : titre d'une commande
+
+- **`cellOfRuns`** (`src/ya/cells.ts`) : le premier run en erreur, sinon le **dernier**, avec sa commande entière (plus seulement sa première ligne).
+- **`readCell`** (`src/cell.ts`), avant les runs : la dernière commande littérale de la cellule, entière.
+  - Une recherche (`ls`, `rg`) n'est plus écartée, pour que le titre ne change pas quand les runs arrivent.
+  - `SH_SEARCH`, devenu inutile, est retiré.
+- **`program()`** (`src/ya/steps.ts`), la règle arrêtée :
+  - le dernier segment hors mise en place ;
+  - le premier programme d'un pipe ;
+  - un interpréteur suivi d'un fichier donne le nom du fichier sans chemin ; suivi d'une option, l'interpréteur.
+- **Précisions sur `deno` et `bun`** :
+  - `deno run x.ts` et `bun run x.ts` donnent x.ts ;
+  - `bun` ne donne un fichier que si l'argument en a l'air (un `.` ou un `/`), sans quoi `bun install` donnerait « Ran install » ; il garde alors « bun ».
+- **Ancien test modifié** (`test/unit/cells.test.ts`, « les vraies données remplacent la supposition ») : il attendait la première ligne (`make all`). Il attend désormais la commande entière (`make all\nmake check`).
+- **Vue Details** : l'en-tête d'une carte (`.call-target`, `white-space: nowrap`) montre la commande entière sur une ligne, coupée d'une ellipse.
+- **Cas de Yusuf** : `cat calc.py`, puis `sleep 8; python3 test_calc.py`, donne « Ran test_calc.py » (test `stepTitle` de `test/unit/steps.test.ts`).
+
+### 11.11 Contrôle du .vsix 49096990107 : pastilles de code qui se touchaient
+
+- **Constat de Yusuf** : points 4 et 5 conformes, tailles et surfaces claires conformes. Défaut du point 3 : dans une réponse de plusieurs lignes, les pastilles de code en ligne d'une ligne touchent celles de la ligne suivante, en sombre et en clair (pastille ≈ 20 px pour une ligne ≈ 18 px).
+- **Test rouge** :
+  - la réponse du scénario `code en ligne` passe sur deux lignes, avec un saut de ligne forcé et du code en ligne sur chacune ;
+  - le test vérifie `padding: 0 4px`, l'interligne de 1,6 × la taille du texte, et que le bas de la pastille de la ligne 1 ne dépasse pas le haut de celle de la ligne 2 ;
+  - run `ya-extension` 49100198099 (`690de42e2`) : rouge sur « dark : padding 0 4px », e2e factice 50 sur 51.
+- **Correction** (`ya-screen.css`) : `.md { line-height: 1.6 }`, et la pastille passe à `padding: 0 4px`, bordure et rayon gardés. Le texte entre deux étapes garde son interligne de 1,5 (`.ya-step.is-text .md`, plus précis).
+- **Écart signalé** : la consigne dit 1,6, « comme dans la maquette ». Or les paragraphes de la réponse de MixedDone ont `line-height: 1.65` (`MixedDone.dc.html`, « Blank lines were kept… » et « I ran the whole suite again… »). La valeur appliquée est 1,6, celle de la consigne.
+
+### 11.12 Variante A des étapes (changement de design validé par Yusuf le 13/12)
+
+- **Référence** : `docs/design/etapes-variantes-dark.html` et `-light.html`, panneau du milieu (classes `.va`, `.r`, `.ic`, `.pulse`). Ces fichiers ne sont pas suivis ni commités.
+- **Écart à MixedWorking**, voulu :
+  - une ligne par étape au lieu de deux ;
+  - une icône seule au lieu du rond plein ;
+  - un filet de 1 px au lieu de la ligne de 2 px et des pointillés ;
+  - un point qui pulse au lieu du carré à matrice ;
+  - des liens courts à droite au lieu de « | See changes Undo » sous le titre.
+- **Run rouge `ya-extension` 49102324859** (`ab5ad2880`) : unitaires 1 en échec, e2e factice 44 sur 51, vrai binaire 22 sur 22.
+  - Rouges sur leur assertion : les deux cas de la variante A (« délai dépassé : 1 « .ya-step .ya-step-links See » à l'écran », « commande réussie : sa durée seule (Q-C2) ») ; l'interligne (« dark : interligne de 1,65 comme MixedDone (20.8px pour 13px) ») ; « Arrêter » (« waiting for you »).
+  - Trois échecs en découlent : le tour de « Arrêter » reste ouvert avec sa demande d'accord (même enchaînement qu'au run 49030552360, §11.8).
+- **Interligne des réponses** : 1,65, comme les paragraphes de la réponse de MixedDone (décision de Yusuf, §11.11), dans le CSS et dans le test.
+
+Règles appliquées (`ya-screen.css`, `webview/ya-steps.tsx`, textes dans `src/ya/steps.ts`) :
+
+| Élément | Référence (px de la maquette) | Ici |
+|---|---|---|
+| ligne (`.r`) | min-height 28, 13 px, interligne 1,35, écart 8 px | `.ya-step-row` : `calc(var(--ya-u) * 28)`, `* 13`, 1,35, 8 px |
+| icône (`.ic`) | 13 × 13, `--faint`, fond du panneau et ombre de 3 px qui coupent le filet | `.ya-step-icon` : `* 13`, `--ya-faint`, `--ya-bg` ; erreur `--ya-error`, attente `--ya-wait-text` |
+| filet (`.va::before`) | 1 px, `--hair`, à 6 px, du milieu de la première ligne à celui de la dernière | `.ya-step-seg`, un par étape sauf la dernière : du milieu de son icône (`* 14`) au milieu de la suivante (hauteur de l'étape), centré sous l'icône (`* 6.5 - 0.5px`) |
+| étape en cours (`.pulse`) | point de 7 px, couleur d'état, halo de 3 px à 18 % qui pulse jusqu'à 5 px à 6 % en 1,2 s | `.ya-step-pulse` : `* 7`, `--ya-st`, même halo |
+| titre (`.t`) | `--ink2`, une ligne ; en cours `--ink` | `.ya-step-title` : `--ya-text-2` (nouveau jeton, `--ya-text` à 86 %), ellipse avant le détail ; en cours `--ya-text` |
+| détail (`.d`) | `--faint`, 12 px ; erreur `--red`, poids 500 | `.ya-step-detail` : `--ya-faint`, `* 12` ; erreur `--ya-error-text`, 500 ; « +2 −1 » aux couleurs de C1 (`--ya-done-text`, `--ya-error-text`, 600) |
+| liens (`.acts`, `.lk`) | à droite, écart 10 px, 12 px, `--faint` ; en cours couleur d'état | `.ya-step-links` (`margin-left: auto`, `white-space: nowrap`), `.ya-step-link` `* 12`, 500, `--ya-faint` ; en cours `--ya-st-text` |
+
+- **Textes** (`detailText`, `stepLinks`) :
+  - « lines 30 to 60 », « error · 2 s », « +2 −1 » (« +42 » pour un fichier créé), « 2 s » pour une commande réussie ;
+  - durée seule pour l'étape en cours (« 0:14 », sans « so far »), « waiting for you » en attente d'accord ;
+  - liens : « See », « Undo » puis « Undone », « Output » puis « Hide ».
+- **Choix de ma part**, la consigne et la référence n'en disaient rien :
+  - « declined », « not run » et « stopped » passent en minuscules comme les autres détails. Le test « Arrêter » attend « not run ».
+  - « waiting for you » prend la couleur d'attente, comme l'icône.
+  - Un texte de l'agent entre deux étapes est aligné sur les titres (retrait de l'icône plus 8 px, 5 px au-dessus et au-dessous). Le filet passe à sa gauche.
+  - La sortie ouverte par « Output » s'affiche sous la ligne, alignée sur le titre.
+  - Les liens sont séparés par une espace dans le texte (« See Undo »), en plus de l'écart de mise en page, pour la même raison que les en-têtes de la PR A.
+- **Inchangé** : les textes de l'agent entre deux étapes, la règle des titres, les données (pas d'« Output » pour l'étape en cours tant que le bridge n'envoie pas la sortie partielle, ticket 49), la vue Details (C3), Undo absent pendant le tour.
+- **Tailles du point 1 (§11.9) remplacées** : symbole de 18 px, carré de 26 px, icône de 11 px, retrait de 34 px et segment de 2 px n'existent plus. Les tailles de texte des étapes passent de 14,5 et 12,5 px à 13 et 12 px de la maquette (11,66 et 10,76 px avec 13 px).
