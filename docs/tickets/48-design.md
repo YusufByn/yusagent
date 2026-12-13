@@ -1310,3 +1310,12 @@ Conformes : Details pendant et après le tour, titres (point 1), repli en Simple
 **Choix à contrôler** :
 - Toute sortie s'ouvre sur sa fin, pas seulement celle d'une erreur. Pendant une commande en cours, Output suit les nouvelles lignes.
 - L'impression sous le code est limitée à 160 px, sous un code limité à 240 px.
+
+## 16. Après le merge de la PR #106 (13/12)
+
+- Contrôle de Yusuf du .vsix 49134685294 : conforme, en sombre et en clair (fin de trace, fin d'Output, pas d'Output pour le retour d'`edit()`, en-têtes du diff). La PR #106 est fusionnée (`b969de540`), avec les 17 checks requis verts sur `895af356e`.
+- Instabilité du shard 8/8 pendant la PR (`rpc_fork_messages_and_fork_swap`) : notée dans `docs/fork-changes.md`.
+
+### 16.1 Note pour la PR « finitions »
+
+- **Copie depuis le bloc Code de Details** : copier une sélection donne un bloc par ligne, et le code comme la trace arrivent morcelés. Une sélection copiée doit donner le texte brut, ligne après ligne. Le bloc Output, lui, se copie bien. Cause à établir (constat d'abord) : le bloc Code est le seul à colorer le code (un `span` par mot-clé, chaîne et commentaire) et à mettre deux `pre` l'un sous l'autre (le code, puis ce que la cellule imprime).

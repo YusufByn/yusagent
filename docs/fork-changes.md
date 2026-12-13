@@ -745,6 +745,23 @@ Si ce contrôle retombe avec le même symptôme : relancer le shard une fois, et
 
 Si ce test retombe avec le même symptôme : relancer le shard une fois, et noter le run ici.
 
+## Instabilité probable : `rpc_mode_e2e`, fork après deux tours (YA-10, ticket 48)
+
+`crates/pa-cli/tests/rpc_mode_e2e.rs`, test `rpc_fork_messages_and_fork_swap` (assert en `:611`), shard 8/8 de `ci.yml`. Test d'upstream. Dans ce fichier, nous ne changeons que le chemin du venv du kernel (`444ed8b94`, 2 lignes). La PR ne touchait aucun code Rust.
+
+| Run | Commit | Tentative | Résultat |
+|---|---|---|---|
+| 49129496914 | `b26f7fdd6` (`ya-48-design-c3`, PR #106), 13/12/2026 | 1 (job 151129295933) | échec du shard 8/8 |
+| 49129496914 | `b26f7fdd6` | 2 (job 151134614122, relance du job seul, sans push, accord de Yusuf, commentée dans la PR #106) | réussi, aucun changement de code |
+
+Sur le même code Rust, `ci.yml` était vert au commit `4cf300489` (run 49124421678).
+
+**Symptôme** : à `:611`, la réponse au second `prompt` est `{"id":"t-2","type":"response","command":"prompt","success":false,"error":"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."}`.
+
+**Hypothèse, non vérifiée** : le test envoie le second `prompt` dès l'événement `agent_end` du premier tour (`:609-612`). L'agent serait encore marqué « en cours » juste après avoir émis `agent_end`.
+
+Si ce test retombe avec le même symptôme : relancer le shard une fois, seul et sans push, et noter le run ici et dans la PR.
+
 ## CI : comparaison de frames avec le binaire TS (YA-01)
 
 Le shard 1 de `ci.yml` téléchargeait la release `v0.9.8` depuis `${GITHUB_REPOSITORY}`. Le fork n'a pas de release, l'étape échouait et faisait échouer tout le shard.
