@@ -1269,7 +1269,7 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "ticket 48 (PR B) : Done : « Finished in N seconds », « 1 step · 2 files changed », trait plein à la couleur de fin",
+    "ticket 48 (PR B) : Done : « Finished in N seconds », « 2 steps · 2 files changed » (PR C2 : une cellule qui lance puis modifie compte pour deux étapes), trait plein à la couleur de fin",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
@@ -1278,7 +1278,8 @@ const tests: [string, () => Promise<void>][] = [
       await idle();
       const block = await stateBlock("Done", "done");
       assert.match(block.title, /^Finished in \d+ seconds?$/, `titre : ${block.title}`);
-      assert.equal(block.detail, "1 step · 2 files changed");
+      // PR C2 (Q-C2-4) : la cellule de `carte` lance `bash()` puis modifie : deux étapes, comme la ligne.
+      assert.equal(block.detail, "2 steps · 2 files changed");
       assert.ok(Math.abs(block.run.rect.width - block.bar.rect.width) <= 1, "trait plein en Done");
     },
   ],

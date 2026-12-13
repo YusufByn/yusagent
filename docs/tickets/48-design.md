@@ -1048,3 +1048,12 @@ Vue Details (C3), règle des titres, données du pont, prompt et préfixe : aucu
 - **Modification à la main entre deux messages** : elle compte dans le tour d'avant. Cela ne touche que l'affichage des chiffres de ce tour, jamais l'Undo (Q-C2-3).
 - **See** montre l'avant du message contre maintenant, l'appel existant du ticket 43, et non contre la fin du tour : l'API ne rend pas `fin` par chemin. Les chiffres, eux, sont bornés au tour.
 - **Repli** : pas de pastille ni de lueur au dernier point (variante A, §12.1).
+
+### 12.11 Premier run du code et corrections
+
+- Commit `ebc4bf569`, run [49108733570](https://github.com/YusufByn/yusagent/actions/runs/49108733570) : e2e 53/55, vrai binaire 22/22.
+- **Échec 1, attendu, test de PR B (« Done »)** : la cellule du scénario `carte` lance `bash()` puis modifie deux fichiers. Elle compte maintenant pour deux étapes (Q-C2-4). L'attendu passe de « 1 step · 2 files changed » à « 2 steps · 2 files changed ».
+- **Échec 2, vrai défaut : rangée « +0 −0 » au lieu de « +2 −1 »**.
+  - Cause : la fin du tour était lue par `readCurrent`, qui préfère l'éditeur ouvert. Le document laissé ouvert par le « Rejeter » du test précédent n'avait pas encore rechargé le fichier réécrit par l'agent.
+  - Correction : la fin du tour est lue sur disque (`readDisk`), comme `fin`.
+- **Ajout au refus de l'Undo d'une rangée** : il est refusé aussi si le fichier a des modifications non enregistrées dans l'éditeur. `modifiedOutside` compare `fin` au disque, et l'écriture les aurait écrasées.

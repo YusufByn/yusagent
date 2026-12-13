@@ -1140,7 +1140,8 @@ export class Chat {
           if (run !== this.run) return;
           if (answer.binary !== true) {
             const before = typeof answer.before === "string" ? answer.before : null;
-            const end = (await diffFiles().readCurrent(join(this.files.cwd, path))) ?? "";
+            // La fin du tour est sur disque (comme `fin`) ; un éditeur ouvert ne recharge le fichier qu'un peu après.
+            const end = (await diffFiles().readDisk(join(this.files.cwd, path))) ?? "";
             Object.assign(file, fileCounts(before, end), { created: before === null });
             if (this.yaLastTurn() === turn && !this.busy) file.undo = "ready";
           }
@@ -1217,6 +1218,9 @@ export class Chat {
       if (run !== this.run) return;
       if (answer.binary === true) return refuse("is binary or too large");
       const absolute = join(this.files.cwd, path);
+      // `modifiedOutside` compare `fin` au disque : des modifications non enregistrées dans l'éditeur seraient écrasées.
+      if ((await diffFiles().readCurrent(absolute)) !== (await diffFiles().readDisk(absolute))) return refuse("has unsaved changes in the editor");
+      if (run !== this.run) return;
       if (typeof answer.before === "string") await diffFiles().write(absolute, answer.before);
       else await diffFiles().remove(absolute);
     } catch (error) {
