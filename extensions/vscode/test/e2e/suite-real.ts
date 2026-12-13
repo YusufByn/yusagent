@@ -210,11 +210,14 @@ const tests: [string, () => Promise<void>][] = [
         assert.equal(done?.cell?.kind, "shell");
         assert.equal(done?.cell?.command, "echo lu");
         await shows("bash fini", "réponse du modèle");
-        // C3 : en Details, la ligne de la cellule, son code pour titre ; « Output » ouvre la sortie du bash().
+        // C3 : en Details, la ligne de la cellule, son code pour titre ; « Output » ouvre la sortie du bash()
+        // seule (retour 3 du contrôle de C3), « Code » le code puis ce que la cellule imprime.
         await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-title")).some((title) => title.content === "$ echo lu"), "ligne « $ echo lu »", SLOW);
         assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
         assert.equal((await probeInput({ userClick: "Output", within: ".ya-steps.is-details" }))?.clicked, "clicked");
-        await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-output")).some((output) => /\$ echo lu\s+lu\s+LU 0/.test(output.content)), "sortie du bash() ouverte", SLOW);
+        await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-output")).some((output) => output.content === "lu"), "sortie du bash() ouverte", SLOW);
+        assert.equal((await probeInput({ userClick: "Code", within: ".ya-steps.is-details" }))?.clicked, "clicked");
+        await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-print")).some((print) => print.content === "LU 0"), "impression de la cellule sous le code", SLOW);
       });
     },
   ],

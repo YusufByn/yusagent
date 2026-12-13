@@ -1280,3 +1280,5 @@ Conformes : Details pendant et après le tour, titres (point 1), repli en Simple
 - La langue des blocs ``` n'est plus affichée (aucune ligne au-dessus du code, comme demandé).
 - La rangée de fichier suit la même règle que « See » d'une étape : quand son diff vient de plusieurs cellules, chacun s'ouvre dans son onglet (le second remplaçait aussi le premier).
 - En Details, « +3 −1 » est en Inter, au milieu d'un détail en mono (« exit 1 · 2 s » reste en mono).
+
+**Premier run des retours** (run 49128506540, commit 5fb4f2691) : 63 e2e sur 64 avec l'agent factice, et un échec sur le vrai binaire. Les deux échecs viennent des tests, pas de l'affichage. Le test bash() du vrai binaire attendait encore l'ancienne sortie mise bout à bout ; il vérifie maintenant `lu` dans Output et `LU 0` sous le code. Le test du bloc Code lisait `textContent`, qui colle les deux `pre` (`print(r.exit_code)Traceback`) ; il lit maintenant `innerText`.

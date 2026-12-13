@@ -2126,7 +2126,7 @@ const tests: [string, () => Promise<void>][] = [
         assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
         const [code] = await look({ selector: `${step} .ya-step-code`, style: ["font-variant-ligatures"] });
         assert.ok(code.text.startsWith("r = await bash('python t.py')"), `le code d'abord : ${code.text}`);
-        assert.match(code.content, new RegExp(`print\\(r\\.exit_code\\) .*ZeroDivisionError: division by zero 1$`), `puis ce que la cellule imprime : ${code.content}`);
+        assert.match(code.text, /print\(r\.exit_code\)\s+Traceback[\s\S]*ZeroDivisionError: division by zero\s+1\s*$/, `puis ce que la cellule imprime : ${code.text}`);
         const [pre] = await look({ selector: `${step} .ya-step-code pre`, style: ["font-variant-ligatures"] });
         assert.equal(pre.style["font-variant-ligatures"], "none", "pas de ligature dans le code");
         const [title] = await look({ selector: `${step} .ya-step-title`, style: ["font-variant-ligatures"] });
