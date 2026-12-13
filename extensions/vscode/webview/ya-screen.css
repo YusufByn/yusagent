@@ -75,7 +75,7 @@
 
 .topbar .wordmark {
   font-family: var(--ya-head);
-  font-size: 14.5px;
+  font-size: calc(var(--ya-u) * 14.5);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -198,7 +198,7 @@
   color: var(--ya-faint);
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   font-weight: 500;
   cursor: pointer;
 }
@@ -227,7 +227,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: calc(var(--ya-u) * 11.5);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -258,7 +258,7 @@
   margin-top: 6px;
   overflow: hidden;
   font-family: var(--ya-head);
-  font-size: 28px;
+  font-size: calc(var(--ya-u) * 28);
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.1;
@@ -270,7 +270,7 @@
 
 .ya-state .ya-state-detail {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   color: var(--ya-muted);
 }
 
@@ -366,7 +366,7 @@
 .composer-input,
 .composer-mirror {
   padding: 2px 0;
-  font-size: 13.5px;
+  font-size: calc(var(--ya-u) * 13.5);
   line-height: 1.5;
 }
 
@@ -448,7 +448,7 @@
   color: var(--ya-text);
   background: var(--ya-tint);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   white-space: nowrap;
 }
 
@@ -495,7 +495,7 @@
   gap: 10px;
   margin-top: 8px;
   padding: 0 6px;
-  font-size: 10.5px;
+  font-size: calc(var(--ya-u) * 10.5);
   color: var(--ya-faint);
   white-space: nowrap;
 }
@@ -567,7 +567,7 @@
 .ya-permission .ya-permission-title {
   margin: 0;
   font-family: var(--ya-head);
-  font-size: 16px;
+  font-size: calc(var(--ya-u) * 16);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -575,7 +575,7 @@
 
 .ya-permission .ya-permission-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   color: var(--ya-muted);
 }
 
@@ -589,7 +589,7 @@
   color: var(--ya-text);
   background: var(--ya-well);
   font-family: var(--ya-mono);
-  font-size: 12px;
+  font-size: calc(var(--ya-u) * 12);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -603,7 +603,7 @@
   flex: 1;
   height: 40px;
   border-radius: 12px;
-  font-size: 13.5px;
+  font-size: calc(var(--ya-u) * 13.5);
 }
 
 .ya-permission .ya-permission-keys {
@@ -611,7 +611,7 @@
   align-items: center;
   gap: 4px;
   margin: 0;
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
   color: var(--ya-faint);
 }
 
@@ -628,7 +628,7 @@ kbd {
   color: var(--ya-muted);
   background: var(--ya-tint);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: calc(var(--ya-u) * 10.5);
 }
 
 /* Une demande ouverte : les pastilles du kernel et leur fondu, posés au-dessus du dock, la
@@ -649,7 +649,7 @@ kbd {
 /* L'historique d'après `History.dc.html` : groupes, « current », touches. */
 .history-menu .history-group {
   margin: 8px 16px 2px;
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
   font-weight: 600;
   color: var(--ya-faint);
 }
@@ -673,7 +673,7 @@ kbd {
   width: 0;
   min-width: calc(100% - 32px);
   margin: 8px 16px 2px;
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
   color: var(--ya-faint);
 }
 
@@ -705,18 +705,19 @@ kbd {
 
 .ya-step {
   position: relative;
-  padding: 0 0 20px 34px;
+  padding: 0 0 20px calc(var(--ya-u) * 34);
 }
 
 .ya-step:last-child {
   padding-bottom: 0;
 }
 
+/* Centré sous le symbole (18 px de la maquette, à l'échelle du texte) : son milieu moins 1 px. */
 .ya-step-seg {
   position: absolute;
-  top: 20px;
+  top: calc(2px + var(--ya-u) * 18);
   bottom: 0;
-  left: 8px;
+  left: calc(var(--ya-u) * 9 - 1px);
   width: 2px;
   border-radius: 1px;
   background: var(--ya-line-strong);
@@ -743,12 +744,17 @@ kbd {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 18px;
-  height: 18px;
+  width: calc(var(--ya-u) * 18);
+  height: calc(var(--ya-u) * 18);
   border: 1px solid var(--ya-line-strong);
   border-radius: 50%;
   color: var(--ya-muted);
   background: var(--ya-bg);
+}
+
+.ya-step-node svg {
+  width: calc(var(--ya-u) * 11);
+  height: calc(var(--ya-u) * 11);
 }
 
 .ya-step-node.is-done {
@@ -770,11 +776,12 @@ kbd {
     0 0 16px color-mix(in srgb, var(--ya-st) 35%, transparent);
 }
 
+/* Le carré de 26 px de la maquette, centré sur le symbole de 18 px, à l'échelle du texte. */
 .ya-step-node.is-running {
-  top: -2px;
-  left: -4px;
-  width: 26px;
-  height: 26px;
+  top: calc(2px - var(--ya-u) * 4);
+  left: calc(var(--ya-u) * -4);
+  width: calc(var(--ya-u) * 26);
+  height: calc(var(--ya-u) * 26);
   border: 1px solid var(--ya-st);
   border-radius: 8px;
   box-shadow:
@@ -825,7 +832,7 @@ kbd {
 }
 
 .ya-step-title {
-  font-size: 14.5px;
+  font-size: calc(var(--ya-u) * 14.5);
   font-weight: 500;
   line-height: 1.35;
   color: var(--ya-text);
@@ -838,7 +845,7 @@ kbd {
   align-items: center;
   gap: 0 8px;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   line-height: 1.4;
   color: var(--ya-muted);
 }
@@ -872,7 +879,7 @@ kbd {
   color: var(--ya-st-text);
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(var(--ya-u) * 12.5);
   font-weight: 500;
   cursor: pointer;
 }
@@ -896,7 +903,7 @@ kbd {
   color: var(--ya-muted);
   background: var(--ya-well);
   font-family: var(--ya-mono);
-  font-size: 11px;
+  font-size: calc(var(--ya-u) * 11);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -904,7 +911,7 @@ kbd {
 
 /* Un texte de l'agent entre deux étapes, sans symbole (Q-C1). */
 .ya-step.is-text .md {
-  font-size: 13.5px;
+  font-size: calc(var(--ya-u) * 13.5);
   line-height: 1.5;
   color: var(--ya-text);
 }
@@ -923,3 +930,4 @@ kbd {
     animation: none;
   }
 }
+

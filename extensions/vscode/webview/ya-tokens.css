@@ -73,6 +73,10 @@ body {
   --ya-glow-alpha: 16%;
   /* Ticket 48 (PR B) : échelle des logos de fournisseur (`ya-settings.css`, `.badge.is-brand`), jamais définie jusque-là. */
   --ya-mark: 1;
+  /* Ticket 48 (PR C1, contrôle de Yusuf, point 1) : l'unité des tailles de texte du design. La maquette
+     est dessinée pour un texte de 14,5 px ; ici, 14,5 px de la maquette valent `--vscode-font-size`
+     (13 px par défaut) : une taille N de la maquette s'écrit `calc(var(--ya-u) * N)`. */
+  --ya-u: calc(var(--vscode-font-size, 13px) / 14.5);
   /* Ce qui est vivant (focus d'un réglage, interrupteur allumé, lien) : la couleur du travail. */
   --ya-accent: var(--ya-work-text);
   --ya-on-accent: var(--ya-bg);
