@@ -781,3 +781,38 @@ Le test vérifie le centrage du segment sous le symbole à 0,5 px près, et non 
   - `pytest | tail -5` donne pytest ;
   - un run en échec au milieu est retenu ;
   - `sleep 3` seul donne sleep.
+
+### 11.10 Points 4 et 5 (accord de Yusuf du 13/12)
+
+- **Run rouge `ya-extension` 49096619388** (`d9b48bfa9`) :
+  - unitaires : 4 cas en échec sur 115 (les cas du point 5) ;
+  - e2e factice : 50 sur 51 ; le cas du point 4 est rouge : « dark : invite en haut de la zone (699.0 contre 637.5) », soit l'invite 61,5 px sous le haut de la zone ;
+  - vrai binaire : 22 sur 22.
+
+#### Point 4 : saisie
+
+- `.composer-placeholder` (`ya-screen.css`) :
+  - en position absolue en haut de `.composer-field` ;
+  - même padding (2 px 0), même taille et même hauteur de ligne que la zone (règle partagée avec `.composer-input` et `.composer-mirror`) ;
+  - police héritée, comme la zone ;
+  - `pointer-events: none`, ellipse si le panneau est étroit ;
+  - couleur `--ya-faint` (le `--faint` de `input::placeholder` dans la maquette).
+- `rows={2}` (`Composer.tsx`), comme la maquette. `.composer-input` passe en `display: block`, ce qui supprime l'espace de ligne de base sous la zone.
+- **Écart à ma proposition** : j'avais écrit que l'invite « garde son animation au focus ». Aucune animation n'existe : la classe `is-streaming` et les délais par lettre (`Composer.tsx:943-953`) n'ont pas de règle CSS (même cause que l'invite, §11.9). Rien n'est ajouté ici.
+
+#### Point 5 : titre d'une commande
+
+- **`cellOfRuns`** (`src/ya/cells.ts`) : le premier run en erreur, sinon le **dernier**, avec sa commande entière (plus seulement sa première ligne).
+- **`readCell`** (`src/cell.ts`), avant les runs : la dernière commande littérale de la cellule, entière.
+  - Une recherche (`ls`, `rg`) n'est plus écartée, pour que le titre ne change pas quand les runs arrivent.
+  - `SH_SEARCH`, devenu inutile, est retiré.
+- **`program()`** (`src/ya/steps.ts`), la règle arrêtée :
+  - le dernier segment hors mise en place ;
+  - le premier programme d'un pipe ;
+  - un interpréteur suivi d'un fichier donne le nom du fichier sans chemin ; suivi d'une option, l'interpréteur.
+- **Précisions sur `deno` et `bun`** :
+  - `deno run x.ts` et `bun run x.ts` donnent x.ts ;
+  - `bun` ne donne un fichier que si l'argument en a l'air (un `.` ou un `/`), sans quoi `bun install` donnerait « Ran install » ; il garde alors « bun ».
+- **Ancien test modifié** (`test/unit/cells.test.ts`, « les vraies données remplacent la supposition ») : il attendait la première ligne (`make all`). Il attend désormais la commande entière (`make all\nmake check`).
+- **Vue Details** : l'en-tête d'une carte (`.call-target`, `white-space: nowrap`) montre la commande entière sur une ligne, coupée d'une ellipse.
+- **Cas de Yusuf** : `cat calc.py`, puis `sleep 8; python3 test_calc.py`, donne « Ran test_calc.py » (test `stepTitle` de `test/unit/steps.test.ts`).
