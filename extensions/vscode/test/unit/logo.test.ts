@@ -149,3 +149,14 @@ test("PR logo (animé, point 4) : aucune animation avec prefers-reduced-motion ;
   assert.ok(animated.length > 0, "des animations hors du bloc réduit");
   assert.ok(animated.every((rule) => /\.ya-logo\.is-|\.ya-think-dots/.test(rule.selector)), "seul un logo à état s'anime (l'en-tête reste fixe)");
 });
+
+test("PR logo (retours, point 3) : le bloc de réponse partage la règle de verre de la saisie et du panneau du kernel, sans copie", () => {
+  const rules = cssRules(readFileSync(join(EXTENSION_ROOT, "webview", "ya-screen.css"), "utf8"));
+  const selectors = (rule: { selector: string }) => rule.selector.split(",").map((each) => each.trim());
+  const glass = rules.filter((rule) => /background:\s*var\(--ya-glass\)/.test(rule.body) && selectors(rule).some((each) => [".composer", ".kernel-stack", ".ya-answer"].includes(each)));
+  assert.equal(glass.length, 1, `une seule règle de verre pour les trois : ${glass.map((rule) => rule.selector).join(" | ")}`);
+  for (const each of [".composer", ".kernel-stack", ".ya-answer"]) assert.ok(selectors(glass[0]).includes(each), `${each} dans la règle partagée`);
+  for (const declaration of [/border:\s*1px solid var\(--ya-line\)/, /box-shadow:\s*var\(--ya-glass-shadow\)/, /backdrop-filter:\s*blur\(16px\)/]) {
+    assert.match(glass[0].body, declaration, `règle partagée : ${declaration}`);
+  }
+});

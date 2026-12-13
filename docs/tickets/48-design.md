@@ -1448,3 +1448,24 @@ Référence : `docs/design/logo/animations.html`, le prototype de Yusuf (mêmes 
 - Factice, « yeux fermés après Stop » : la sonde ne compte un élément à l'écran qu'à partir de 1 px de haut (`webview/ya-probe.ts:144-153`). Des yeux fermés (×0,15) sur un logo de 18 px font 0,3 px. Correction du test : il lit les yeux sans ce filtre (`lookAll`).
 - Factice, clin d'œil jamais vu : `bonjour` se termine en 20 ms environ. La webview reçoit le tour déjà fini, sans l'avoir vu en cours, et le logo reste immobile. Correction : un tour fini compte comme vu en direct s'il a commencé moins de 5 s avant l'affichage de son logo (`turn.started`, posé par l'hôte, absent d'un tour rejoué). Limite : un rechargement de la webview dans ces 5 s rejoue le clin d'œil.
 - Vrai binaire : « refus » (`texte fixe à la fin du message, dans la session`), puis « Stop pendant une cellule » (`carte call-slow en attente d'accord`). Ce symptôme n'apparaît dans aucun des 15 runs `ya-extension` en échec précédents, et il n'est pas listé comme instable : pas de relance. On regarde s'il revient sur le commit suivant.
+
+**Run du correctif** (run 49144445293, commit `a85d79b1b`) : vert. Tests unitaires 146/146, e2e factice 72/72, vrai binaire 22/22. L'échec du vrai binaire du run 49143631442 n'est pas revenu.
+
+### 18.4 Contrôle de Yusuf et changements demandés (13/12)
+
+- Stop conforme. Mouvement réduit non contrôlé à la main (couvert par les tests).
+- L'échec unique du vrai binaire (run 49143631442) vient de nos tests, pas d'upstream : rien dans `fork-changes.md`, la note du §18.3 suffit. S'il revient : constat, puis test rendu déterministe.
+- **Taille** : logo du fil à 22 px de la maquette, donc le logo complet avec ses étoiles. Conversation vide : 112 px au lieu de 72.
+- **Nom** : le logo du fil est suivi de « yusAgent » (Geist 600, le style du nom de l'en-tête), sur la ligne qui ouvre la réponse. Les animations restent sur le logo. Les trois points de la réflexion suivent le nom : la bulle reste illisible à 22 px (environ 7 × 4 px).
+- **Bloc de réponse** : le texte final de l'agent (pas les étapes) va dans un bloc à gauche, de la surface de la saisie et du panneau « Agent's REPL variables ». Les étapes restent entre la ligne du nom et le bloc. Les rangées de fichier restent sous le bloc. Le texte entre deux étapes reste tel quel.
+
+**Constat** : la saisie (`.composer`, `ya-screen.css:308-317`), la liste du kernel (`.kernel-stack`, `:658-665`) et la carte de permission recopient chacune les mêmes déclarations (`--ya-line`, `--ya-glass`, `--ya-glass-shadow`, flou de 16 px). Il n'y a pas de classe commune. Les rayons diffèrent : 18 px pour la saisie, 16 px pour la liste du kernel et pour la carte de permission.
+
+**Plan** :
+- Une seule règle de verre, partagée par `.composer`, `.kernel-stack` et `.ya-answer` : leurs déclarations recopiées sont retirées.
+- Rayon du bloc : 16 px, celui de la liste du kernel et de la carte (on ne peut pas prendre à la fois 18 et 16).
+- Bloc : `width: fit-content`, jusqu'à 100 %. Avec un bloc de code, toute la largeur.
+- Nom : le composant `Wordmark` de l'en-tête, avec la même règle que `.topbar .wordmark`, partagée et non recopiée.
+- Tests rouges :
+  - e2e : logo de 22 px avec ses trois étoiles en travail ; ligne « logo + yusAgent », même style calculé que l'en-tête ; bloc de réponse en sombre et en clair, en Simple et en Details, sur `métro fini` (surface égale à celle de la saisie, rayon de 16 px, étapes au-dessus, texte entre deux étapes hors du bloc, fichiers dessous) ; bloc de code à 100 % (`bloc de code`) ; conversation vide à 112 px ;
+  - unitaire : une seule règle de verre pour les trois surfaces.
