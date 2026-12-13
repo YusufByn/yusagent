@@ -13,7 +13,8 @@ import { Fragment, useState, type ReactNode } from "react";
 import type { ChatEntry, TurnItem } from "../src/protocol";
 import { cellPrint, codeTitle, diffBlocks, lineParts, shortTime, stepOutput, turnSteps, turnSummary, type DiffBlock, type ToolStep } from "../src/ya/steps";
 import { IconExternal } from "./icons";
-import { AnswerBlock, answerTexts } from "./ya-agent";
+import { AgentReply, answerTexts } from "./ya-agent";
+import type { LogoState } from "./ya-logo";
 import { FileRows } from "./ya-files";
 import { Clock, Detail, EndPre, LineCounts, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
 import { post } from "./vscode";
@@ -25,7 +26,7 @@ type Thought = Extract<TurnItem, { kind: "thought" }>;
  * La vue Details d'un tour : la ligne des étapes, la ligne de bilan, la réponse, puis les rangées de
  * fichier (celles de Simple, Q-C3-4). `renderItem` : un texte de l'agent, rendu par `Chat.tsx`.
  */
-export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running: boolean; renderItem: (at: number) => ReactNode }) {
+export function DetailsWork({ turn, running, logo, renderItem }: { turn: Turn; running: boolean; logo: LogoState; renderItem: (at: number) => ReactNode }) {
   const { steps, answer } = turnSteps(turn, { thoughts: true });
   const summary = turnSummary(turn);
   const texts = answerTexts(turn, answer);
@@ -64,9 +65,8 @@ export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running
           renderItem(at)
         ),
       )}
-      {/* PR logo, retours : la réponse finale dans son bloc, sous les étapes, au-dessus des fichiers. */}
-      {texts.length > 0 && <AnswerBlock>{texts.map(renderItem)}</AnswerBlock>}
-      {!running && <FileRows turn={turn} />}
+      {/* PR logo, bulle 2b : la réponse de l'agent (logo, nom, bulle du texte final, fichiers), après les étapes. */}
+      <AgentReply state={logo} texts={texts} renderItem={renderItem} files={!running && <FileRows turn={turn} />} />
     </>
   );
 }

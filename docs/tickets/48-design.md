@@ -1504,3 +1504,12 @@ Retour : le logo et « yusAgent » au-dessus des étapes sont trop loin de la r�
   - bulle, en sombre et en clair, en Simple et en Details : ombre, bordure et flou de la saisie ; teinte puis verre ; bordure bleutée ; coins 4 / 16 / 16 / 16 ; étoiles (9 et 6 px, dorées) et lune (7 px, verte) sur le bord ;
   - étapes juste sous la bulle de l'utilisateur ; fichiers sous la bulle, alignés sur elle ;
   - bloc de code : la bulle va jusqu'au bord, moins la colonne du logo.
+
+**Run rouge** : run 49151543926, commit `d3afd0f44` (tests seuls). e2e factice : 68 réussis sur 75. Les sept échecs ont le symptôme attendu : pas de `.turn .ya-reply svg.ya-logo` (six tests), et pas de teinte sur la bulle (`dark, Simple : teinte bleue d'abord`). Tests unitaires et vrai binaire inchangés.
+
+**Code** :
+- `ya-agent.tsx` : `AgentReply`, une grille avec le logo de 32 px dans sa colonne, puis le nom (et les points), la bulle avec ses étoiles et sa lune (`aria-hidden`), et les rangées de fichier. `useTurnLogo` est exporté et appelé par `TurnView`.
+- `Chat.tsx` et `ya-details.tsx` : `AgentReply` après les étapes, à la place de `AgentMark` (au-dessus des étapes) et de `AnswerBlock`.
+- `ya-tokens.css` : `--ya-answer-tint` et `--ya-answer-line`, en sombre et en clair.
+- `ya-screen.css` : `.ya-answer` teintée, coins 4 / 16 px, étoiles et lune. `ya-logo.css` : `.ya-reply`.
+- Rendu vérifié avant le push : le vrai composant et la CSS compilée, en sombre et en clair, comparés au panneau 2b.

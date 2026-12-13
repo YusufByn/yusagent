@@ -73,9 +73,9 @@
   flex: 1;
 }
 
-/* Le nom : l'en-tête, et la ligne qui ouvre la réponse de l'agent (PR logo, retours), même style. */
+/* Le nom : l'en-tête, et la réponse de l'agent (PR logo, bulle 2b), même style. */
 .topbar .wordmark,
-.ya-agent .wordmark {
+.ya-reply-name .wordmark {
   font-family: var(--ya-head);
   font-size: calc(var(--ya-u) * 14.5);
   font-weight: 600;
@@ -325,29 +325,61 @@
   border-radius: 18px;
 }
 
-/* Le bloc de réponse (PR logo, retours) : le texte final de l'agent, à gauche, rayon de la liste du
-   kernel ; à la largeur du texte, toute la largeur avec un bloc de code. */
+/* La bulle de l'agent (PR logo, bulle 2b, docs/design/logo/bulle.html) : le verre ci-dessus, teinté du bleu
+   du logo, bordure bleutée ; coins de 4 px côté logo, 16 px ailleurs ; à la largeur du texte, toute la
+   largeur de sa colonne avec un bloc de code. Deux étoiles et la lune verte sur son bord. */
 .ya-answer {
+  position: relative;
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
-  margin: calc(var(--ya-u) * 8) 0;
-  padding: calc(var(--ya-u) * 10) calc(var(--ya-u) * 14);
-  border-radius: 16px;
+  padding: calc(var(--ya-u) * 11) calc(var(--ya-u) * 14);
+  border-color: var(--ya-answer-line);
+  border-radius: 4px 16px 16px 16px;
+  background: linear-gradient(var(--ya-answer-tint), var(--ya-answer-tint)), var(--ya-glass);
 }
 
 .ya-answer:has(.md-code) {
   width: 100%;
 }
 
-.ya-answer > :first-child,
-.ya-answer > :first-child > :first-child {
+.ya-answer-text > :first-child,
+.ya-answer-text > :first-child > :first-child {
   margin-top: 0;
 }
 
-.ya-answer > :last-child,
-.ya-answer > :last-child > :last-child {
+.ya-answer-text > :last-child,
+.ya-answer-text > :last-child > :last-child {
   margin-bottom: 0;
+}
+
+.ya-answer-star,
+.ya-answer-moon {
+  position: absolute;
+  display: block;
+}
+
+.ya-answer-star.is-big {
+  top: calc(var(--ya-u) * -4);
+  right: calc(var(--ya-u) * 14);
+  width: calc(var(--ya-u) * 9);
+  height: calc(var(--ya-u) * 9);
+}
+
+.ya-answer-star.is-small {
+  top: calc(var(--ya-u) * 6);
+  right: calc(var(--ya-u) * -4);
+  width: calc(var(--ya-u) * 6);
+  height: calc(var(--ya-u) * 6);
+}
+
+.ya-answer-moon {
+  right: calc(var(--ya-u) * 22);
+  bottom: calc(var(--ya-u) * -4);
+  width: calc(var(--ya-u) * 7);
+  height: calc(var(--ya-u) * 7);
+  border-radius: 50%;
+  background: #86d3a3;
 }
 
 .composer-input,

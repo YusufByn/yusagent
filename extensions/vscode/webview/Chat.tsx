@@ -19,7 +19,8 @@ import {
   IconVariables,
 } from "./icons";
 import { AuthFailure } from "./ya-auth"; // yusAgent (ticket 40)
-import { AgentMark, AnswerBlock, answerTexts, EmptyChat } from "./ya-agent"; // yusAgent (ticket 48, PR logo) : le logo animé, à la place de thinking-orbs
+import { AgentReply, answerTexts, EmptyChat, useTurnLogo } from "./ya-agent"; // yusAgent (ticket 48, PR logo) : le logo animé, à la place de thinking-orbs
+import type { LogoState } from "./ya-logo";
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
 import { ViewContext } from "./ya-state"; // yusAgent (ticket 48, PR C)
@@ -249,6 +250,8 @@ const TurnView = memo(function TurnView({
     (last?.kind === "tool" && last.status === "pending") ||
     (last?.kind === "compaction" && last.state === "running");
   const working = running && !busy;
+  // yusAgent (ticket 48, PR logo) : l'état du logo de la réponse, tenu ici pour qu'une bascule Simple / Details ne rejoue rien.
+  const logo = useTurnLogo(turn);
   return (
     <section className={dim ? `turn is-dimmed-${dim}` : "turn"}>
       {/* yusAgent (ticket 31) : les annonces parties avec ce tour, au-dessus de son message. */}
@@ -268,15 +271,14 @@ const TurnView = memo(function TurnView({
       {turn.prompt && turn.restore && <RestorePanel id={turn.id} preview={turn.restore} busy={!restorable} />}
       {turn.prompt && restorable && !turn.restore && <RestoreButton id={turn.id} />}
       {!turn.prompt && turn.wake && <p className="turn-wake">The agent went on by itself: {WAKES[turn.wake]}.</p>}
-      {/* yusAgent (ticket 48, PR logo) : le logo ouvre la réponse de l'agent, animé selon l'état du tour. */}
-      <AgentMark turn={turn} />
       {/* yusAgent (ticket 48, PR C3) : en Details, la même ligne en variante A, le code pour titre (`ya-details.tsx`). */}
       {simple ? (
-        <SimpleWork turn={turn} running={running} />
+        <SimpleWork turn={turn} running={running} logo={logo} />
       ) : (
         <DetailsWork
           turn={turn}
           running={running}
+          logo={logo}
           renderItem={(at) => <Item key={at} item={turn.items[at]} streaming={running && at === turn.items.length - 1} />}
         />
       )}
@@ -446,22 +448,22 @@ function CompactionMark({ compaction }: { compaction: Compaction }) {
  * puis sa réponse, ce qui suit la dernière cellule ; la réflexion n'y est pas (Q-C1). PR C2 (§12) :
  * le tour fini replie sa ligne (« See the N steps », dépliable), et ses fichiers suivent la réponse.
  */
-function SimpleWork({ turn, running }: { turn: Turn; running: boolean }) {
+function SimpleWork({ turn, running, logo }: { turn: Turn; running: boolean; logo: LogoState }) {
   const { steps, answer } = turnSteps(turn);
   const [open, setOpen] = useState(false);
   const item = (at: number) => (
     <Item key={at} item={turn.items[at]} streaming={running && at === turn.items.length - 1} />
   );
   const folded = !running && steps.length > 0;
-  // yusAgent (ticket 48, PR logo, retours) : la réponse finale dans son bloc ; le reste de la fin, à part.
+  // yusAgent (ticket 48, PR logo, bulle 2b) : après les étapes, la réponse de l'agent (logo, nom, bulle du
+  // texte final, fichiers) ; le reste de la fin (annonces), à part.
   const texts = answerTexts(turn, answer);
   return (
     <>
       {folded && <StepFold steps={steps} state={turn.state} open={open} onToggle={() => setOpen(!open)} />}
       {steps.length > 0 && (!folded || open) && <StepLine steps={steps} renderItem={item} />}
       {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" && !texts.includes(at) ? item(at) : null))}
-      {texts.length > 0 && <AnswerBlock>{texts.map(item)}</AnswerBlock>}
-      {!running && <FileRows turn={turn} />}
+      <AgentReply state={logo} texts={texts} renderItem={item} files={!running && <FileRows turn={turn} />} />
     </>
   );
 }
