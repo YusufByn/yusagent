@@ -54,7 +54,8 @@ function filesUnder(dir: string): string[] {
 test("PR logo (Q-L3) : aucun manifeste C2PA dans ce qui part dans l'extension (page, icônes)", () => {
   for (const file of [...filesUnder(join(EXTENSION_ROOT, "webview")), ...filesUnder(join(EXTENSION_ROOT, "media"))]) {
     if (!/\.(tsx?|json|css|svg)$/.test(file)) continue;
-    assert.doesNotMatch(readFileSync(file, "utf8"), /c2pa/i, `manifeste C2PA dans ${file}`);
+    // Le manifeste lui-même (son espace de noms, sa balise, son conteneur), pas le mot dans un commentaire.
+    assert.doesNotMatch(readFileSync(file, "utf8"), /xmlns:c2pa|c2pa:manifest|<metadata/i, `manifeste C2PA dans ${file}`);
   }
 });
 

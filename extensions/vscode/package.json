@@ -26,7 +26,10 @@
         "command": "yusagent.open",
         "title": "Ouvrir yusAgent",
         "category": "yusAgent",
-        "icon": "media/icon.svg"
+        "icon": {
+          "light": "media/icon-light.svg",
+          "dark": "media/icon-dark.svg"
+        }
       }
     ],
     "menus": {

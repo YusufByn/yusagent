@@ -58,7 +58,7 @@
   display: none;
 }
 
-/* En-tête de 48 px : orbe, nom, bascule, puis les icônes (Q2). */
+/* En-tête de 48 px : logo, nom, bascule, puis les icônes (Q2). */
 .topbar {
   box-sizing: border-box;
   flex: none;
@@ -106,7 +106,7 @@
 }
 
 /* Panneau étroit (Q2 ajoute trois icônes aux maquettes, dessinées à 420 px) : sous 381 px, le nom
-   s'efface (l'orbe reste ; la barre de titre de VS Code dit déjà « yusAgent ») et l'en-tête se resserre ;
+   s'efface (le logo reste ; la barre de titre de VS Code dit déjà « yusAgent ») et l'en-tête se resserre ;
    sous 301 px, les icônes passent à 28 px. Rien ne sort du panneau. */
 @media (max-width: 380px) {
   .topbar {
@@ -132,55 +132,18 @@
   }
 }
 
-/* L'orbe : deux sphères de 15 px dans 22 px, l'encre et la couleur du travail ; elles bougent tant
-   que l'agent travaille (3,2 s). */
-.ya-head-orb {
-  position: relative;
+/* Le logo (PR logo) : 26 px, fixe (Q-L1), puis le nom à 8 px (docs/design/logo/README.md). Ses couleurs
+   sont celles du fichier validé, sans jeton : les mêmes en sombre et en clair. */
+.ya-brand {
+  display: flex;
   flex: none;
-  width: 22px;
-  height: 22px;
+  gap: calc(var(--ya-u) * 8);
+  align-items: center;
 }
 
-.ya-head-orb::before,
-.ya-head-orb::after {
-  position: absolute;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  content: "";
-}
-
-.ya-head-orb::before {
-  top: 0;
-  left: 0;
-  background: radial-gradient(circle at 35% 30%, var(--ya-text), color-mix(in srgb, var(--ya-text) 55%, transparent));
-}
-
-.ya-head-orb::after {
-  right: 0;
-  bottom: 0;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ya-work) 70%, white), var(--ya-work));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--ya-work) 45%, transparent);
-}
-
-.ya-head-orb.is-live::before {
-  animation: ya-orb-a 3.2s ease-in-out infinite;
-}
-
-.ya-head-orb.is-live::after {
-  animation: ya-orb-b 3.2s ease-in-out infinite;
-}
-
-@keyframes ya-orb-a {
-  50% {
-    transform: translate(2px, 2px);
-  }
-}
-
-@keyframes ya-orb-b {
-  50% {
-    transform: translate(-3px, -2px);
-  }
+.ya-logo {
+  display: block;
+  flex: none;
 }
 
 /* La bascule : deux onglets soulignés de 12,5 px. */
@@ -307,10 +270,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ya-head-orb.is-live::before,
-  .ya-head-orb.is-live::after {
-    animation: none;
-  }
   .ya-shimmer {
     color: var(--ya-st-text);
     background: none;

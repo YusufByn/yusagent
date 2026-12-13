@@ -1367,3 +1367,15 @@ PR logo, PR E (rejeu d'un tour arrêté), PR D (`_meta.usage`), réflexion visib
   - `media/icon.svg` (conteneur, masque) : orbe et anneau en `currentColor`.
   - Commande : `media/icon-dark.svg` et `media/icon-light.svg`, la même silhouette en couleur fixe, parce que VS Code dessine l'icône d'une commande en image (17.1). Couleurs : `icon.foreground` des thèmes Dark Modern (#CCCCCC) et Light Modern (#3B3B3B).
 - Préfixe de prompt : aucun impact.
+
+**Run rouge** : run 49139331745 (`ya-extension`), commit 7e7d91884 (tests seuls).
+- Tests unitaires : 3 échecs sur 145, les trois nouveaux (formes du logo, icônes dans `package.json`, silhouette). Le test du manifeste C2PA passait déjà.
+- e2e (agent factice) : 65 réussis sur 67. Deux échecs, chacun avec le symptôme attendu : `plus d'orbe dans l'en-tête` (`1 !== 0`) et `délai dépassé : 1 « .topbar svg.ya-logo » à l'écran`.
+- Commande : `gh run view 49139331745 --log-failed | grep "not ok - "`.
+
+### 17.4 Code (13/12)
+
+- Formes du logo : `extensions/vscode/webview/ya-logo.json`, tirées de `logo.svg` et de `logo-small.svg` par le même découpage que le test (`test/unit/logo.test.ts`). 17 éléments pour le logo complet (le dégradé, ses 4 arrêts, 12 formes) et 13 pour le simple.
+- `webview/ya-logo.tsx` : `Logo({ size })` reconstruit le dégradé dans `<defs>` et préfixe son id par `useId`.
+- En-tête (`webview/Status.tsx`) : `.ya-brand` (logo puis nom, écart `calc(var(--ya-u) * 8)`) à la place de `HeadOrb`.
+- Icônes : un petit jour sépare l'anneau de l'orbe (l'anneau est masqué par un disque de rayon 33 autour de l'orbe de rayon 27). Rendu comparé dans Chrome, à la façon de VS Code (masque pour le conteneur, image pour la commande) : sans ce jour, l'orbe et l'anneau se confondent à 16 px. Trait de l'anneau : 6,5 unités du logo, soit 1,5 px à 24 px et 1 px à 16 px.
