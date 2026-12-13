@@ -428,17 +428,20 @@ const tests: [string, () => Promise<void>][] = [
         for (const part of ["DEUX", "nouveau"]) assert.ok(diff.content.includes(part), `diff en ligne : ${part}`);
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Revert" })).length, 0, "pas de « Revert »");
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Undo" })).length, 0, "pas d'« Undo » sur l'étape");
-        // « See » : vscode.diff de la cellule, comme en Simple : un onglet par fichier ; celui de a.txt.
+        // « See » : vscode.diff de la cellule, comme en Simple. Un diff par fichier, chacun en aperçu :
+        // le second remplace le premier (point ouvert, §13.8) ; l'onglet qui reste porte les bons textes.
         assert.equal((await probeInput({ userClick: "See", within: step }))?.clicked, "clicked");
         const opened = await waitFor(() => {
           for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
-            const input = tab.input;
-            if (input instanceof vscode.TabInputTextDiff && input.original.scheme === "yusagent-diff" && input.modified.path.endsWith("/a.txt")) return input;
+            if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
           }
           return undefined;
         }, "vscode.diff ouvert");
-        assert.equal((await vscode.workspace.openTextDocument(opened.original)).getText(), "un\ndeux\ntrois\n", "avant");
-        assert.equal((await vscode.workspace.openTextDocument(opened.modified)).getText(), "un\nDEUX\ntrois\n", "après");
+        const texts = async (uri: vscode.Uri) => (await vscode.workspace.openTextDocument(uri)).getText();
+        const expected: Record<string, [string, string]> = { "a.txt": ["un\ndeux\ntrois\n", "un\nDEUX\ntrois\n"], "neuf.txt": ["", "nouveau\n"] };
+        const name = opened.modified.path.slice(opened.modified.path.lastIndexOf("/") + 1);
+        assert.ok(name in expected, `diff d'un fichier de l'étape : ${name}`);
+        assert.deepEqual([await texts(opened.original), await texts(opened.modified)], expected[name], `avant et après de ${name}`);
         await vscode.commands.executeCommand("workbench.action.closeAllEditors");
         await vscode.commands.executeCommand("yusagent.open");
       }),
