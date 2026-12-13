@@ -1057,3 +1057,27 @@ Vue Details (C3), règle des titres, données du pont, prompt et préfixe : aucu
   - Cause : la fin du tour était lue par `readCurrent`, qui préfère l'éditeur ouvert. Le document laissé ouvert par le « Rejeter » du test précédent n'avait pas encore rechargé le fichier réécrit par l'agent.
   - Correction : la fin du tour est lue sur disque (`readDisk`), comme `fin`.
 - **Ajout au refus de l'Undo d'une rangée** : il est refusé aussi si le fichier a des modifications non enregistrées dans l'éditeur. `modifiedOutside` compare `fin` au disque, et l'écriture les aurait écrasées.
+
+### 12.12 Contrôle de Yusuf (.vsix 49109186358) : quatre retours
+
+Conformes : repli, rangées de fichier, Undo et Undone, `[user-reverted]`, refus d'Undo (fichier enregistré et non enregistré), tour arrêté en gris, deux étapes pour `edit()` puis `bash()`.
+
+Tests rouges : commit `b256572e5`, run [49116343098](https://github.com/YusufByn/yusagent/actions/runs/49116343098) : 5 unitaires et 3 e2e rouges (e2e 54/57), un par retour, plus « Arrêter » qui clique « See 1 step ». Chaque retour a son test unitaire et son test e2e, avec trois nouveaux scénarios dans l'agent factice : `réécrit à l'identique`, `ajoute des lignes`, `commande arrêtée`.
+
+1. **Fichier sans changement net** : une cellule qui réécrit un fichier à l'identique donnait « calc.py +0 −0 » avec See et Undo, et comptait dans « 1 file changed ».
+   - Correction : `noChange` (`src/ya/turn-files.ts`) repère un fichier qui existait avant, sans ligne ajoutée ni retirée.
+   - Il est écarté à deux niveaux :
+     - modification à l'identique (`FileEdit` à 0/0) ;
+     - diff du tour vide (`Turn.files` de l'hôte à 0/0).
+   - Ce fichier n'a pas de rangée (`turnFilePaths`, `fileRows`) et ne compte pas (`changedFiles`, `src/ya/turn-state.ts`).
+   - Un fichier créé vide reste un changement.
+2. **Commande arrêtée par Stop** : « Ran sleep · error · 4 s » s'affichait en rouge.
+   - Correction : au Stop, l'hôte note les cellules qui tournent. À la fin du tour arrêté, celle qui a fini en erreur (statut `failed` ou run au code non nul) reçoit `stopped: true`. L'étape affiche alors « stopped » en couleur neutre, icône comprise, avec un point creux dans le repli.
+   - Une vraie erreur, finie avant le Stop, reste rouge.
+   - Code : `src/chat.ts`, `cancel` et `yaMarkStopped` ; `stepState` dans `src/ya/steps.ts`.
+   - Pour une cellule qui modifie puis relance, seule la part commande est arrêtée.
+   - **Limites** :
+     - vu en direct seulement : au rejeu, la commande tuée reste « error », car le pont ne dit pas qu'elle a été tuée par l'arrêt ;
+     - une mise à jour de la cellule arrivée après la fin du tour n'est pas marquée.
+3. **Jamais un côté à zéro** : « +2 », « −3 », « +2 −1 », dans les étapes comme dans les rangées. Code : `lineParts`, `linesText` et le composant `LineCounts`.
+4. **Singulier** : « See 1 step » et « Hide 1 step ». Le pluriel garde « See the N steps » (`foldText`).

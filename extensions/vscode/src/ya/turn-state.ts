@@ -8,6 +8,7 @@
 // - Stopped, Failed : pas de planche, dérivés (Q7).
 import type { ChatEntry, TurnItem } from "../protocol";
 import { cellParts } from "./steps";
+import { noChange } from "./turn-files";
 
 export type Turn = Extract<ChatEntry, { kind: "turn" }>;
 type Tool = Extract<TurnItem, { kind: "tool" }>;
@@ -57,10 +58,16 @@ export function spent(ms: number): string {
 /** Les fichiers qu'un tour a changés : vrais diffs du pont, sinon ceux devinés d'une édition. */
 export function changedFiles(turn: Turn): string[] {
   const files = new Set<string>();
+  // Retour 1 du contrôle de C2 : un fichier sans changement net ne compte pas, modification à
+  // l'identique ou diff du tour vide (`Turn.files`, l'hôte).
+  const none = new Set((turn.files ?? []).filter(noChange).map((file) => file.path));
   for (const item of turn.items) {
     if (item.kind !== "tool" || item.declined) continue;
-    if (item.edits?.length) for (const edit of item.edits) files.add(edit.path);
-    else if (item.cell?.diff && (item.cell.kind === "edit" || item.cell.kind === "write")) for (const path of item.cell.files) files.add(path);
+    if (item.edits?.length) {
+      for (const edit of item.edits) if (!noChange(edit) && !none.has(edit.shown)) files.add(edit.path);
+    } else if (item.cell?.diff && !noChange(item.cell.diff) && (item.cell.kind === "edit" || item.cell.kind === "write")) {
+      for (const path of item.cell.files) if (!none.has(path)) files.add(path);
+    }
   }
   return [...files];
 }

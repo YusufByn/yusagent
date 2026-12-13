@@ -98,6 +98,8 @@ function base(path: string): string {
 
 /** L'état d'une cellule dans un tour qui tourne (`running`) ou non. */
 export function stepState(tool: Tool, running: boolean): StepState {
+  // Retour 2 du contrôle de C2 : tuée par l'arrêt du tour (Stop), pas une erreur.
+  if (tool.stopped && !running) return "stopped";
   if (tool.status === "pending") return running ? "waiting" : "unrun";
   if (tool.status === "running") return running ? "running" : "stopped";
   if (tool.status === "failed") return tool.declined ? "declined" : "error";
@@ -225,7 +227,7 @@ export function cellParts(tool: Tool): { part: "edit" | "run"; tool: Tool }[] | 
   const editAt = tool.input.search(/(?<![\w.])edit\(/);
   const runAt = tool.input.search(/(?<![\w.])bash\(/);
   const shown = runs.find(failedRun) ?? runs[runs.length - 1];
-  const edit: Tool = { ...tool, status: "done", runs: undefined, output: undefined, ms: undefined };
+  const edit: Tool = { ...tool, status: "done", runs: undefined, output: undefined, ms: undefined, stopped: undefined };
   const run: Tool = { ...tool, status: "done", edits: undefined, cell: { kind: "shell", files: [], command: shown.command.trim() } };
   const parts: { part: "edit" | "run"; tool: Tool }[] =
     runAt >= 0 && (editAt < 0 || runAt < editAt) ? [{ part: "run", tool: run }, { part: "edit", tool: edit }] : [{ part: "edit", tool: edit }, { part: "run", tool: run }];
@@ -258,19 +260,28 @@ export function detailText(detail: StepDetail, state: StepState = "done"): strin
   const head: string[] = [];
   if (detail.range) head.push(`lines ${detail.range[0]} to ${detail.range[1]}`);
   if (detail.error) head.push("error");
-  if (detail.lines) head.push(`+${detail.lines.added}${detail.lines.created ? "" : ` −${detail.lines.removed}`}`);
+  if (detail.lines && linesText(detail.lines)) head.push(linesText(detail.lines));
   if (detail.ms !== undefined) head.push(shortTime(detail.ms));
   return head.join(" · ");
 }
 
-/** Le texte des lignes changées : « +2 −1 » (retour 3 de Yusuf : rouge d'abord, pas encore codé). */
-export function linesText(lines: { added: number; removed: number; created?: boolean }): string {
-  return `+${lines.added}${lines.created ? "" : ` −${lines.removed}`}`;
+/**
+ * Les lignes changées : « +2 −1 », et jamais un côté à zéro (retour 3 du contrôle de C2) : « +2 »,
+ * « −3 » ; un fichier créé, ses ajouts seuls. Les parties, pour colorer l'ajout et le retrait.
+ */
+export function lineParts(lines: { added: number; removed: number; created?: boolean }): { added?: number; removed?: number } {
+  return { ...(lines.added > 0 && { added: lines.added }), ...(!lines.created && lines.removed > 0 && { removed: lines.removed }) };
 }
 
-/** Le texte du repli (retour 4 de Yusuf : rouge d'abord, pas encore codé). */
+export function linesText(lines: { added: number; removed: number; created?: boolean }): string {
+  const parts = lineParts(lines);
+  return [parts.added !== undefined && `+${parts.added}`, parts.removed !== undefined && `−${parts.removed}`].filter(Boolean).join(" ");
+}
+
+/** Le texte du repli : « See the 4 steps », « Hide the 4 steps » ; au singulier, « See 1 step » (retour 4 du contrôle de C2). */
 export function foldText(count: number, open: boolean): string {
-  return `${open ? "Hide" : "See"} the ${count} step${count === 1 ? "" : "s"}`;
+  const verb = open ? "Hide" : "See";
+  return count === 1 ? `${verb} 1 step` : `${verb} the ${count} steps`;
 }
 
 /** Variante A (13/12) : les liens courts d'une étape, à droite : « See », « Undo » puis « Undone », « Output » ou « Hide ». */

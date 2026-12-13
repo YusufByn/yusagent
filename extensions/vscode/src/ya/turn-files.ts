@@ -17,11 +17,17 @@ export function turnFilePaths(turn: Turn): { path: string; created: boolean }[] 
   for (const item of turn.items) {
     if (item.kind !== "tool" || item.declined) continue;
     for (const edit of item.edits ?? []) {
-      if (AWAY.test(edit.shown) || files.has(edit.shown)) continue;
+      // Retour 1 du contrôle de C2 : une modification à l'identique ne change rien.
+      if (AWAY.test(edit.shown) || files.has(edit.shown) || noChange(edit)) continue;
       files.set(edit.shown, edit.created);
     }
   }
   return [...files].map(([path, created]) => ({ path, created }));
+}
+
+/** Rien de changé : aucune ligne ajoutée ni retirée, sur un fichier qui existait (un fichier créé vide est un changement). */
+export function noChange(file: { added?: number; removed?: number; created?: boolean }): boolean {
+  return file.added === 0 && file.removed === 0 && !file.created;
 }
 
 /** Les lignes ajoutées et retirées de `before` (null : le fichier n'existait pas) à `end`. */
@@ -72,8 +78,10 @@ function unordered(x: string[], y: string[]): number {
 
 /** Les rangées du tour : ses chemins, avec ce que l'hôte en sait (`Turn.files`). */
 export function fileRows(turn: Turn): (TurnFile & { created: boolean })[] {
-  return turnFilePaths(turn).map((file) => {
-    const known = turn.files?.find((candidate) => candidate.path === file.path);
-    return known ? { ...file, ...known, created: known.created ?? file.created } : file;
-  });
+  return turnFilePaths(turn)
+    .map((file) => {
+      const known = turn.files?.find((candidate) => candidate.path === file.path);
+      return known ? { ...file, ...known, created: known.created ?? file.created } : file;
+    })
+    .filter((row) => !noChange(row)); // Retour 1 du contrôle de C2 : diff du tour vide, pas de rangée.
 }

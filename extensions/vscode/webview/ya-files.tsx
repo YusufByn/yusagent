@@ -4,7 +4,9 @@
 // viennent de l'hôte (`Turn.files`, `src/chat.ts`).
 import { Fragment, type ReactNode } from "react";
 import type { ChatEntry, TurnFile } from "../src/protocol";
+import { lineParts, linesText } from "../src/ya/steps";
 import { fileRows } from "../src/ya/turn-files";
+import { LineCounts } from "./ya-steps";
 import { post } from "./vscode";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
@@ -64,15 +66,9 @@ function FileRow({ turn, row }: { turn: Turn; row: TurnFile & { created: boolean
       <span className="ya-file-name" title={row.path}>
         {name}
       </span>
-      {row.added !== undefined && (
+      {row.added !== undefined && linesText({ added: row.added, removed: row.removed ?? 0, created: row.created }) && (
         <span className="ya-file-detail">
-          <span className="add">+{row.added}</span>
-          {!row.created && (
-            <>
-              {" "}
-              <span className="del">−{row.removed}</span>
-            </>
-          )}
+          <LineCounts {...lineParts({ added: row.added, removed: row.removed ?? 0, created: row.created })} />
         </span>
       )}
       {links.length > 0 && (

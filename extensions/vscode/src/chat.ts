@@ -158,6 +158,8 @@ export class Chat {
   private commandsChanged = false;
   /** yusAgent (PR 3, étape 4) : « Rejeter » les modifications des cellules (`src/ya/reverts.ts`). */
   private readonly yaReverts = new Reverts(diffFiles);
+  /** yusAgent (ticket 48, PR C2) : les cellules qui tournaient quand l'utilisateur a arrêté le tour. */
+  private readonly yaStopping = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
   private readonly listeners = new Set<(message: ChatMessage) => void>();
 
@@ -312,6 +314,9 @@ export class Chat {
     const sessionId = this.session.sessionId;
     if (!sessionId || !this.busy) return;
     this.log.info("chat: stop requested");
+    // yusAgent (ticket 48, PR C2, retour 2 de Yusuf) : les cellules qui tournent, tuées par cet arrêt.
+    const live = this.live ?? this.sent;
+    for (const item of live?.items ?? []) if (item.kind === "tool" && (item.status === "running" || item.status === "pending")) this.yaStopping.add(item.id);
     this.agent.notify("session/cancel", { sessionId });
     // A turn the agent started answers no request: it ends here.
     if (this.live && this.live !== this.sent) this.end(this.live, "cancelled");
@@ -681,6 +686,7 @@ export class Chat {
     if (turn.state === "running") {
       delete turn.snapshotting; // yusAgent (ticket 43, PR 3b)
       turn.state = state;
+      if (state === "cancelled") this.yaMarkStopped(turn);
       if (state === "done") this.worked(turn);
       if (error) turn.error = error;
       this.dirtyHeads.add(turn.id);
@@ -699,6 +705,22 @@ export class Chat {
     if (!this.busy) this.requeue();
     this.next();
     this.changed();
+  }
+
+  /**
+   * yusAgent (ticket 48, PR C2, retour 2 de Yusuf) : une cellule qui tournait au Stop et finit en
+   * erreur (le pont rend le signal, `KeyboardInterrupt`) est arrêtée, pas en erreur : « stopped ».
+   * Une cellule déjà finie avant le Stop garde son état ; vu en direct seulement.
+   */
+  private yaMarkStopped(turn: Turn): void {
+    turn.items.forEach((item, at) => {
+      if (item.kind !== "tool" || !this.yaStopping.has(item.id) || item.declined) return;
+      if (item.status !== "failed" && !item.runs?.some((run) => run.exitCode !== null && run.exitCode !== 0)) return;
+      item.stopped = true;
+      this.dirtyItem(turn, at);
+      this.log.info(`chat: turn ${turn.id}: cell ${item.id} stopped by the user`);
+    });
+    this.yaStopping.clear();
   }
 
   /** How long a turn that began here worked, once done. */
