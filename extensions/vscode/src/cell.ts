@@ -15,8 +15,6 @@ const PREFIX = /(?:^|\W)([rRbBuUfF]|[rR][bBfF]|[bBfF][rR])$/;
 const EDIT = /\.replace\(|\.sub\(/;
 /** Python looking for files. */
 const PY_SEARCH = /\.r?glob\(|(?<![\w.])os\.(?:walk|listdir|scandir)\(|\.iterdir\(/;
-/** A command looking for files or in them. */
-const SH_SEARCH = /^(?:cd\s+\S+\s*&&\s*)?(?:rg|grep|egrep|fgrep|ag|ack|fd|find|ls|tree|git\s+grep|git\s+ls-files)\b/;
 /** What a backslash and the character after it read as. */
 const ESCAPES: Record<string, string> = { "\n": "", "\\": "\\", "'": "'", '"': '"', a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
 /** Kept lines shown on each side of a change; those further away fold into `…`. */
@@ -84,12 +82,11 @@ export function readCell(source: string): Cell {
     return diff ? { kind: "edit", files: [...writes], diff } : { kind: "edit", files: [...writes] };
   }
   if (viewed) return { kind: "view", files: [...views] };
-  const searches = (command: string | undefined) => command !== undefined && SH_SEARCH.test(command.trim());
-  const shell = commands.find((command) => !searches(command));
   // yusAgent (ticket 48, Q3) : une cellule qui lance des commandes se titre « Ran <commande> », même
-  // `ls`, `rg` ou `find` (Unharnessed la titrait « Searched ») ; la commande montrée reste la première
-  // qui ne cherche pas. « Searched » : la recherche en Python seulement (`glob`, `os.walk`…).
-  if (commands.length > 0) return withCommand({ kind: "shell", files: [] }, shell ?? commands[0]);
+  // `ls`, `rg` ou `find` (Unharnessed la titrait « Searched ») ; « Searched » : la recherche en Python
+  // seulement (`glob`, `os.walk`…). Contrôle de Yusuf du 13/12, point 5 : la commande montrée est la
+  // dernière de la cellule, comme le dernier run une fois les `bash()` connus (`cellOfRuns`).
+  if (commands.length > 0) return withCommand({ kind: "shell", files: [] }, [...commands].reverse().find((command) => command !== undefined));
   if (PY_SEARCH.test(code)) return { kind: "search", files: [] };
   if (read) return { kind: "read", files: [...reads] };
   return { kind: "python", files: [] };
@@ -110,8 +107,8 @@ export function awayDir(path: string, cwd: string, home: string): string | undef
 }
 
 function withCommand(cell: Cell, command: string | undefined): Cell {
-  const line = command?.trim().split("\n", 1)[0];
-  if (line) cell.command = line;
+  const whole = command?.trim();
+  if (whole) cell.command = whole;
   return cell;
 }
 

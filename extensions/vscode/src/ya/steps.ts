@@ -61,18 +61,33 @@ const PREFIX = /^(?:[A-Za-z_]\w*=\S*|sudo|env|time|exec|nohup)$/;
 /** Les lanceurs dont le programme est l'argument suivant. */
 const RUNNERS = new Set(["npx", "uvx", "pnpx", "bunx"]);
 
+/** Les segments de mise en place, sautés pour titrer une commande (contrôle de Yusuf du 13/12, point 5). */
+const SETUP = /^(?:cd|pushd|popd|export|source|\.|set|sleep|wait|true|:|echo)(?:\s|$)/;
+/** Les interpréteurs dont un fichier en premier argument titre la commande (`python3 test_calc.py` : test_calc.py). */
+const INTERPRETERS = /^(?:python[\d.]*|node|bash|sh|ruby|deno|bun)$/;
+
 /**
- * Le programme d'une commande, sans son chemin : `pytest` pour `cd src && FOO=1 pytest -q`,
- * `pytest` pour `python -m pytest`, `vitest` pour `npx vitest`.
+ * Le programme d'une commande, sans son chemin (contrôle de Yusuf du 13/12, point 5) :
+ * - le dernier segment (séparé par `;`, `&&`, `||` ou un retour à la ligne) qui n'est pas de la mise
+ *   en place (`cd`, `export`, `sleep`, `echo`…) ; rien que de la mise en place : le premier ;
+ * - dans un pipe, le premier programme (`pytest | tail` : pytest) ;
+ * - sans les préfixes `sudo`, `env`, `time`, `VAR=` ; `python -m X`, `npx X`, `uv run X` : X ;
+ * - un interpréteur suivi d'un fichier : le fichier (`bash scripts/run.sh` : run.sh) ; suivi d'une
+ *   option (`python3 -c …`), l'interpréteur.
  */
 export function program(command: string): string {
-  const segments = command.split(/&&|\|\||;|\|/).map((part) => part.trim()).filter(Boolean);
-  const segment = segments.find((part) => !/^(?:cd|pushd|export|source|\.)\s/.test(part)) ?? segments[0] ?? command;
-  const words = segment.split(/\s+/).filter((word) => !PREFIX.test(word));
+  const segments = command.split(/&&|\|\||;|\n/).map((part) => part.trim()).filter(Boolean);
+  const segment = [...segments].reverse().find((part) => !SETUP.test(part)) ?? segments[0] ?? command;
+  const words = (segment.split("|")[0] ?? segment).split(/\s+/).filter((word) => word && !PREFIX.test(word));
+  const head = base(words[0] ?? "");
   let at = 0;
-  if (/^python[\d.]*$/.test(base(words[0] ?? "")) && words[1] === "-m" && words[2]) at = 2;
-  else if (RUNNERS.has(base(words[0] ?? "")) && words[1]) at = 1;
-  else if (base(words[0] ?? "") === "uv" && words[1] === "run" && words[2]) at = 2;
+  if (/^python[\d.]*$/.test(head) && words[1] === "-m" && words[2]) at = 2;
+  else if (RUNNERS.has(head) && words[1]) at = 1;
+  else if (head === "uv" && words[1] === "run" && words[2]) at = 2;
+  else if (INTERPRETERS.test(head)) {
+    const file = (head === "deno" || head === "bun") && words[1] === "run" ? 2 : 1;
+    if (words[file] && !words[file].startsWith("-") && (head !== "bun" || /[./]/.test(words[file]))) at = file;
+  }
   return base((words[at] ?? command).replace(/^["']|["']$/g, ""));
 }
 

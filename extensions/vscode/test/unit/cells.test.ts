@@ -87,7 +87,8 @@ test("fragments et fileEdits : un bloc par fichier, chemin relatif au dossier, f
 test("cellOfEdits et cellOfRuns : les vraies données remplacent la supposition", () => {
   const guessed = readCell("await bash('make')");
   const runs = [{ command: "make all\nmake check", exitCode: 2, output: "" }];
-  assert.deepEqual(cellOfRuns(guessed, runs), { kind: "shell", files: [], command: "make all" });
+  // Contrôle de Yusuf du 13/12, point 5 : la commande entière (le titre prend son dernier segment).
+  assert.deepEqual(cellOfRuns(guessed, runs), { kind: "shell", files: [], command: "make all\nmake check" });
   assert.deepEqual(cellOfRuns({ kind: "python", files: [] }, runs).kind, "shell");
   assert.deepEqual(cellOfRuns({ kind: "edit", files: ["a"] }, runs), { kind: "edit", files: ["a"] }, "une édition reste une édition");
   const edits = fileEdits(fragments([{ type: "diff", path: "/w/n.txt", newText: "a\n" }]), "/w");
