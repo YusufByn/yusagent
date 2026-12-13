@@ -1106,15 +1106,18 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "ticket 48 (PR B) : en-tête de 48 px : orbe de 22 px, « yusAgent » en Geist (panneau d'au moins 381 px), bascule Simple / Details, puis History, Providers, Settings, New conversation (Q2), rien hors du panneau",
+    "ticket 48 (PR B, PR logo) : en-tête de 48 px : logo de 26 px, « yusAgent » en Geist à 8 px du logo (panneau d'au moins 381 px), bascule Simple / Details, puis History, Providers, Settings, New conversation (Q2), rien hors du panneau",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
       const [head] = await look({ selector: "header.topbar" });
       assert.ok(Math.abs(head.rect.height - 48) <= 1, `en-tête de ${head.rect.height} px (48)`);
-      const [orb] = await look({ selector: ".topbar .ya-head-orb" });
-      assert.ok(Math.abs(orb.rect.width - 22) <= 1 && Math.abs(orb.rect.height - 22) <= 1, `orbe de ${orb.rect.width}×${orb.rect.height} px (22)`);
+      // PR logo : le logo validé (docs/design/logo) remplace l'orbe de PR B.
+      assert.equal((await lookNow({ selector: ".ya-head-orb" })).length, 0, "plus d'orbe dans l'en-tête");
+      const [orb] = await look({ selector: ".topbar svg.ya-logo" });
+      await assertScaled(orb.rect.width, 26, "logo, largeur (26 px de la maquette)", 0.5);
+      await assertScaled(orb.rect.height, 26, "logo, hauteur (26 px de la maquette)", 0.5);
       // Panneau étroit : sous 381 px, le nom s'efface ; sous 301 px, icônes de 28 px (`ya-screen.css`).
       const width = (await probe())!.viewport.width;
       let before = orb.rect.right;
@@ -1123,7 +1126,8 @@ const tests: [string, () => Promise<void>][] = [
         assert.match(name.style["font-family"], /^"?Geist"?(,|$)/, `« yusAgent » en Geist : ${name.style["font-family"]}`);
         await assertScaled(name.style["font-size"], 14.5, "« yusAgent » (14,5 px de la maquette)");
         assert.equal(name.style["font-weight"], "600", "« yusAgent » gras");
-        assert.ok(orb.rect.right <= name.rect.left, "orbe, puis nom");
+        assert.ok(orb.rect.right <= name.rect.left, "logo, puis nom");
+        await assertScaled(name.rect.left - orb.rect.right, 8, "écart entre le logo et le nom (8 px à 26 px, docs/design/logo/README.md)", 0.5);
         before = name.rect.right;
       } else {
         assert.equal((await lookNow({ selector: ".topbar .wordmark" })).length, 0, `panneau de ${width} px : le nom s'efface`);
@@ -1135,7 +1139,7 @@ const tests: [string, () => Promise<void>][] = [
       assert.equal(simple.content, "Simple", "Simple choisi par défaut");
       assert.equal(details.content, "Details", "Details à la demande");
       assert.ok(before <= view.rect.left, "puis la bascule");
-      assert.ok(orb.rect.left >= 0, "orbe dans le panneau");
+      assert.ok(orb.rect.left >= 0, "logo dans le panneau");
       let left = view.rect.right;
       for (const label of ["History", "Providers", "Settings", "New conversation"]) {
         const [icon] = await look({ selector: `.topbar button[aria-label="${label}"]` });
@@ -1143,6 +1147,38 @@ const tests: [string, () => Promise<void>][] = [
         assert.ok(icon.rect.left >= left - 0.5, `${label} à droite de ce qui le précède`);
         assert.ok(icon.rect.right <= width, `${label} dans le panneau (bord droit à ${icon.rect.right.toFixed(0)} px sur ${width})`);
         left = icon.rect.right;
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR logo) : logo complet à 26 px (lune verte, trois étoiles), fixe, aux mêmes couleurs en sombre et en clair",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const PAINT = ["fill", "stroke", "opacity", "fill-opacity", "stroke-opacity", "animation-name"];
+      const SHAPES = ".topbar svg.ya-logo ellipse, .topbar svg.ya-logo circle, .topbar svg.ya-logo path";
+      try {
+        const seen: Record<string, Record<string, string>[]> = {};
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [svg] = await look({ selector: ".topbar svg.ya-logo", style: ["animation-name"] });
+          assert.equal(svg.style["animation-name"], "none", `${theme} : logo fixe (Q-L1)`);
+          // Logo complet : anneau, orbe, reflet, deux yeux, deux joues, deux lunes, trois étoiles.
+          seen[theme] = (await look({ selector: SHAPES, style: PAINT }, 12)).map((item) => item.style);
+          assert.equal(seen[theme].length, 12, `${theme} : les 12 formes du logo complet`);
+          const fills = seen[theme].map((style) => style.fill);
+          assert.equal(fills.filter((fill) => fill === "rgb(134, 211, 163)").length, 1, `${theme} : la lune verte (#86D3A3)`);
+          assert.equal(fills.filter((fill) => fill === "rgb(232, 194, 122)").length, 3, `${theme} : trois étoiles (#E8C27A)`);
+          assert.equal(fills.filter((fill) => fill === "rgb(157, 184, 255)").length, 1, `${theme} : la lune bleue (#9DB8FF)`);
+          assert.ok(seen[theme].every((style) => style["animation-name"] === "none"), `${theme} : aucune forme animée`);
+        }
+        assert.deepEqual(seen.light, seen.dark, "couleurs du logo identiques en sombre et en clair (couleurs fixes)");
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
       }
     },
   ],
