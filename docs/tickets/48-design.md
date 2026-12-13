@@ -1480,3 +1480,27 @@ Référence : `docs/design/logo/animations.html`, le prototype de Yusuf (mêmes 
 - `Chat.tsx` (Simple) et `ya-details.tsx` (Details) : les textes de la réponse finale dans `AnswerBlock`, sous les étapes et au-dessus de `FileRows`.
 
 **Premier run du code** (run 49148557992, commit `1d2257fbc`) : tests unitaires 147/147, vrai binaire 22/22, e2e factice 73/75. Les deux échecs viennent des tests : le nom de l'en-tête est masqué dans le panneau de la CI (moins de 381 px), et son style se lit maintenant sans filtre de visibilité ; en Simple, le texte entre deux étapes est replié avec elles, et le test ne le cherche plus qu'en Details.
+
+**Run du correctif** (run 49148946761, commit `cd4ec2b6f`) : vert. Tests unitaires 147/147, e2e factice 75/75, vrai binaire 22/22.
+
+### 18.5 Contrôle de Yusuf : mise en page « bulle 2b » (13/12)
+
+Retour : le logo et « yusAgent » au-dessus des étapes sont trop loin de la réponse ; on ne comprend pas que la bulle est la sienne. Mise en page choisie par Yusuf sur prototype : `docs/design/logo/bulle.html`, panneau « 2b. Étoiles » (commité avec la PR, référence de design).
+
+1. Plus de ligne « logo + yusAgent » au-dessus des étapes : les étapes suivent directement la bulle de l'utilisateur.
+2. Réponse façon messagerie : le logo à 32 px de la maquette (logo complet) dans une colonne à gauche, aligné en haut ; à sa droite, « yusAgent » (Geist 600), puis la bulle en dessous.
+3. Bulle : la surface en verre actuelle, avec une teinte de bleu et une bordure bleutée ; coins de 4 px en haut à gauche (côté logo), 16 px ailleurs. Sur son bord : deux petites étoiles dorées (#E8C27A, 9 et 6 px, en haut à droite) et la lune verte (#86D3A3, 7 px, en bas à droite), fixes et décoratives. Largeur jusqu'à 100 % moins la colonne du logo, blocs de code compris.
+4. Pendant le tour : la ligne logo animé + « yusAgent » se place après la dernière étape et la suit. Quand le texte final arrive, la bulle s'affiche sous le nom. Les états animés et la conversation vide ne changent pas.
+5. Rangées de fichier : sous la bulle, alignées sur elle. Texte entre deux étapes : inchangé, sans bulle.
+
+**Plan** :
+- `AgentReply` (`ya-agent.tsx`) : une grille, avec la colonne du logo (32 px) et la colonne du nom (et des trois points), de la bulle et des rangées de fichier. Elle suit les étapes, en Simple comme en Details. La machine d'états du logo reste dans `TurnView`, pour qu'une bascule Simple / Details ne rejoue rien.
+- Teinte et bordure : les valeurs du panneau 2b. En sombre, le bleu du logo (#9DB8FF) à 7 % et sa bordure à 28 %. En clair, le prototype prend le bleu de travail (#2B45FF) à 5 %, avec une bordure à 22 %. Ce sont deux jetons, `--ya-answer-tint` et `--ya-answer-line`. La règle de verre partagée reste ; la bulle ajoute la teinte par-dessus `--ya-glass`.
+- Étoiles et lune : un groupe décoratif (`aria-hidden`), placé comme dans le prototype, en unités `--ya-u`.
+- Tests rouges (e2e) :
+  - pendant le tour, la ligne logo + nom suit la dernière étape ;
+  - logo de 32 px, nom à droite et en haut, du même style que l'en-tête ; bulle sous le nom, dans sa colonne ;
+  - plus de `.ya-agent` au-dessus des étapes ;
+  - bulle, en sombre et en clair, en Simple et en Details : ombre, bordure et flou de la saisie ; teinte puis verre ; bordure bleutée ; coins 4 / 16 / 16 / 16 ; étoiles (9 et 6 px, dorées) et lune (7 px, verte) sur le bord ;
+  - étapes juste sous la bulle de l'utilisateur ; fichiers sous la bulle, alignés sur elle ;
+  - bloc de code : la bulle va jusqu'au bord, moins la colonne du logo.
