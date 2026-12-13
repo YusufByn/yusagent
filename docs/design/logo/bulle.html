@@ -1,0 +1,120 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Bulle de yusAgent : styles</title><style>
+:root{--bg:#181818;--ink:#ECEDEF;--mute:#A3A6AD;--faint:#80838B;--line:rgba(255,255,255,.10);--soft:rgba(255,255,255,.05);--glass:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));--shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 32px rgba(0,0,0,.45);--tint:rgba(157,184,255,.07);--tintb:rgba(157,184,255,.28);--well:rgba(0,0,0,.3)}
+body.light{--bg:#F3F3F3;--ink:#0E0E10;--mute:#5F6067;--faint:#6B6C72;--line:#E4E4E7;--soft:#FFFFFF;--glass:#FFFFFF;--shadow:0 1px 2px rgba(14,14,16,.04),0 10px 28px rgba(14,14,16,.08);--tint:rgba(43,69,255,.05);--tintb:rgba(43,69,255,.22);--well:#F4F4F5}
+body{margin:0;background:#0d0d0e;font:13px Inter,system-ui,sans-serif;color:var(--ink)} body.light{background:#dcdce0}
+header{padding:18px 24px;display:flex;gap:14px;align-items:center;color:#ccc} body.light header{color:#222}
+button{font:inherit;padding:5px 10px;border-radius:8px;border:1px solid #555;background:transparent;color:inherit;cursor:pointer}
+.wrap{display:flex;gap:24px;padding:0 24px 24px;align-items:flex-start}
+.col0 h2{font-size:13px;margin:0 0 4px;color:#ddd} body.light .col0 h2{color:#111}
+.col0 p{margin:0 0 10px;font-size:12px;color:#999;max-width:380px}
+.panel{width:380px;background:var(--bg);border-radius:12px;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+.user{align-self:flex-end;max-width:86%;background:var(--soft);border:1px solid var(--line);border-radius:14px 14px 4px 14px;padding:9px 12px;line-height:1.45}
+.steps{display:flex;flex-direction:column}
+.st{display:flex;gap:8px;align-items:center;min-height:25px;font:12px "JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--ink)}
+.st .ic{width:14px;color:var(--faint);font-size:10px} .st .d{color:var(--faint);margin-left:auto} .st.err .ic,.st.err .d{color:#FF8A7A}
+.a{color:#86D3A3;font-weight:500} .r{color:#FF8A7A;font-weight:500}
+.who{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;letter-spacing:-.01em;margin-bottom:-6px}
+.who svg{width:28px;height:28px;overflow:visible}
+.ans{background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:4px 16px 16px 16px;padding:11px 14px;line-height:1.65}
+.ans.tint{background:linear-gradient(var(--tint),var(--tint)),var(--glass);border-color:var(--tintb)}
+code{font:12px "JetBrains Mono",monospace;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:0 4px}
+.row2{display:flex;gap:10px;align-items:flex-start} .av svg{width:32px;height:32px;overflow:visible}
+.row2 .col{display:flex;flex-direction:column;gap:4px;flex:1} .name{font-weight:600;font-size:13px}
+
+.ans{position:relative}
+.halo{background:radial-gradient(120% 140% at 0% 0%,rgba(157,184,255,.20),rgba(180,194,230,.06) 55%,rgba(255,255,255,.02)),var(--glass);border-color:rgba(157,184,255,.35);box-shadow:var(--shadow),0 0 24px rgba(157,184,255,.16)}
+body.light .halo{background:radial-gradient(120% 140% at 0% 0%,rgba(43,69,255,.09),rgba(43,69,255,.02) 60%,#fff);border-color:rgba(43,69,255,.25);box-shadow:var(--shadow),0 0 20px rgba(43,69,255,.08)}
+.stars{background:linear-gradient(var(--tint),var(--tint)),var(--glass);border-color:var(--tintb)}
+.sp{position:absolute;width:9px;height:9px}.sp.s1{top:-4px;right:14px}.sp.s2{top:6px;right:-4px;width:6px;height:6px}
+.moonb{position:absolute;bottom:-4px;right:22px;width:7px;height:7px;border-radius:50%;background:#86D3A3}
+.ring{border:1px solid transparent;background:linear-gradient(rgba(157,184,255,.06),rgba(157,184,255,.06)) padding-box,linear-gradient(var(--bg),var(--bg)) padding-box,linear-gradient(120deg,#9DB8FF,#B4C2E6 45%,#86D3A3) border-box}
+body.light .ring{background:linear-gradient(rgba(43,69,255,.04),rgba(43,69,255,.04)) padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(120deg,#2B45FF,#A9B2C6 45%,#00874B) border-box}
+</style></head><body><header><b>Bulle de yusAgent : styles (prototype)</b><button onclick="document.body.classList.toggle('light')">Sombre / clair</button></header><div class="wrap" style="flex-wrap:wrap"><div class="col0"><h2>2a. Halo de l'orbe</h2><p>Dégradé doux partant du coin du logo, comme la lumière de l'orbe, et un léger halo bleu.</p><div class="panel"><div class="user">Lance le test, corrige calc.py, relance, puis résume.</div><div class="steps">
+<div class="st err"><span class="ic">&gt;_</span><span class="cmd">$ sleep 8; python3 test_calc.py</span><span class="d">exit 1 · 8 s</span></div>
+<div class="st"><span class="ic">✎</span><span class="cmd">edit calc.py</span><span class="d"><b class="a">+1</b> <b class="r">−1</b></span></div>
+<div class="st"><span class="ic">&gt;_</span><span class="cmd">$ python3 test_calc.py</span><span class="d">&lt;1 s</span></div>
+</div><div class="row2"><div class="av"><svg viewBox="0 0 100 100" aria-hidden="true">
+<defs><radialGradient id="GX0" cx="34%" cy="30%" r="78%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".2" stop-color="#ECF0FF"/><stop offset=".6" stop-color="#B4C2E6"/><stop offset="1" stop-color="#6A7AA6"/></radialGradient></defs>
+<g class="body">
+<ellipse cx="50" cy="56" rx="44" ry="15" fill="none" stroke="#9DB8FF" stroke-opacity=".45" stroke-width="2.5" transform="rotate(-18 50 56)"/>
+<circle cx="46" cy="57" r="27" fill="url(#GX0)"/>
+<ellipse cx="36" cy="41" rx="7" ry="3.8" fill="#FFFFFF" opacity=".6" transform="rotate(-28 36 41)"/>
+<ellipse class="eye eye-l" cx="37" cy="58" rx="4" ry="6" fill="#0B0C0E"/><ellipse class="eye eye-r" cx="55" cy="58" rx="4" ry="6" fill="#0B0C0E"/>
+<ellipse class="cheek" cx="30" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/><ellipse class="cheek" cx="62" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/>
+
+<circle class="moon-g" cx="17" cy="78" r="4.5" fill="#86D3A3"/>
+</g>
+<g class="moon-b"><circle cx="83" cy="37" r="7.5" fill="#9DB8FF"/></g>
+<g class="stars">
+<path class="star" transform="translate(16 20) scale(0.55)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(86 82) scale(0.45)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(64 14) scale(0.35)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+</g>
+
+</svg></div><div class="col"><span class="name">yusAgent</span><div class="ans halo">Le premier test a échoué car <code>add</code> soustrayait au lieu d'additionner. J'ai corrigé <code>calc.py</code> et le test réussit maintenant.</div></div></div></div></div><div class="col0"><h2>2b. Étoiles</h2><p>Bulle teintée, avec deux petites étoiles dorées et la lune verte posées sur le bord, comme autour du logo.</p><div class="panel"><div class="user">Lance le test, corrige calc.py, relance, puis résume.</div><div class="steps">
+<div class="st err"><span class="ic">&gt;_</span><span class="cmd">$ sleep 8; python3 test_calc.py</span><span class="d">exit 1 · 8 s</span></div>
+<div class="st"><span class="ic">✎</span><span class="cmd">edit calc.py</span><span class="d"><b class="a">+1</b> <b class="r">−1</b></span></div>
+<div class="st"><span class="ic">&gt;_</span><span class="cmd">$ python3 test_calc.py</span><span class="d">&lt;1 s</span></div>
+</div><div class="row2"><div class="av"><svg viewBox="0 0 100 100" aria-hidden="true">
+<defs><radialGradient id="GX1" cx="34%" cy="30%" r="78%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".2" stop-color="#ECF0FF"/><stop offset=".6" stop-color="#B4C2E6"/><stop offset="1" stop-color="#6A7AA6"/></radialGradient></defs>
+<g class="body">
+<ellipse cx="50" cy="56" rx="44" ry="15" fill="none" stroke="#9DB8FF" stroke-opacity=".45" stroke-width="2.5" transform="rotate(-18 50 56)"/>
+<circle cx="46" cy="57" r="27" fill="url(#GX1)"/>
+<ellipse cx="36" cy="41" rx="7" ry="3.8" fill="#FFFFFF" opacity=".6" transform="rotate(-28 36 41)"/>
+<ellipse class="eye eye-l" cx="37" cy="58" rx="4" ry="6" fill="#0B0C0E"/><ellipse class="eye eye-r" cx="55" cy="58" rx="4" ry="6" fill="#0B0C0E"/>
+<ellipse class="cheek" cx="30" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/><ellipse class="cheek" cx="62" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/>
+
+<circle class="moon-g" cx="17" cy="78" r="4.5" fill="#86D3A3"/>
+</g>
+<g class="moon-b"><circle cx="83" cy="37" r="7.5" fill="#9DB8FF"/></g>
+<g class="stars">
+<path class="star" transform="translate(16 20) scale(0.55)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(86 82) scale(0.45)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(64 14) scale(0.35)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+</g>
+
+</svg></div><div class="col"><span class="name">yusAgent</span><div class="ans stars"><svg class="sp s1" viewBox="-10 -10 20 20"><path d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/></svg><svg class="sp s2" viewBox="-10 -10 20 20"><path d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/></svg><i class="moonb"></i>Le premier test a échoué car <code>add</code> soustrayait au lieu d'additionner. J'ai corrigé <code>calc.py</code> et le test réussit maintenant.</div></div></div></div></div><div class="col0"><h2>2c. Anneau</h2><p>Bordure en dégradé bleu, lavande puis vert : les couleurs de l'anneau et des deux lunes.</p><div class="panel"><div class="user">Lance le test, corrige calc.py, relance, puis résume.</div><div class="steps">
+<div class="st err"><span class="ic">&gt;_</span><span class="cmd">$ sleep 8; python3 test_calc.py</span><span class="d">exit 1 · 8 s</span></div>
+<div class="st"><span class="ic">✎</span><span class="cmd">edit calc.py</span><span class="d"><b class="a">+1</b> <b class="r">−1</b></span></div>
+<div class="st"><span class="ic">&gt;_</span><span class="cmd">$ python3 test_calc.py</span><span class="d">&lt;1 s</span></div>
+</div><div class="row2"><div class="av"><svg viewBox="0 0 100 100" aria-hidden="true">
+<defs><radialGradient id="GX2" cx="34%" cy="30%" r="78%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".2" stop-color="#ECF0FF"/><stop offset=".6" stop-color="#B4C2E6"/><stop offset="1" stop-color="#6A7AA6"/></radialGradient></defs>
+<g class="body">
+<ellipse cx="50" cy="56" rx="44" ry="15" fill="none" stroke="#9DB8FF" stroke-opacity=".45" stroke-width="2.5" transform="rotate(-18 50 56)"/>
+<circle cx="46" cy="57" r="27" fill="url(#GX2)"/>
+<ellipse cx="36" cy="41" rx="7" ry="3.8" fill="#FFFFFF" opacity=".6" transform="rotate(-28 36 41)"/>
+<ellipse class="eye eye-l" cx="37" cy="58" rx="4" ry="6" fill="#0B0C0E"/><ellipse class="eye eye-r" cx="55" cy="58" rx="4" ry="6" fill="#0B0C0E"/>
+<ellipse class="cheek" cx="30" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/><ellipse class="cheek" cx="62" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/>
+
+<circle class="moon-g" cx="17" cy="78" r="4.5" fill="#86D3A3"/>
+</g>
+<g class="moon-b"><circle cx="83" cy="37" r="7.5" fill="#9DB8FF"/></g>
+<g class="stars">
+<path class="star" transform="translate(16 20) scale(0.55)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(86 82) scale(0.45)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(64 14) scale(0.35)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+</g>
+
+</svg></div><div class="col"><span class="name">yusAgent</span><div class="ans ring">Le premier test a échoué car <code>add</code> soustrayait au lieu d'additionner. J'ai corrigé <code>calc.py</code> et le test réussit maintenant.</div></div></div></div></div><div class="col0"><h2>2 (pour comparer)</h2><p>La variante 2 d'avant, simple teinte bleue.</p><div class="panel"><div class="user">Lance le test, corrige calc.py, relance, puis résume.</div><div class="steps">
+<div class="st err"><span class="ic">&gt;_</span><span class="cmd">$ sleep 8; python3 test_calc.py</span><span class="d">exit 1 · 8 s</span></div>
+<div class="st"><span class="ic">✎</span><span class="cmd">edit calc.py</span><span class="d"><b class="a">+1</b> <b class="r">−1</b></span></div>
+<div class="st"><span class="ic">&gt;_</span><span class="cmd">$ python3 test_calc.py</span><span class="d">&lt;1 s</span></div>
+</div><div class="row2"><div class="av"><svg viewBox="0 0 100 100" aria-hidden="true">
+<defs><radialGradient id="GX3" cx="34%" cy="30%" r="78%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".2" stop-color="#ECF0FF"/><stop offset=".6" stop-color="#B4C2E6"/><stop offset="1" stop-color="#6A7AA6"/></radialGradient></defs>
+<g class="body">
+<ellipse cx="50" cy="56" rx="44" ry="15" fill="none" stroke="#9DB8FF" stroke-opacity=".45" stroke-width="2.5" transform="rotate(-18 50 56)"/>
+<circle cx="46" cy="57" r="27" fill="url(#GX3)"/>
+<ellipse cx="36" cy="41" rx="7" ry="3.8" fill="#FFFFFF" opacity=".6" transform="rotate(-28 36 41)"/>
+<ellipse class="eye eye-l" cx="37" cy="58" rx="4" ry="6" fill="#0B0C0E"/><ellipse class="eye eye-r" cx="55" cy="58" rx="4" ry="6" fill="#0B0C0E"/>
+<ellipse class="cheek" cx="30" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/><ellipse class="cheek" cx="62" cy="67" rx="5" ry="2.8" fill="#FF9EB0" opacity=".8"/>
+
+<circle class="moon-g" cx="17" cy="78" r="4.5" fill="#86D3A3"/>
+</g>
+<g class="moon-b"><circle cx="83" cy="37" r="7.5" fill="#9DB8FF"/></g>
+<g class="stars">
+<path class="star" transform="translate(16 20) scale(0.55)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(86 82) scale(0.45)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+<path class="star" transform="translate(64 14) scale(0.35)" d="M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z" fill="#E8C27A"/>
+</g>
+
+</svg></div><div class="col"><span class="name">yusAgent</span><div class="ans tint">Le premier test a échoué car <code>add</code> soustrayait au lieu d'additionner. J'ai corrigé <code>calc.py</code> et le test réussit maintenant.</div></div></div></div></div></div></body></html>

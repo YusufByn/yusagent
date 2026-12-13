@@ -85,6 +85,23 @@ async function look(request: ProbeLook, min = 1): Promise<Look["items"]> {
   }, `${min} « ${request.selector}${request.text ? ` ${request.text}` : ""} » à l'écran`, 10_000);
 }
 /** Ticket 48 (PR B) : les éléments affichés d'une demande, tout de suite, sans attendre (pour « aucun »). */
+/**
+ * Ticket 48 (PR logo, animé) : tous les éléments d'une demande, même sous 1 px (`onScreen`, `ya-probe.ts`) :
+ * des yeux fermés sur un logo de 18 px font 0,3 px de haut.
+ */
+async function lookAll(request: ProbeLook, min = 1): Promise<Look["items"]> {
+  return waitFor(async () => {
+    const items = (await probeInput({ look: [request] }))?.looks?.[0]?.items ?? [];
+    return items.length >= min ? items : undefined;
+  }, `${min} « ${request.selector} » dans la page`, 10_000);
+}
+/** Ticket 48 (PR logo, animé) : le logo qui ouvre la réponse de l'agent, dans le fil. */
+const TURN_LOGO = ".turn .ya-reply svg.ya-logo";
+/** L'échelle verticale d'une transformation calculée (`matrix(a, b, c, d, e, f)`), 1 sans transformation. */
+function scaleY(transform: string): number {
+  const match = /^matrix\(([^)]+)\)$/.exec(transform);
+  return match ? Math.hypot(...match[1].split(",").slice(2, 4).map(Number)) : 1;
+}
 async function lookNow(request: ProbeLook): Promise<Look["items"]> {
   return (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
 }
@@ -1106,15 +1123,18 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "ticket 48 (PR B) : en-tête de 48 px : orbe de 22 px, « yusAgent » en Geist (panneau d'au moins 381 px), bascule Simple / Details, puis History, Providers, Settings, New conversation (Q2), rien hors du panneau",
+    "ticket 48 (PR B, PR logo) : en-tête de 48 px : logo de 26 px, « yusAgent » en Geist à 8 px du logo (panneau d'au moins 381 px), bascule Simple / Details, puis History, Providers, Settings, New conversation (Q2), rien hors du panneau",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
       const [head] = await look({ selector: "header.topbar" });
       assert.ok(Math.abs(head.rect.height - 48) <= 1, `en-tête de ${head.rect.height} px (48)`);
-      const [orb] = await look({ selector: ".topbar .ya-head-orb" });
-      assert.ok(Math.abs(orb.rect.width - 22) <= 1 && Math.abs(orb.rect.height - 22) <= 1, `orbe de ${orb.rect.width}×${orb.rect.height} px (22)`);
+      // PR logo : le logo validé (docs/design/logo) remplace l'orbe de PR B.
+      assert.equal((await lookNow({ selector: ".ya-head-orb" })).length, 0, "plus d'orbe dans l'en-tête");
+      const [orb] = await look({ selector: ".topbar svg.ya-logo" });
+      await assertScaled(orb.rect.width, 26, "logo, largeur (26 px de la maquette)", 0.5);
+      await assertScaled(orb.rect.height, 26, "logo, hauteur (26 px de la maquette)", 0.5);
       // Panneau étroit : sous 381 px, le nom s'efface ; sous 301 px, icônes de 28 px (`ya-screen.css`).
       const width = (await probe())!.viewport.width;
       let before = orb.rect.right;
@@ -1123,7 +1143,8 @@ const tests: [string, () => Promise<void>][] = [
         assert.match(name.style["font-family"], /^"?Geist"?(,|$)/, `« yusAgent » en Geist : ${name.style["font-family"]}`);
         await assertScaled(name.style["font-size"], 14.5, "« yusAgent » (14,5 px de la maquette)");
         assert.equal(name.style["font-weight"], "600", "« yusAgent » gras");
-        assert.ok(orb.rect.right <= name.rect.left, "orbe, puis nom");
+        assert.ok(orb.rect.right <= name.rect.left, "logo, puis nom");
+        await assertScaled(name.rect.left - orb.rect.right, 8, "écart entre le logo et le nom (8 px à 26 px, docs/design/logo/README.md)", 0.5);
         before = name.rect.right;
       } else {
         assert.equal((await lookNow({ selector: ".topbar .wordmark" })).length, 0, `panneau de ${width} px : le nom s'efface`);
@@ -1135,7 +1156,7 @@ const tests: [string, () => Promise<void>][] = [
       assert.equal(simple.content, "Simple", "Simple choisi par défaut");
       assert.equal(details.content, "Details", "Details à la demande");
       assert.ok(before <= view.rect.left, "puis la bascule");
-      assert.ok(orb.rect.left >= 0, "orbe dans le panneau");
+      assert.ok(orb.rect.left >= 0, "logo dans le panneau");
       let left = view.rect.right;
       for (const label of ["History", "Providers", "Settings", "New conversation"]) {
         const [icon] = await look({ selector: `.topbar button[aria-label="${label}"]` });
@@ -1144,6 +1165,280 @@ const tests: [string, () => Promise<void>][] = [
         assert.ok(icon.rect.right <= width, `${label} dans le panneau (bord droit à ${icon.rect.right.toFixed(0)} px sur ${width})`);
         left = icon.rect.right;
       }
+    },
+  ],
+  [
+    "ticket 48 (PR logo) : logo complet à 26 px (lune verte, trois étoiles), fixe, aux mêmes couleurs en sombre et en clair",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const PAINT = ["fill", "stroke", "opacity", "fill-opacity", "stroke-opacity", "animation-name"];
+      const SHAPES = ".topbar svg.ya-logo ellipse, .topbar svg.ya-logo circle, .topbar svg.ya-logo path";
+      try {
+        const seen: Record<string, Record<string, string>[]> = {};
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [svg] = await look({ selector: ".topbar svg.ya-logo", style: ["animation-name"] });
+          assert.equal(svg.style["animation-name"], "none", `${theme} : logo fixe (Q-L1)`);
+          // Logo complet : anneau, orbe, reflet, deux yeux, deux joues, deux lunes, trois étoiles.
+          seen[theme] = (await look({ selector: SHAPES, style: PAINT }, 12)).map((item) => item.style);
+          assert.equal(seen[theme].length, 12, `${theme} : les 12 formes du logo complet`);
+          const fills = seen[theme].map((style) => style.fill);
+          assert.equal(fills.filter((fill) => fill === "rgb(134, 211, 163)").length, 1, `${theme} : la lune verte (#86D3A3)`);
+          assert.equal(fills.filter((fill) => fill === "rgb(232, 194, 122)").length, 3, `${theme} : trois étoiles (#E8C27A)`);
+          assert.equal(fills.filter((fill) => fill === "rgb(157, 184, 255)").length, 1, `${theme} : la lune bleue (#9DB8FF)`);
+          assert.ok(seen[theme].every((style) => style["animation-name"] === "none"), `${theme} : aucune forme animée`);
+        }
+        assert.deepEqual(seen.light, seen.dark, "couleurs du logo identiques en sombre et en clair (couleurs fixes)");
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé ; bulle 2b) : pendant le tour, logo (32 px, complet) + « yusAgent » après la dernière étape : travail (il flotte, la lune bleue tourne, les étoiles scintillent), puis yeux fermés après Stop",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      try {
+        const [logo] = await look({ selector: `${TURN_LOGO}.is-work` });
+        await assertScaled(logo.rect.width, 32, "logo du fil (32 px de la maquette)", 0.5);
+        const [step] = await look({ selector: ".turn ol.ya-steps" });
+        const [name] = await look({ selector: ".turn .ya-reply .wordmark" });
+        assert.ok(logo.rect.top >= step.rect.bottom - 0.5, "la ligne de l'agent suit la dernière étape");
+        assert.ok(name.rect.left >= logo.rect.right, "le nom à droite du logo");
+        const stars = await lookAll({ selector: `${TURN_LOGO}.is-work .ya-logo-star`, style: ["animation-name"] }, 3);
+        assert.equal(stars.length, 3, "logo complet à 20 px et plus : trois étoiles");
+        assert.ok(stars.every((star) => /ya-logo-twinkle/.test(star.style["animation-name"])), "les étoiles scintillent");
+        assert.equal((await lookNow({ selector: ".working-line .orb" })).length, 0, "plus de bouche-trou ya-orb");
+        const [body] = await look({ selector: `${TURN_LOGO}.is-work .ya-logo-body`, style: ["animation-name", "animation-iteration-count"] });
+        assert.match(body.style["animation-name"], /ya-logo-bob/, "il flotte");
+        assert.equal(body.style["animation-iteration-count"], "infinite", "en boucle");
+        const [moon] = await look({ selector: `${TURN_LOGO}.is-work .ya-logo-moon-b`, style: ["animation-name"] });
+        assert.match(moon.style["animation-name"], /ya-logo-orbit/, "la lune bleue tourne");
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      await look({ selector: `${TURN_LOGO}.is-stopped` });
+      const eyes = await lookAll({ selector: `${TURN_LOGO}.is-stopped .ya-logo-eye`, style: ["transform", "animation-name"] }, 2);
+      for (const eye of eyes) {
+        assert.ok(scaleY(eye.style.transform) < 0.5, `Arrêté : yeux fermés (${eye.style.transform})`);
+        assert.equal(eye.style["animation-name"], "none", "Arrêté : fixe");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR logo, bulle 2b) : réponse façon messagerie : logo de 32 px dans sa colonne, aligné en haut ; à sa droite « yusAgent » (style du nom de l'en-tête), puis la bulle",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "bonjour", images: [] });
+      await idle();
+      const [logo] = await look({ selector: TURN_LOGO });
+      await assertScaled(logo.rect.width, 32, "logo de la réponse (32 px de la maquette)", 0.5);
+      const STYLE = ["font-family", "font-size", "font-weight", "letter-spacing", "color"];
+      const [name] = await look({ selector: ".turn .ya-reply .wordmark", style: STYLE });
+      // Le nom de l'en-tête s'efface sous 381 px (panneau de la CI) : son style se lit quand même.
+      const [head] = await lookAll({ selector: ".topbar .wordmark", style: STYLE });
+      assert.equal(name.content, "yusAgent");
+      assert.deepEqual(name.style, head.style, "même style que le nom de l'en-tête (Geist 600)");
+      assert.ok(name.rect.left >= logo.rect.right, "le nom à droite du logo");
+      assert.ok(Math.abs(name.rect.top - logo.rect.top) <= 6, `nom en haut, à côté du logo (${name.rect.top} / ${logo.rect.top})`);
+      const [bubble] = await look({ selector: ".turn .ya-answer" });
+      assert.ok(bubble.rect.top >= name.rect.bottom - 0.5, "la bulle sous le nom");
+      assert.ok(bubble.rect.left >= logo.rect.right && Math.abs(bubble.rect.left - name.rect.left) <= 1, "la bulle dans la colonne du nom, à droite du logo");
+      assert.equal((await lookNow({ selector: ".turn .ya-agent" })).length, 0, "plus de ligne « logo + yusAgent » au-dessus des étapes");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : réflexion en cours : les yeux montent, trois points suivent le nom (variante de la bulle, illisible à 22 px)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "réfléchit", images: [] });
+      try {
+        await look({ selector: `${TURN_LOGO}.is-think` });
+        const eyes = await look({ selector: `${TURN_LOGO}.is-think .ya-logo-eye`, style: ["animation-name"] }, 2);
+        for (const eye of eyes) assert.match(eye.style["animation-name"], /ya-logo-lookup/, "les yeux montent");
+        const dots = await look({ selector: ".ya-reply .ya-think-dots i", style: ["animation-name"] }, 3);
+        const [name] = await look({ selector: ".ya-reply .wordmark" });
+        assert.ok(dots[0].rect.left >= name.rect.right, "les points après le nom");
+        assert.ok(dots.every((dot) => /ya-logo-dot/.test(dot.style["animation-name"])), "trois points animés");
+        assert.equal((await lookNow({ selector: `${TURN_LOGO}.is-work` })).length, 0, "réflexion, pas travail");
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      assert.equal((await lookNow({ selector: ".ya-reply .ya-think-dots" })).length, 0, "les points partent avec la réflexion");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : tour réussi : un clin d'œil, une seule fois, puis immobile (bascule Simple / Details et tour suivant compris)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "bonjour", images: [] });
+      const [eye] = await lookAll({ selector: `${TURN_LOGO}.is-wink .ya-logo-eye-r`, style: ["animation-name", "animation-iteration-count"] });
+      assert.match(eye.style["animation-name"], /ya-logo-wink/, "clin d'œil de l'œil droit");
+      assert.equal(eye.style["animation-iteration-count"], "1", "une seule fois");
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: `${TURN_LOGO}.is-still` })).length === 1, "logo immobile après le clin d'œil", 4000);
+      assert.equal((await lookNow({ selector: `${TURN_LOGO}.is-wink` })).length, 0, "le clin d'œil est passé");
+      await userClicks("Details");
+      await look({ selector: `${TURN_LOGO}.is-still` });
+      await userClicks("Simple");
+      await look({ selector: `${TURN_LOGO}.is-still` });
+      assert.equal((await lookNow({ selector: `${TURN_LOGO}.is-wink` })).length, 0, "la bascule ne rejoue pas le clin d'œil");
+      await post({ type: "send", text: "bonjour", images: [] });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: `${TURN_LOGO}.is-still` })).length === 2, "les deux logos immobiles", 4000);
+      const [first] = await look({ selector: `${TURN_LOGO}.is-still .ya-logo-eye-r`, style: ["animation-name"] });
+      assert.equal(first.style["animation-name"], "none", "le premier tour ne rejoue rien");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : tour en échec : oups (yeux plissés, goutte) une fois, puis immobile",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "échoue", images: [] });
+      const eyes = await look({ selector: `${TURN_LOGO}.is-oops .ya-logo-eye`, style: ["animation-name", "animation-iteration-count"] }, 2);
+      for (const eye of eyes) {
+        assert.match(eye.style["animation-name"], /ya-logo-squint/, "yeux plissés");
+        assert.equal(eye.style["animation-iteration-count"], "1", "une seule fois");
+      }
+      await look({ selector: `${TURN_LOGO}.is-oops .ya-logo-drop` });
+      await idle();
+      await waitFor(async () => (await lookNow({ selector: `${TURN_LOGO}.is-still` })).length === 1, "logo immobile après l'oups", 5000);
+      assert.equal((await lookNow({ selector: `${TURN_LOGO} .ya-logo-drop` })).length, 0, "la goutte est partie");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, animé) : conversation vide : logo de 112 px au centre, salut puis attente, sans texte ; il part au premier message",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      const [empty] = await look({ selector: ".transcript .ya-empty" });
+      assert.equal(empty.content, "", "pas de texte : l'invite de la saisie suffit");
+      const [logo] = await look({ selector: ".ya-empty svg.ya-logo.is-hello" });
+      await assertScaled(logo.rect.width, 112, "logo de la conversation vide (112 px de la maquette)", 0.5);
+      const [transcript] = await look({ selector: ".transcript" });
+      const middle = (rect: { left: number; right: number }) => (rect.left + rect.right) / 2;
+      assert.ok(Math.abs(middle(logo.rect) - middle(transcript.rect)) <= 2, "centré dans le chat");
+      const [sway] = await look({ selector: ".ya-empty svg.ya-logo.is-hello .ya-logo-body", style: ["animation-name", "animation-iteration-count"] });
+      assert.match(sway.style["animation-name"], /ya-logo-sway/, "il se penche");
+      assert.equal(sway.style["animation-iteration-count"], "1", "salut une fois");
+      const [wave] = await look({ selector: ".ya-empty svg.ya-logo.is-hello .ya-logo-moon-g", style: ["animation-name"] });
+      assert.match(wave.style["animation-name"], /ya-logo-wave/, "la lune verte fait signe");
+      await look({ selector: ".ya-empty svg.ya-logo.is-idle" });
+      const eyes = await look({ selector: ".ya-empty svg.ya-logo.is-idle .ya-logo-eye", style: ["animation-name", "animation-iteration-count"] }, 2);
+      for (const eye of eyes) {
+        assert.match(eye.style["animation-name"], /ya-logo-blink/, "il cligne des yeux");
+        assert.equal(eye.style["animation-iteration-count"], "infinite", "de temps en temps, en boucle");
+      }
+      const stars = await look({ selector: ".ya-empty svg.ya-logo.is-idle .ya-logo-star", style: ["animation-name"] }, 3);
+      assert.ok(stars.every((star) => /ya-logo-twinkle/.test(star.style["animation-name"])), "les étoiles scintillent");
+      await post({ type: "send", text: "bonjour", images: [] });
+      await idle();
+      assert.equal((await lookNow({ selector: ".ya-empty" })).length, 0, "le logo part au premier message");
+    },
+  ],
+  [
+    "ticket 48 (PR logo, bulle 2b) : la bulle : verre de la saisie teinté du bleu, bordure bleutée, coins 4 / 16 px, deux étoiles et la lune verte sur son bord (sombre et clair, Simple et Details) ; étapes juste sous la bulle de l'utilisateur ; fichiers sous la bulle, alignés sur elle",
+    async () => {
+      setScenario(control, {
+        restorePreview: { available: true, files: [{ status: "M", path: "src/parser.py" }], modifiedOutside: [], uncovered: [] },
+        restoreBefore: { "src/parser.py": { before: BEFORE_PARSER, binary: false } },
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      const SHARED = ["box-shadow", "border-top-width", "border-top-style", "backdrop-filter", "background-color"];
+      const TINT = { dark: ["rgba(157, 184, 255, 0.07)", "rgba(157, 184, 255, 0.28)"], light: ["rgba(43, 69, 255, 0.05)", "rgba(43, 69, 255, 0.22)"] } as const;
+      const RADII = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"];
+      try {
+        for (const [themeName, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(themeName, bodyClass);
+          for (const view of ["Simple", "Details"] as const) {
+            await userClicks(view);
+            const what = `${theme}, ${view}`;
+            const blocks = await look({ selector: ".turn .ya-answer", style: [...SHARED, "background-image", "border-top-color", ...RADII] });
+            assert.equal(blocks.length, 1, `${what} : une bulle`);
+            const [block] = blocks;
+            assert.equal(block.content, "Les lignes vides sont ignorées ; les 8 tests passent.", `${what} : le texte final seul dans la bulle`);
+            const [composer] = await look({ selector: ".composer", style: [...SHARED, "background-image"] });
+            for (const property of SHARED) assert.equal(block.style[property], composer.style[property], `${what} : ${property} de la saisie`);
+            assert.ok(block.style["background-image"].startsWith(`linear-gradient(${TINT[theme][0]}, ${TINT[theme][0]})`), `${what} : teinte bleue d'abord (${block.style["background-image"]})`);
+            if (composer.style["background-image"] !== "none") assert.ok(block.style["background-image"].endsWith(composer.style["background-image"]), `${what} : puis le verre de la saisie`);
+            assert.equal(block.style["border-top-color"], TINT[theme][1], `${what} : bordure bleutée`);
+            assert.deepEqual(RADII.map((radius) => block.style[radius]), ["4px", "16px", "16px", "16px"], `${what} : coins 4 px côté logo, 16 px ailleurs`);
+            const stars = await look({ selector: '.ya-answer [aria-hidden="true"] .ya-answer-star path', style: ["fill"] }, 2);
+            assert.deepEqual(stars.map((star) => star.style.fill), ["rgb(232, 194, 122)", "rgb(232, 194, 122)"], `${what} : deux étoiles dorées`);
+            const starBoxes = await look({ selector: ".ya-answer .ya-answer-star" }, 2);
+            await assertScaled(starBoxes[0].rect.width, 9, "grande étoile (9 px de la maquette)", 0.5);
+            await assertScaled(starBoxes[1].rect.width, 6, "petite étoile (6 px de la maquette)", 0.5);
+            assert.ok(starBoxes.every((star) => star.rect.top < block.rect.top + 12 && star.rect.right > block.rect.right - 30), `${what} : étoiles en haut à droite, sur le bord`);
+            const [moon] = await look({ selector: '.ya-answer [aria-hidden="true"] .ya-answer-moon', style: ["background-color"] });
+            assert.equal(moon.style["background-color"], "rgb(134, 211, 163)", `${what} : lune verte`);
+            await assertScaled(moon.rect.width, 7, "lune (7 px de la maquette)", 0.5);
+            assert.ok(moon.rect.bottom > block.rect.bottom && moon.rect.right > block.rect.right - 40, `${what} : lune en bas à droite, sur le bord`);
+            const [user] = await look({ selector: ".turn .user-message" });
+            const [steps] = await look({ selector: view === "Simple" ? ".turn .ya-fold" : ".turn ol.ya-steps" });
+            const [logo] = await look({ selector: TURN_LOGO });
+            // Le bouton de retour en arrière, sous la bulle de l'utilisateur, en fait partie.
+            const [restore] = await lookNow({ selector: ".turn .ya-restore-row" });
+            const above = Math.max(user.rect.bottom, restore?.rect.bottom ?? 0);
+            assert.ok(steps.rect.top >= above - 0.5 && steps.rect.top - above < 40, `${what} : les étapes suivent directement la bulle de l'utilisateur (${steps.rect.top} / ${above})`);
+            assert.ok(logo.rect.top >= steps.rect.bottom - 0.5, `${what} : la réponse après les étapes`);
+            assert.ok(block.rect.left >= logo.rect.right, `${what} : bulle à droite de la colonne du logo`);
+            if (view === "Details") {
+              // En Simple, le tour fini replie ses étapes, et le texte entre deux étapes avec elles.
+              const [between] = await look({ selector: ".turn .md", text: "Le test échoue sur les lignes vides." });
+              assert.ok(between.rect.bottom <= logo.rect.top + 0.5, "le texte entre deux étapes, au-dessus de la réponse, sans bulle");
+            }
+            assert.equal((await lookNow({ selector: ".ya-answer .md", text: "Le test échoue" })).length, 0, `${what} : le texte entre deux étapes reste hors de la bulle`);
+            const [files] = await look({ selector: ".turn .ya-files" });
+            assert.ok(files.rect.top >= block.rect.bottom - 0.5, `${what} : les fichiers sous la bulle`);
+            assert.ok(Math.abs(files.rect.left - block.rect.left) <= 1, `${what} : les fichiers alignés sur la bulle (${files.rect.left} / ${block.rect.left})`);
+          }
+        }
+      } finally {
+        await userClicks("Simple");
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR logo, bulle 2b) : une réponse avec un bloc de code : la bulle prend toute la largeur moins la colonne du logo",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "bloc de code", images: [] });
+      await idle();
+      const [turn] = await look({ selector: "section.turn" });
+      const [logo] = await look({ selector: TURN_LOGO });
+      const [block] = await look({ selector: ".turn .ya-answer" });
+      const [code] = await look({ selector: ".ya-answer .md-code" });
+      assert.ok(block.rect.left >= logo.rect.right, "bulle à droite du logo");
+      assert.ok(Math.abs(block.rect.right - turn.rect.right) <= 1, `bulle jusqu'au bord (${block.rect.right} / ${turn.rect.right})`);
+      assert.ok(code.rect.width >= block.rect.width - 40, `bloc de code de ${code.rect.width} px dans une bulle de ${block.rect.width}`);
     },
   ],
   [

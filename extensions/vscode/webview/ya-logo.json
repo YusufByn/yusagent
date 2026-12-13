@@ -1,0 +1,285 @@
+{
+  "full": [
+    {
+      "tag": "radialGradient",
+      "attrs": {
+        "id": "ya-logo-orb",
+        "cx": "34%",
+        "cy": "30%",
+        "r": "78%"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": "0",
+        "stop-color": "#FFFFFF"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": ".2",
+        "stop-color": "#ECF0FF"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": ".6",
+        "stop-color": "#B4C2E6"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": "1",
+        "stop-color": "#6A7AA6"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "50",
+        "cy": "56",
+        "rx": "44",
+        "ry": "15",
+        "fill": "none",
+        "stroke": "#9DB8FF",
+        "stroke-opacity": ".45",
+        "stroke-width": "2.5",
+        "transform": "rotate(-18 50 56)"
+      }
+    },
+    {
+      "tag": "circle",
+      "attrs": {
+        "cx": "46",
+        "cy": "57",
+        "r": "27",
+        "fill": "url(#ya-logo-orb)"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "36",
+        "cy": "41",
+        "rx": "7",
+        "ry": "3.8",
+        "fill": "#FFFFFF",
+        "opacity": ".6",
+        "transform": "rotate(-28 36 41)"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "37",
+        "cy": "58",
+        "rx": "4",
+        "ry": "6",
+        "fill": "#0B0C0E"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "55",
+        "cy": "58",
+        "rx": "4",
+        "ry": "6",
+        "fill": "#0B0C0E"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "30",
+        "cy": "67",
+        "rx": "5",
+        "ry": "2.8",
+        "fill": "#FF9EB0",
+        "opacity": ".8"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "62",
+        "cy": "67",
+        "rx": "5",
+        "ry": "2.8",
+        "fill": "#FF9EB0",
+        "opacity": ".8"
+      }
+    },
+    {
+      "tag": "circle",
+      "attrs": {
+        "cx": "83",
+        "cy": "37",
+        "r": "7.5",
+        "fill": "#9DB8FF"
+      }
+    },
+    {
+      "tag": "circle",
+      "attrs": {
+        "cx": "17",
+        "cy": "78",
+        "r": "4.5",
+        "fill": "#86D3A3"
+      }
+    },
+    {
+      "tag": "path",
+      "attrs": {
+        "transform": "translate(16 20) scale(0.55)",
+        "d": "M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z",
+        "fill": "#E8C27A"
+      }
+    },
+    {
+      "tag": "path",
+      "attrs": {
+        "transform": "translate(86 82) scale(0.45)",
+        "d": "M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z",
+        "fill": "#E8C27A"
+      }
+    },
+    {
+      "tag": "path",
+      "attrs": {
+        "transform": "translate(64 14) scale(0.35)",
+        "d": "M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z",
+        "fill": "#E8C27A"
+      }
+    }
+  ],
+  "small": [
+    {
+      "tag": "radialGradient",
+      "attrs": {
+        "id": "ya-logo-orb",
+        "cx": "34%",
+        "cy": "30%",
+        "r": "78%"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": "0",
+        "stop-color": "#FFFFFF"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": ".2",
+        "stop-color": "#ECF0FF"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": ".6",
+        "stop-color": "#B4C2E6"
+      }
+    },
+    {
+      "tag": "stop",
+      "attrs": {
+        "offset": "1",
+        "stop-color": "#6A7AA6"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "50",
+        "cy": "56",
+        "rx": "44",
+        "ry": "15",
+        "fill": "none",
+        "stroke": "#9DB8FF",
+        "stroke-opacity": ".45",
+        "stroke-width": "2.5",
+        "transform": "rotate(-18 50 56)"
+      }
+    },
+    {
+      "tag": "circle",
+      "attrs": {
+        "cx": "46",
+        "cy": "57",
+        "r": "27",
+        "fill": "url(#ya-logo-orb)"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "36",
+        "cy": "41",
+        "rx": "7",
+        "ry": "3.8",
+        "fill": "#FFFFFF",
+        "opacity": ".6",
+        "transform": "rotate(-28 36 41)"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "37",
+        "cy": "58",
+        "rx": "4",
+        "ry": "6",
+        "fill": "#0B0C0E"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "55",
+        "cy": "58",
+        "rx": "4",
+        "ry": "6",
+        "fill": "#0B0C0E"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "30",
+        "cy": "67",
+        "rx": "5",
+        "ry": "2.8",
+        "fill": "#FF9EB0",
+        "opacity": ".8"
+      }
+    },
+    {
+      "tag": "ellipse",
+      "attrs": {
+        "cx": "62",
+        "cy": "67",
+        "rx": "5",
+        "ry": "2.8",
+        "fill": "#FF9EB0",
+        "opacity": ".8"
+      }
+    },
+    {
+      "tag": "circle",
+      "attrs": {
+        "cx": "83",
+        "cy": "37",
+        "r": "7.5",
+        "fill": "#9DB8FF"
+      }
+    }
+  ]
+}

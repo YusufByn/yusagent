@@ -1,0 +1,297 @@
+/* yusAgent (YA-10, ticket 48, PR logo) : le logo animé selon l'état (48-design.md §18). Animations reprises
+   du prototype de Yusuf (docs/design/logo/animations.html) et affinées :
+   - seules les formes animées sans attribut `transform` prennent `transform-box: fill-box` (le prototype le
+     posait sur tout, ce qui décale l'anneau, le reflet et les étoiles, qui ont le leur) ; chaque étoile
+     s'anime dans son propre groupe ;
+   - la lune bleue tourne sur l'anneau (ellipse), pas sur un cercle qui la sortait du cadre (ya-logo.tsx) ;
+   - à 32 px, la bulle « … » de la réflexion serait illisible : trois points suivent le nom (.ya-think-dots).
+   Sans état (l'en-tête), rien ne bouge. */
+
+.ya-logo-eye,
+.ya-logo-cheek,
+.ya-logo-moon-g,
+.ya-logo-drop,
+.ya-logo-star {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ya-logo-body {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+/* Travail (boucle, pendant une étape) : il flotte, la lune bleue tourne, les étoiles scintillent. */
+.ya-logo.is-work .ya-logo-body {
+  animation: ya-logo-bob 2.4s ease-in-out infinite;
+}
+
+.ya-logo.is-work .ya-logo-moon-b {
+  animation: ya-logo-orbit 4s linear infinite;
+}
+
+.ya-logo.is-work .ya-logo-moon-back {
+  animation: ya-logo-orbit 4s linear infinite reverse;
+}
+
+.ya-logo.is-work .ya-logo-star {
+  animation: ya-logo-twinkle 1.8s ease-in-out infinite;
+}
+
+.ya-logo.is-work .ya-logo-star:nth-of-type(2) {
+  animation-delay: 0.6s;
+}
+
+.ya-logo.is-work .ya-logo-star:nth-of-type(3) {
+  animation-delay: 1.2s;
+}
+
+/* Réflexion (boucle) : les yeux montent ; trois points suivent le logo. */
+.ya-logo.is-think .ya-logo-eye {
+  animation: ya-logo-lookup 3s ease-in-out infinite;
+}
+
+.ya-think-dots {
+  display: inline-flex;
+  gap: calc(var(--ya-u) * 2.5);
+  align-items: center;
+}
+
+.ya-think-dots i {
+  width: calc(var(--ya-u) * 3);
+  height: calc(var(--ya-u) * 3);
+  border-radius: 50%;
+  background: var(--ya-muted);
+  animation: ya-logo-dot 1s ease-in-out infinite;
+}
+
+.ya-think-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.ya-think-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Clin d'œil (une fois, 0,9 s, fin d'un tour réussi) : l'œil droit, les joues rosissent. */
+.ya-logo.is-wink .ya-logo-eye-r {
+  animation: ya-logo-wink 0.9s ease-in-out 1;
+}
+
+.ya-logo.is-wink .ya-logo-cheek {
+  animation: ya-logo-blush 0.9s ease-in-out 1;
+}
+
+/* Oups (une fois, 1,6 s, tour en échec) : yeux plissés, une goutte. */
+.ya-logo.is-oops .ya-logo-eye {
+  animation: ya-logo-squint 1.6s ease-in-out 1;
+}
+
+.ya-logo.is-oops .ya-logo-drop {
+  opacity: 0;
+  animation: ya-logo-drop 1.6s ease-in 1;
+}
+
+/* Arrêté (fixe) : yeux fermés, une transformation, pas une animation (vraie aussi en mouvement réduit). */
+.ya-logo.is-stopped .ya-logo-eye {
+  transform: scaleY(0.15);
+}
+
+/* Salut (une fois, 1,3 s, conversation vide) : il se penche, la lune verte fait signe. */
+.ya-logo.is-hello .ya-logo-body {
+  transform-origin: 46px 84px;
+  animation: ya-logo-sway 1.3s ease-in-out 1;
+}
+
+.ya-logo.is-hello .ya-logo-moon-g {
+  animation: ya-logo-wave 1.3s ease-in-out 1;
+}
+
+/* Attente (conversation vide) : un clignement de temps en temps, les étoiles scintillent lentement. */
+.ya-logo.is-idle .ya-logo-eye {
+  animation: ya-logo-blink 4.5s ease-in-out infinite 1.6s;
+}
+
+.ya-logo.is-idle .ya-logo-star {
+  animation: ya-logo-twinkle 3.6s ease-in-out infinite;
+}
+
+.ya-logo.is-idle .ya-logo-star:nth-of-type(2) {
+  animation-delay: 1.2s;
+}
+
+.ya-logo.is-idle .ya-logo-star:nth-of-type(3) {
+  animation-delay: 2.4s;
+}
+
+@keyframes ya-logo-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes ya-logo-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ya-logo-twinkle {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes ya-logo-lookup {
+  0%,
+  15%,
+  85%,
+  100% {
+    transform: translate(0, 0);
+  }
+  30%,
+  70% {
+    transform: translate(2px, -4px);
+  }
+}
+
+@keyframes ya-logo-dot {
+  50% {
+    opacity: 0.35;
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes ya-logo-wink {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  35%,
+  65% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes ya-logo-blush {
+  40%,
+  70% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes ya-logo-squint {
+  15%,
+  80% {
+    transform: scaleY(0.35);
+  }
+}
+
+@keyframes ya-logo-drop {
+  10% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes ya-logo-sway {
+  20% {
+    transform: rotate(-9deg);
+  }
+  45% {
+    transform: rotate(8deg);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+  90% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes ya-logo-wave {
+  15%,
+  45%,
+  75% {
+    transform: translate(-3px, -14px);
+  }
+  30%,
+  60% {
+    transform: translate(3px, -16px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes ya-logo-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* Mouvement réduit : rien ne bouge (logo fixe, yeux ouverts ; yeux fermés pour Arrêté, ci-dessus). */
+@media (prefers-reduced-motion: reduce) {
+  .ya-logo,
+  .ya-logo *,
+  .ya-think-dots i {
+    animation: none !important;
+  }
+}
+
+/* La réponse de l'agent (bulle 2b) : le logo (32 px) dans sa colonne, aligné en haut ; à sa droite le nom,
+   puis la bulle et les rangées de fichier. */
+.ya-reply {
+  display: grid;
+  grid-template-columns: calc(var(--ya-u) * 32) minmax(0, 1fr);
+  column-gap: calc(var(--ya-u) * 10);
+  align-items: start;
+  margin: calc(var(--ya-u) * 10) 0 calc(var(--ya-u) * 4);
+}
+
+.ya-reply > .ya-logo {
+  display: block;
+  overflow: visible;
+}
+
+.ya-reply-main {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ya-u) * 4);
+  min-width: 0;
+}
+
+.ya-reply-name {
+  display: flex;
+  gap: calc(var(--ya-u) * 8);
+  align-items: center;
+  min-height: calc(var(--ya-u) * 22);
+}
+
+/* La conversation vide : le logo au centre du chat, sans texte. */
+.ya-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.ya-empty .ya-logo {
+  display: block;
+  overflow: visible;
+}

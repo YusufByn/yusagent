@@ -5,6 +5,8 @@
 !dist/webview/*.woff2
 !media/fonts/*-OFL.txt
 !media/icon.svg
+!media/icon-light.svg
+!media/icon-dark.svg
 !package.json
 !README.md
 !LICENSE

@@ -49,10 +49,6 @@ export function useView(): [View, (view: View) => void] {
   ];
 }
 
-export function HeadOrb({ live }: { live: boolean }) {
-  return <span className={live ? "ya-head-orb is-live" : "ya-head-orb"} aria-hidden="true" />;
-}
-
 export function ViewSwitch({ view, onView }: { view: View; onView: (view: View) => void }) {
   return (
     <div className="ya-view" role="group" aria-label="View">

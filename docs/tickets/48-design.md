@@ -1319,3 +1319,199 @@ Conformes : Details pendant et après le tour, titres (point 1), repli en Simple
 ### 16.1 Note pour la PR « finitions »
 
 - **Copie depuis le bloc Code de Details** : copier une sélection donne un bloc par ligne, et le code comme la trace arrivent morcelés. Une sélection copiée doit donner le texte brut, ligne après ligne. Le bloc Output, lui, se copie bien. Cause à établir (constat d'abord) : le bloc Code est le seul à colorer le code (un `span` par mot-clé, chaîne et commentaire) et à mettre deux `pre` l'un sous l'autre (le code, puis ce que la cellule imprime).
+- **Icône de retour en arrière** : sous chaque bulle, elle n'apparaît qu'au survol (demande de Yusuf du 13/12).
+- **En-tête allégé** : à préciser au constat (demande de Yusuf du 13/12).
+
+### 16.2 Ordre de la suite (validé par Yusuf le 13/12)
+
+PR logo, PR E (rejeu d'un tour arrêté), PR D (`_meta.usage`), réflexion visible, logos des fournisseurs, finitions.
+
+### 16.3 Réflexion visible : intention de Yusuf (13/12)
+
+- Pendant le tour, en Simple comme en Details, le texte de réflexion reçu défile en gris sous la dernière étape, comme dans les apps Claude (« l'utilisateur demande… », « je vois que… »).
+- À la fin du tour, il se replie en « Thought for N s », dépliable.
+- On n'affiche que ce qui est reçu. Sans texte : rien en Simple, et « Thought for N s » en Details.
+- Le constat dira ce que le pont reçoit, fournisseur par fournisseur. Si un texte supplémentaire doit être demandé au fournisseur, on mesure d'abord le coût (tokens, latence, cache).
+
+## 17. PR logo
+
+### 17.1 Constat (13/12)
+
+- `docs/design/logo/` (validé le 12/12, « Satellite mignon, C · Système ») n'était pas commité.
+  - Le dessin de `logo.svg` et de `logo-small.svg` tient en 1,3 Ko environ par fichier. Le reste (environ 7 Ko) est un manifeste C2PA dans `<metadata>`.
+  - Les deux fichiers nomment leur dégradé `ya-logo-orb` : deux logos dans la même page entreraient en collision.
+- En-tête : `HeadOrb` (`webview/ya-state.tsx:52-54`), deux sphères CSS de 22 px qui bougent pendant le travail (`ya-screen.css:137-175`), puis `Wordmark` (`webview/Wordmark.tsx`), un bouche-trou qui n'écrit que le texte.
+  - L'écart entre l'orbe et le mot est le `gap: 10px` de `.topbar` (`ya-screen.css:65`).
+  - `LogoGlyph` renvoie `null` et ne sert nulle part.
+- Icônes de VS Code : `media/icon.svg` est un chevron de terminal, utilisé par la commande `yusagent.open` et par le conteneur de la barre latérale secondaire (`package.json:29,45`).
+  - VS Code les dessine de deux façons différentes. Constat dans `workbench.desktop.main.js` de VS Code 1.146 :
+    - icône d'un conteneur de vues : un masque (`.uri-icon`), coloré par `background-color` avec la couleur de premier plan du thème. Seule la forme compte : `currentColor` convient.
+    - icône d'une commande dans le titre de l'éditeur : une image de fond (`this.element.style.backgroundImage = … Xc(i.dark) : Xc(i.light)`). `currentColor` y vaut le noir par défaut, y compris en sombre.
+- L'orbe de la ligne « Working » dans le fil (`Chat.tsx:283,369-383`) n'est pas dans l'en-tête.
+- La CSP ne permet que `img-src ${cspSource}` (`src/view.ts:494`) : un SVG écrit dans le JSX n'en dépend pas.
+
+### 17.2 Réponses de Yusuf (13/12)
+
+- **Q-L1** : logo fixe. L'orbe animé de la ligne « Working » reste l'indicateur d'état (décision du 12/12) et ne change pas.
+- **Q-L2** : la silhouette du logo en une couleur (orbe et anneau) remplace le chevron, pour la barre latérale et la commande. Rendu vérifié à 16 et 24 px, en sombre et en clair. Pas d'icône PNG de place de marché avant la publication (YA-16).
+- **Q-L3** : le manifeste C2PA reste dans les sources commitées seulement, jamais dans le bundle.
+- **Q-L4** : en-tête seul.
+
+### 17.3 Plan
+
+- `webview/ya-logo-shapes.ts` : les formes des deux fichiers, recopiées telles quelles (sans `<metadata>`), en données.
+- `webview/ya-logo.tsx` : `Logo({ size })` les dessine en SVG. Logo complet à 20 px et plus, simple en dessous. Id de dégradé unique (`useId`). Couleurs fixes. `aria-hidden`.
+- En-tête : logo de 26 px à la place de `HeadOrb`, puis le mot en texte (Geist 600), à 8 px du logo. Sous 381 px, le mot s'efface et le logo reste.
+- Retirés : `HeadOrb`, le CSS `.ya-head-orb*` et le bouche-trou `LogoGlyph`.
+- Icônes :
+  - `media/icon.svg` (conteneur, masque) : orbe et anneau en `currentColor`.
+  - Commande : `media/icon-dark.svg` et `media/icon-light.svg`, la même silhouette en couleur fixe, parce que VS Code dessine l'icône d'une commande en image (17.1). Couleurs : `icon.foreground` des thèmes Dark Modern (#CCCCCC) et Light Modern (#3B3B3B).
+- Préfixe de prompt : aucun impact.
+
+**Run rouge** : run 49139331745 (`ya-extension`), commit 7e7d91884 (tests seuls).
+- Tests unitaires : 3 échecs sur 145, les trois nouveaux (formes du logo, icônes dans `package.json`, silhouette). Le test du manifeste C2PA passait déjà.
+- e2e (agent factice) : 65 réussis sur 67. Deux échecs, chacun avec le symptôme attendu : `plus d'orbe dans l'en-tête` (`1 !== 0`) et `délai dépassé : 1 « .topbar svg.ya-logo » à l'écran`.
+- Commande : `gh run view 49139331745 --log-failed | grep "not ok - "`.
+
+### 17.4 Code (13/12)
+
+- Formes du logo : `extensions/vscode/webview/ya-logo.json`, tirées de `logo.svg` et de `logo-small.svg` par le même découpage que le test (`test/unit/logo.test.ts`). 17 éléments pour le logo complet (le dégradé, ses 4 arrêts, 12 formes) et 13 pour le simple.
+- `webview/ya-logo.tsx` : `Logo({ size })` reconstruit le dégradé dans `<defs>` et préfixe son id par `useId`.
+- En-tête (`webview/Status.tsx`) : `.ya-brand` (logo puis nom, écart `calc(var(--ya-u) * 8)`) à la place de `HeadOrb`.
+- Icônes : un petit jour sépare l'anneau de l'orbe (l'anneau est masqué par un disque de rayon 33 autour de l'orbe de rayon 27). Rendu comparé dans Chrome, à la façon de VS Code (masque pour le conteneur, image pour la commande) : sans ce jour, l'orbe et l'anneau se confondent à 16 px. Trait de l'anneau : 6,5 unités du logo, soit 1,5 px à 24 px et 1 px à 16 px.
+
+### 17.5 Contrôle de Yusuf (13/12)
+
+En-tête, logo fixe, panneau étroit et icônes : conformes en sombre et en clair (.vsix du run 49139770364). Les 17 checks requis sont verts sur `83eebde3f`.
+
+### 17.6 Note pour la PR « finitions »
+
+- **« 0 steps »** dans le bloc d'état, pour un tour sans étape (relance automatique après une commande d'arrière-plan) : ne rien afficher dans ce cas. La ligne vient de `stepsLine` (`extensions/vscode/src/ya/turn-state.ts:76-80`), reprise par Done, Stopped et Failed (`:100-106`).
+
+## 18. PR logo, ajout : logo animé selon l'état (demande de Yusuf du 13/12)
+
+Référence : `docs/design/logo/animations.html`, le prototype de Yusuf (mêmes formes et couleurs que `logo.svg`), commité avec la PR. Les animations CSS sont reprises de ce prototype et affinées.
+
+### 18.1 Constat
+
+- **Ligne « Working »** (`extensions/vscode/webview/Chat.tsx:281-287`) : elle s'affiche en fin de tour, seulement pendant une pause (`working = running && !busy`, `:240-251`). Une pause, c'est le modèle qui écrit une cellule, sans réflexion, sans cellule en cours ni texte qui arrive. Son orbe `Orb` (`:369-385`) dessine le bouche-trou `ThinkingOrb` (`webview/ya-orb.tsx`), un `span.orb` vide. Après le tour, rien ne reste : la ligne disparaît.
+- **États connus de l'extension**, par tour (`src/protocol.ts:367`) : `running`, `done`, `cancelled`, `failed`. Pendant le tour, le dernier élément dit ce qui se passe :
+  - réflexion en cours : un `thought` sans durée (`ms === undefined`). La réflexion est donc distinguée d'une étape, **seulement si le fournisseur envoie du texte de réflexion** ;
+  - étape : une cellule `running` (ou `pending`, en attente d'accord) ;
+  - réponse en cours : un `text` qui grandit ; compaction en cours ;
+  - pause : rien de tout cela.
+- **Conversation vide** : `Transcript` (`Chat.tsx:111-185`) n'affiche rien quand `chat.entries` est vide ; seule l'invite de la saisie parle.
+- **Animation réduite** : la webview suit le réglage du système (`prefers-reduced-motion`), que la CI ne peut pas basculer pendant les tests e2e.
+
+### 18.2 Plan
+
+- `Logo({ size, state })` : sans `state`, logo fixe (en-tête, inchangé). Avec `state`, les formes sont regroupées comme dans le prototype : le corps (anneau, orbe, reflet, yeux, joues, lune verte), la lune bleue, les étoiles. Ces groupes portent des classes d'animation. Les formes et couleurs restent celles de `ya-logo.json`. Seule la goutte (Oups) vient du prototype.
+- **Dans le fil** : le logo ouvre la réponse de l'agent, dans une rangée à lui, juste sous le message de l'utilisateur, à 18 px de la maquette (`--ya-u`), donc en logo simple (README : sous 20 px). Il reste après le tour, à côté de la réponse. La ligne « Working » garde son texte et perd son orbe ; `ya-orb.tsx` est retiré.
+- **États** (classe `is-<état>` sur le logo) :
+  - `is-think` : réflexion en cours (dernier élément : `thought` sans durée) ;
+  - `is-work` : tout le reste du tour en cours (étape, attente d'accord, pause, réponse qui s'écrit, compaction) ;
+  - `is-wink` : tour fini (`done`) vu en direct, une fois (0,9 s), puis `is-still` ;
+  - `is-oops` : tour en échec vu en direct, une fois (1,6 s), puis `is-still` ;
+  - `is-stopped` : tour arrêté, yeux fermés, fixe ;
+  - `is-still` : immobile, yeux ouverts (tour fini chargé de l'historique, ou après le clin d'œil ou l'oups).
+- **Une seule lecture** : clin d'œil et oups ne jouent qu'au passage de `running` à `done` ou `failed` sous les yeux de l'utilisateur. Un minuteur de la durée de l'animation fait ensuite passer le logo à `is-still`, y compris quand l'animation est coupée. Un tour rechargé, ou une bascule Simple / Details, ne les rejoue pas.
+- **Conversation vide** : le logo complet au centre du chat, à 72 px de la maquette. `is-hello` à l'apparition (1,3 s : il se penche, la lune verte fait signe), puis `is-idle` (clignement de temps en temps, étoiles lentes). Pas de texte. Il disparaît au premier message.
+- **Animation réduite** : aucune animation (`animation: none` sur tout le logo). Logo fixe, yeux ouverts ; yeux fermés pour Arrêté (une transformation fixe, pas une animation).
+- **Réflexion à 18 px** : la bulle « … » du prototype ferait environ 5 × 3 px, avec des points de 0,6 px : illisible. **Variante proposée** : les yeux montent dans le logo, et trois points animés suivent le logo, en texte, à la couleur discrète du fil. La bulle reste dans le dessin pour les grandes tailles.
+- **Tests rouges** :
+  - e2e (agent factice), une classe d'état par situation : `travaille` (étape), un nouveau scénario `réfléchit` (réflexion qui dure), `bonjour` (clin d'œil puis immobile), `échoue` (oups puis immobile), Stop (arrêté) ;
+  - une seule lecture : `animation-iteration-count` à 1 ; le logo est immobile après coup, et le reste après une bascule Simple / Details et un second tour ;
+  - conversation vide : logo de 72 px au centre, salut puis attente, et disparition au premier message ;
+  - en-tête : toujours fixe ;
+  - animation réduite : test unitaire sur la feuille de style (bloc `prefers-reduced-motion` : `animation: none` sur le logo ; yeux fermés d'Arrêté hors animation), faute de pouvoir basculer le réglage en e2e.
+- Préfixe de prompt : aucun impact.
+
+### 18.3 Run rouge et code (13/12)
+
+**Run rouge** : run 49143071816 (`ya-extension`), commit `ba534663a` (tests seuls).
+- Tests unitaires : 1 échec sur 146, le nouveau (feuille `ya-logo.css` absente).
+- e2e (agent factice) : 67 réussis sur 72. Les cinq échecs sont les cinq nouveaux tests, chacun parce que le logo du fil (`is-work`, `is-think`, `is-wink`, `is-oops`) ou la conversation vide (`.ya-empty`) n'existe pas.
+- Commande : `gh run view 49143071816 --log-failed | grep "not ok - "`.
+
+**Code** :
+- `webview/ya-agent.tsx` (nouveau) : `AgentMark` (la rangée qui ouvre la réponse, avec sa machine d'états `useTurnLogo`) et `EmptyChat`.
+- `webview/ya-logo.tsx` : `Logo({ size, state })`, formes regroupées (corps, lune bleue, étoiles) ; `webview/ya-logo.css` (nouveau) : les animations.
+- `webview/Chat.tsx` : `AgentMark` sous le message de l'utilisateur, `EmptyChat` quand la conversation est vide. `Orb`, `useInk` et `readInk` sont retirés, ainsi que `webview/ya-orb.tsx` et la règle `.orb` (`styles.css`).
+
+**Affinements par rapport au prototype** :
+- Le prototype pose `transform-box: fill-box; transform-origin: center` sur toutes les formes (`svg *`). L'anneau, le reflet et les étoiles ont déjà leur propre attribut `transform`, que ces deux propriétés décalent. Elles ne vont donc qu'aux formes animées qui n'en ont pas, et chaque étoile s'anime dans son propre groupe.
+- La lune bleue tourne sur l'anneau (l'ellipse), redressée à chaque instant, au lieu d'un cercle autour de l'orbe qui la sortait du cadre. Elle est dessinée juste après l'anneau, derrière l'orbe comme lui : elle passe derrière en tournant. Au repos, le logo est inchangé.
+- Bulle « … » : aucun logo ne réfléchit en grand (seul celui de la conversation vide est grand, et il ne réfléchit pas). La bulle n'est donc pas dessinée ; à 18 px, la variante des trois points la remplace.
+- Contrôle visuel : chaque état rendu par le vrai composant (`react-dom/server`) avec `ya-logo.css`, à 130 et 18 px, animations figées à plusieurs instants dans Chrome.
+
+**Premier run du code** (run 49143631442, commit `ab1713b19`) : e2e factice 70/72, vrai binaire 20/22.
+- Factice, « yeux fermés après Stop » : la sonde ne compte un élément à l'écran qu'à partir de 1 px de haut (`webview/ya-probe.ts:144-153`). Des yeux fermés (×0,15) sur un logo de 18 px font 0,3 px. Correction du test : il lit les yeux sans ce filtre (`lookAll`).
+- Factice, clin d'œil jamais vu : `bonjour` se termine en 20 ms environ. La webview reçoit le tour déjà fini, sans l'avoir vu en cours, et le logo reste immobile. Correction : un tour fini compte comme vu en direct s'il a commencé moins de 5 s avant l'affichage de son logo (`turn.started`, posé par l'hôte, absent d'un tour rejoué). Limite : un rechargement de la webview dans ces 5 s rejoue le clin d'œil.
+- Vrai binaire : « refus » (`texte fixe à la fin du message, dans la session`), puis « Stop pendant une cellule » (`carte call-slow en attente d'accord`). Ce symptôme n'apparaît dans aucun des 15 runs `ya-extension` en échec précédents, et il n'est pas listé comme instable : pas de relance. On regarde s'il revient sur le commit suivant.
+
+**Run du correctif** (run 49144445293, commit `a85d79b1b`) : vert. Tests unitaires 146/146, e2e factice 72/72, vrai binaire 22/22. L'échec du vrai binaire du run 49143631442 n'est pas revenu.
+
+### 18.4 Contrôle de Yusuf et changements demandés (13/12)
+
+- Stop conforme. Mouvement réduit non contrôlé à la main (couvert par les tests).
+- L'échec unique du vrai binaire (run 49143631442) vient de nos tests, pas d'upstream : rien dans `fork-changes.md`, la note du §18.3 suffit. S'il revient : constat, puis test rendu déterministe.
+- **Taille** : logo du fil à 22 px de la maquette, donc le logo complet avec ses étoiles. Conversation vide : 112 px au lieu de 72.
+- **Nom** : le logo du fil est suivi de « yusAgent » (Geist 600, le style du nom de l'en-tête), sur la ligne qui ouvre la réponse. Les animations restent sur le logo. Les trois points de la réflexion suivent le nom : la bulle reste illisible à 22 px (environ 7 × 4 px).
+- **Bloc de réponse** : le texte final de l'agent (pas les étapes) va dans un bloc à gauche, de la surface de la saisie et du panneau « Agent's REPL variables ». Les étapes restent entre la ligne du nom et le bloc. Les rangées de fichier restent sous le bloc. Le texte entre deux étapes reste tel quel.
+
+**Constat** : la saisie (`.composer`, `ya-screen.css:308-317`), la liste du kernel (`.kernel-stack`, `:658-665`) et la carte de permission recopient chacune les mêmes déclarations (`--ya-line`, `--ya-glass`, `--ya-glass-shadow`, flou de 16 px). Il n'y a pas de classe commune. Les rayons diffèrent : 18 px pour la saisie, 16 px pour la liste du kernel et pour la carte de permission.
+
+**Plan** :
+- Une seule règle de verre, partagée par `.composer`, `.kernel-stack` et `.ya-answer` : leurs déclarations recopiées sont retirées.
+- Rayon du bloc : 16 px, celui de la liste du kernel et de la carte (on ne peut pas prendre à la fois 18 et 16).
+- Bloc : `width: fit-content`, jusqu'à 100 %. Avec un bloc de code, toute la largeur.
+- Nom : le composant `Wordmark` de l'en-tête, avec la même règle que `.topbar .wordmark`, partagée et non recopiée.
+- Tests rouges :
+  - e2e : logo de 22 px avec ses trois étoiles en travail ; ligne « logo + yusAgent », même style calculé que l'en-tête ; bloc de réponse en sombre et en clair, en Simple et en Details, sur `métro fini` (surface égale à celle de la saisie, rayon de 16 px, étapes au-dessus, texte entre deux étapes hors du bloc, fichiers dessous) ; bloc de code à 100 % (`bloc de code`) ; conversation vide à 112 px ;
+  - unitaire : une seule règle de verre pour les trois surfaces.
+
+**Run rouge** : run 49148153188, commit `a3fea8b01` (tests seuls).
+- Tests unitaires : 1 échec sur 147, le nouveau (règle de verre partagée).
+- e2e factice : 70 réussis sur 75. Les cinq échecs ont le symptôme attendu : logo du fil de 16,1 px au lieu de 19,7 (22 px de la maquette) ; logo de la conversation vide de 64,5 px au lieu de 100,4 (112 px) ; pas de `.ya-agent .wordmark` ; pas de `.ya-answer` (deux tests).
+
+**Code** (`1d2257fbc`) :
+- `ya-screen.css` : une règle de verre pour `.composer`, `.kernel-stack` et `.ya-answer` (copies retirées) ; `.ya-answer` (rayon de 16 px, à la largeur du texte, 100 % avec un bloc de code) ; une règle de nom pour `.topbar .wordmark` et `.ya-agent .wordmark`.
+- `ya-agent.tsx` : logo de 22 px suivi de `Wordmark` ; logo de la conversation vide à 112 px ; `answerTexts` et `AnswerBlock`.
+- `Chat.tsx` (Simple) et `ya-details.tsx` (Details) : les textes de la réponse finale dans `AnswerBlock`, sous les étapes et au-dessus de `FileRows`.
+
+**Premier run du code** (run 49148557992, commit `1d2257fbc`) : tests unitaires 147/147, vrai binaire 22/22, e2e factice 73/75. Les deux échecs viennent des tests : le nom de l'en-tête est masqué dans le panneau de la CI (moins de 381 px), et son style se lit maintenant sans filtre de visibilité ; en Simple, le texte entre deux étapes est replié avec elles, et le test ne le cherche plus qu'en Details.
+
+**Run du correctif** (run 49148946761, commit `cd4ec2b6f`) : vert. Tests unitaires 147/147, e2e factice 75/75, vrai binaire 22/22.
+
+### 18.5 Contrôle de Yusuf : mise en page « bulle 2b » (13/12)
+
+Retour : le logo et « yusAgent » au-dessus des étapes sont trop loin de la réponse ; on ne comprend pas que la bulle est la sienne. Mise en page choisie par Yusuf sur prototype : `docs/design/logo/bulle.html`, panneau « 2b. Étoiles » (commité avec la PR, référence de design).
+
+1. Plus de ligne « logo + yusAgent » au-dessus des étapes : les étapes suivent directement la bulle de l'utilisateur.
+2. Réponse façon messagerie : le logo à 32 px de la maquette (logo complet) dans une colonne à gauche, aligné en haut ; à sa droite, « yusAgent » (Geist 600), puis la bulle en dessous.
+3. Bulle : la surface en verre actuelle, avec une teinte de bleu et une bordure bleutée ; coins de 4 px en haut à gauche (côté logo), 16 px ailleurs. Sur son bord : deux petites étoiles dorées (#E8C27A, 9 et 6 px, en haut à droite) et la lune verte (#86D3A3, 7 px, en bas à droite), fixes et décoratives. Largeur jusqu'à 100 % moins la colonne du logo, blocs de code compris.
+4. Pendant le tour : la ligne logo animé + « yusAgent » se place après la dernière étape et la suit. Quand le texte final arrive, la bulle s'affiche sous le nom. Les états animés et la conversation vide ne changent pas.
+5. Rangées de fichier : sous la bulle, alignées sur elle. Texte entre deux étapes : inchangé, sans bulle.
+
+**Plan** :
+- `AgentReply` (`ya-agent.tsx`) : une grille, avec la colonne du logo (32 px) et la colonne du nom (et des trois points), de la bulle et des rangées de fichier. Elle suit les étapes, en Simple comme en Details. La machine d'états du logo reste dans `TurnView`, pour qu'une bascule Simple / Details ne rejoue rien.
+- Teinte et bordure : les valeurs du panneau 2b. En sombre, le bleu du logo (#9DB8FF) à 7 % et sa bordure à 28 %. En clair, le prototype prend le bleu de travail (#2B45FF) à 5 %, avec une bordure à 22 %. Ce sont deux jetons, `--ya-answer-tint` et `--ya-answer-line`. La règle de verre partagée reste ; la bulle ajoute la teinte par-dessus `--ya-glass`.
+- Étoiles et lune : un groupe décoratif (`aria-hidden`), placé comme dans le prototype, en unités `--ya-u`.
+- Tests rouges (e2e) :
+  - pendant le tour, la ligne logo + nom suit la dernière étape ;
+  - logo de 32 px, nom à droite et en haut, du même style que l'en-tête ; bulle sous le nom, dans sa colonne ;
+  - plus de `.ya-agent` au-dessus des étapes ;
+  - bulle, en sombre et en clair, en Simple et en Details : ombre, bordure et flou de la saisie ; teinte puis verre ; bordure bleutée ; coins 4 / 16 / 16 / 16 ; étoiles (9 et 6 px, dorées) et lune (7 px, verte) sur le bord ;
+  - étapes juste sous la bulle de l'utilisateur ; fichiers sous la bulle, alignés sur elle ;
+  - bloc de code : la bulle va jusqu'au bord, moins la colonne du logo.
+
+**Run rouge** : run 49151543926, commit `d3afd0f44` (tests seuls). e2e factice : 68 réussis sur 75. Les sept échecs ont le symptôme attendu : pas de `.turn .ya-reply svg.ya-logo` (six tests), et pas de teinte sur la bulle (`dark, Simple : teinte bleue d'abord`). Tests unitaires et vrai binaire inchangés.
+
+**Code** :
+- `ya-agent.tsx` : `AgentReply`, une grille avec le logo de 32 px dans sa colonne, puis le nom (et les points), la bulle avec ses étoiles et sa lune (`aria-hidden`), et les rangées de fichier. `useTurnLogo` est exporté et appelé par `TurnView`.
+- `Chat.tsx` et `ya-details.tsx` : `AgentReply` après les étapes, à la place de `AgentMark` (au-dessus des étapes) et de `AnswerBlock`.
+- `ya-tokens.css` : `--ya-answer-tint` et `--ya-answer-line`, en sombre et en clair.
+- `ya-screen.css` : `.ya-answer` teintée, coins 4 / 16 px, étoiles et lune. `ya-logo.css` : `.ya-reply`.
+- Rendu vérifié avant le push : le vrai composant et la CSS compilée, en sombre et en clair, comparés au panneau 2b.
+
+**Premier run du code** (run 49151932654, commit `46c890454`) : tests unitaires 147/147, vrai binaire 22/22, e2e factice 74/75. Le seul échec vient du test : la rangée du bouton de retour en arrière (`ya-restore.tsx:12`), sous la bulle de l'utilisateur, comptait dans l'écart mesuré jusqu'aux étapes. Le test mesure maintenant à partir de cette rangée quand elle est présente.

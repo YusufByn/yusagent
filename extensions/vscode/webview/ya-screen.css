@@ -58,7 +58,7 @@
   display: none;
 }
 
-/* En-tête de 48 px : orbe, nom, bascule, puis les icônes (Q2). */
+/* En-tête de 48 px : logo, nom, bascule, puis les icônes (Q2). */
 .topbar {
   box-sizing: border-box;
   flex: none;
@@ -73,7 +73,9 @@
   flex: 1;
 }
 
-.topbar .wordmark {
+/* Le nom : l'en-tête, et la réponse de l'agent (PR logo, bulle 2b), même style. */
+.topbar .wordmark,
+.ya-reply-name .wordmark {
   font-family: var(--ya-head);
   font-size: calc(var(--ya-u) * 14.5);
   font-weight: 600;
@@ -106,7 +108,7 @@
 }
 
 /* Panneau étroit (Q2 ajoute trois icônes aux maquettes, dessinées à 420 px) : sous 381 px, le nom
-   s'efface (l'orbe reste ; la barre de titre de VS Code dit déjà « yusAgent ») et l'en-tête se resserre ;
+   s'efface (le logo reste ; la barre de titre de VS Code dit déjà « yusAgent ») et l'en-tête se resserre ;
    sous 301 px, les icônes passent à 28 px. Rien ne sort du panneau. */
 @media (max-width: 380px) {
   .topbar {
@@ -132,55 +134,18 @@
   }
 }
 
-/* L'orbe : deux sphères de 15 px dans 22 px, l'encre et la couleur du travail ; elles bougent tant
-   que l'agent travaille (3,2 s). */
-.ya-head-orb {
-  position: relative;
+/* Le logo (PR logo) : 26 px, fixe (Q-L1), puis le nom à 8 px (docs/design/logo/README.md). Ses couleurs
+   sont celles du fichier validé, sans jeton : les mêmes en sombre et en clair. */
+.ya-brand {
+  display: flex;
   flex: none;
-  width: 22px;
-  height: 22px;
+  gap: calc(var(--ya-u) * 8);
+  align-items: center;
 }
 
-.ya-head-orb::before,
-.ya-head-orb::after {
-  position: absolute;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  content: "";
-}
-
-.ya-head-orb::before {
-  top: 0;
-  left: 0;
-  background: radial-gradient(circle at 35% 30%, var(--ya-text), color-mix(in srgb, var(--ya-text) 55%, transparent));
-}
-
-.ya-head-orb::after {
-  right: 0;
-  bottom: 0;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ya-work) 70%, white), var(--ya-work));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--ya-work) 45%, transparent);
-}
-
-.ya-head-orb.is-live::before {
-  animation: ya-orb-a 3.2s ease-in-out infinite;
-}
-
-.ya-head-orb.is-live::after {
-  animation: ya-orb-b 3.2s ease-in-out infinite;
-}
-
-@keyframes ya-orb-a {
-  50% {
-    transform: translate(2px, 2px);
-  }
-}
-
-@keyframes ya-orb-b {
-  50% {
-    transform: translate(-3px, -2px);
-  }
+.ya-logo {
+  display: block;
+  flex: none;
 }
 
 /* La bascule : deux onglets soulignés de 12,5 px. */
@@ -307,10 +272,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ya-head-orb.is-live::before,
-  .ya-head-orb.is-live::after {
-    animation: none;
-  }
   .ya-shimmer {
     color: var(--ya-st-text);
     background: none;
@@ -347,14 +308,78 @@
   padding: 0 12px 10px;
 }
 
-.composer {
-  padding: 10px 10px 8px 14px;
+/* Le verre, une seule règle (PR logo, retours) : la saisie, la liste du kernel et le bloc de réponse
+   de l'agent ; chacun garde son rayon et ses marges. */
+.composer,
+.kernel-stack,
+.ya-answer {
   border: 1px solid var(--ya-line);
-  border-radius: 18px;
   background: var(--ya-glass);
   box-shadow: var(--ya-glass-shadow);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
+}
+
+.composer {
+  padding: 10px 10px 8px 14px;
+  border-radius: 18px;
+}
+
+/* La bulle de l'agent (PR logo, bulle 2b, docs/design/logo/bulle.html) : le verre ci-dessus, teinté du bleu
+   du logo, bordure bleutée ; coins de 4 px côté logo, 16 px ailleurs ; à la largeur du texte, toute la
+   largeur de sa colonne avec un bloc de code. Deux étoiles et la lune verte sur son bord. */
+.ya-answer {
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  padding: calc(var(--ya-u) * 11) calc(var(--ya-u) * 14);
+  border-color: var(--ya-answer-line);
+  border-radius: 4px 16px 16px 16px;
+  background: linear-gradient(var(--ya-answer-tint), var(--ya-answer-tint)), var(--ya-glass);
+}
+
+.ya-answer:has(.md-code) {
+  width: 100%;
+}
+
+.ya-answer-text > :first-child,
+.ya-answer-text > :first-child > :first-child {
+  margin-top: 0;
+}
+
+.ya-answer-text > :last-child,
+.ya-answer-text > :last-child > :last-child {
+  margin-bottom: 0;
+}
+
+.ya-answer-star,
+.ya-answer-moon {
+  position: absolute;
+  display: block;
+}
+
+.ya-answer-star.is-big {
+  top: calc(var(--ya-u) * -4);
+  right: calc(var(--ya-u) * 14);
+  width: calc(var(--ya-u) * 9);
+  height: calc(var(--ya-u) * 9);
+}
+
+.ya-answer-star.is-small {
+  top: calc(var(--ya-u) * 6);
+  right: calc(var(--ya-u) * -4);
+  width: calc(var(--ya-u) * 6);
+  height: calc(var(--ya-u) * 6);
+}
+
+.ya-answer-moon {
+  right: calc(var(--ya-u) * 22);
+  bottom: calc(var(--ya-u) * -4);
+  width: calc(var(--ya-u) * 7);
+  height: calc(var(--ya-u) * 7);
+  border-radius: 50%;
+  background: #86d3a3;
 }
 
 .composer-input,
@@ -700,12 +725,7 @@ kbd {
 }
 
 .kernel-stack {
-  border: 1px solid var(--ya-line);
   border-radius: 16px;
-  background: var(--ya-glass);
-  box-shadow: var(--ya-glass-shadow);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
 }
 
 /* Ticket 48 (PR C, C1) : la ligne des étapes, vue Simple, « variante A » validée par Yusuf le 13/12

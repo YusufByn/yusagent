@@ -1,6 +1,7 @@
 import { useFeatures } from "./ya-features"; // yusAgent
 import { PermissionBox } from "./ya-permission"; // yusAgent (PR 3)
-import { HeadOrb, StateBlock, useScreenState, useView, ViewContext, ViewSwitch } from "./ya-state"; // yusAgent (ticket 48, PR B, PR C)
+import { StateBlock, useScreenState, useView, ViewContext, ViewSwitch } from "./ya-state"; // yusAgent (ticket 48, PR B, PR C)
+import { Logo } from "./ya-logo"; // yusAgent (ticket 48, PR logo)
 import { useEffect, useState } from "react";
 import type { AgentState, ChatState, HistoryState, KernelState, Provider, SessionState } from "../src/protocol";
 import { Transcript } from "./Chat";
@@ -78,8 +79,11 @@ export function Status({
       {/* yusAgent (ticket 48, PR B) : la lueur en haut à droite, teintée par l'état. */}
       {state && <div className="ya-glow" aria-hidden="true" />}
       <header className="topbar">
-        <HeadOrb live={state?.running ?? false} />
-        <Wordmark />
+        {/* yusAgent (ticket 48, PR logo) : le logo validé, fixe (Q-L1), puis le nom, à 8 px. */}
+        <span className="ya-brand">
+          <Logo size={26} />
+          <Wordmark />
+        </span>
         <span className="topbar-spacer" />
         <ViewSwitch view={view} onView={setView} />
         <div className="topbar-actions">
