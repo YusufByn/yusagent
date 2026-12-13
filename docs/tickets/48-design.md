@@ -816,3 +816,13 @@ Le test vérifie le centrage du segment sous le symbole à 0,5 px près, et non 
 - **Ancien test modifié** (`test/unit/cells.test.ts`, « les vraies données remplacent la supposition ») : il attendait la première ligne (`make all`). Il attend désormais la commande entière (`make all\nmake check`).
 - **Vue Details** : l'en-tête d'une carte (`.call-target`, `white-space: nowrap`) montre la commande entière sur une ligne, coupée d'une ellipse.
 - **Cas de Yusuf** : `cat calc.py`, puis `sleep 8; python3 test_calc.py`, donne « Ran test_calc.py » (test `stepTitle` de `test/unit/steps.test.ts`).
+
+### 11.11 Contrôle du .vsix 49096990107 : pastilles de code qui se touchaient
+
+- **Constat de Yusuf** : points 4 et 5 conformes, tailles et surfaces claires conformes. Défaut du point 3 : dans une réponse de plusieurs lignes, les pastilles de code en ligne d'une ligne touchent celles de la ligne suivante, en sombre et en clair (pastille ≈ 20 px pour une ligne ≈ 18 px).
+- **Test rouge** :
+  - la réponse du scénario `code en ligne` passe sur deux lignes, avec un saut de ligne forcé et du code en ligne sur chacune ;
+  - le test vérifie `padding: 0 4px`, l'interligne de 1,6 × la taille du texte, et que le bas de la pastille de la ligne 1 ne dépasse pas le haut de celle de la ligne 2 ;
+  - run `ya-extension` 49100198099 (`690de42e2`) : rouge sur « dark : padding 0 4px », e2e factice 50 sur 51.
+- **Correction** (`ya-screen.css`) : `.md { line-height: 1.6 }`, et la pastille passe à `padding: 0 4px`, bordure et rayon gardés. Le texte entre deux étapes garde son interligne de 1,5 (`.ya-step.is-text .md`, plus précis).
+- **Écart signalé** : la consigne dit 1,6, « comme dans la maquette ». Or les paragraphes de la réponse de MixedDone ont `line-height: 1.65` (`MixedDone.dc.html`, « Blank lines were kept… » et « I ran the whole suite again… »). La valeur appliquée est 1,6, celle de la consigne.
