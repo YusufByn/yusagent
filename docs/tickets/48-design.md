@@ -826,3 +826,42 @@ Le test vérifie le centrage du segment sous le symbole à 0,5 px près, et non 
   - run `ya-extension` 49100198099 (`690de42e2`) : rouge sur « dark : padding 0 4px », e2e factice 50 sur 51.
 - **Correction** (`ya-screen.css`) : `.md { line-height: 1.6 }`, et la pastille passe à `padding: 0 4px`, bordure et rayon gardés. Le texte entre deux étapes garde son interligne de 1,5 (`.ya-step.is-text .md`, plus précis).
 - **Écart signalé** : la consigne dit 1,6, « comme dans la maquette ». Or les paragraphes de la réponse de MixedDone ont `line-height: 1.65` (`MixedDone.dc.html`, « Blank lines were kept… » et « I ran the whole suite again… »). La valeur appliquée est 1,6, celle de la consigne.
+
+### 11.12 Variante A des étapes (changement de design validé par Yusuf le 13/12)
+
+- **Référence** : `docs/design/etapes-variantes-dark.html` et `-light.html`, panneau du milieu (classes `.va`, `.r`, `.ic`, `.pulse`). Ces fichiers ne sont pas suivis ni commités.
+- **Écart à MixedWorking**, voulu :
+  - une ligne par étape au lieu de deux ;
+  - une icône seule au lieu du rond plein ;
+  - un filet de 1 px au lieu de la ligne de 2 px et des pointillés ;
+  - un point qui pulse au lieu du carré à matrice ;
+  - des liens courts à droite au lieu de « | See changes Undo » sous le titre.
+- **Run rouge `ya-extension` 49102324859** (`ab5ad2880`) : unitaires 1 en échec, e2e factice 44 sur 51, vrai binaire 22 sur 22.
+  - Rouges sur leur assertion : les deux cas de la variante A (« délai dépassé : 1 « .ya-step .ya-step-links See » à l'écran », « commande réussie : sa durée seule (Q-C2) ») ; l'interligne (« dark : interligne de 1,65 comme MixedDone (20.8px pour 13px) ») ; « Arrêter » (« waiting for you »).
+  - Trois échecs en découlent : le tour de « Arrêter » reste ouvert avec sa demande d'accord (même enchaînement qu'au run 49030552360, §11.8).
+- **Interligne des réponses** : 1,65, comme les paragraphes de la réponse de MixedDone (décision de Yusuf, §11.11), dans le CSS et dans le test.
+
+Règles appliquées (`ya-screen.css`, `webview/ya-steps.tsx`, textes dans `src/ya/steps.ts`) :
+
+| Élément | Référence (px de la maquette) | Ici |
+|---|---|---|
+| ligne (`.r`) | min-height 28, 13 px, interligne 1,35, écart 8 px | `.ya-step-row` : `calc(var(--ya-u) * 28)`, `* 13`, 1,35, 8 px |
+| icône (`.ic`) | 13 × 13, `--faint`, fond du panneau et ombre de 3 px qui coupent le filet | `.ya-step-icon` : `* 13`, `--ya-faint`, `--ya-bg` ; erreur `--ya-error`, attente `--ya-wait-text` |
+| filet (`.va::before`) | 1 px, `--hair`, à 6 px, du milieu de la première ligne à celui de la dernière | `.ya-step-seg`, un par étape sauf la dernière : du milieu de son icône (`* 14`) au milieu de la suivante (hauteur de l'étape), centré sous l'icône (`* 6.5 - 0.5px`) |
+| étape en cours (`.pulse`) | point de 7 px, couleur d'état, halo de 3 px à 18 % qui pulse jusqu'à 5 px à 6 % en 1,2 s | `.ya-step-pulse` : `* 7`, `--ya-st`, même halo |
+| titre (`.t`) | `--ink2`, une ligne ; en cours `--ink` | `.ya-step-title` : `--ya-text-2` (nouveau jeton, `--ya-text` à 86 %), ellipse avant le détail ; en cours `--ya-text` |
+| détail (`.d`) | `--faint`, 12 px ; erreur `--red`, poids 500 | `.ya-step-detail` : `--ya-faint`, `* 12` ; erreur `--ya-error-text`, 500 ; « +2 −1 » aux couleurs de C1 (`--ya-done-text`, `--ya-error-text`, 600) |
+| liens (`.acts`, `.lk`) | à droite, écart 10 px, 12 px, `--faint` ; en cours couleur d'état | `.ya-step-links` (`margin-left: auto`, `white-space: nowrap`), `.ya-step-link` `* 12`, 500, `--ya-faint` ; en cours `--ya-st-text` |
+
+- **Textes** (`detailText`, `stepLinks`) :
+  - « lines 30 to 60 », « error · 2 s », « +2 −1 » (« +42 » pour un fichier créé), « 2 s » pour une commande réussie ;
+  - durée seule pour l'étape en cours (« 0:14 », sans « so far »), « waiting for you » en attente d'accord ;
+  - liens : « See », « Undo » puis « Undone », « Output » puis « Hide ».
+- **Choix de ma part**, la consigne et la référence n'en disaient rien :
+  - « declined », « not run » et « stopped » passent en minuscules comme les autres détails. Le test « Arrêter » attend « not run ».
+  - « waiting for you » prend la couleur d'attente, comme l'icône.
+  - Un texte de l'agent entre deux étapes est aligné sur les titres (retrait de l'icône plus 8 px, 5 px au-dessus et au-dessous). Le filet passe à sa gauche.
+  - La sortie ouverte par « Output » s'affiche sous la ligne, alignée sur le titre.
+  - Les liens sont séparés par une espace dans le texte (« See Undo »), en plus de l'écart de mise en page, pour la même raison que les en-têtes de la PR A.
+- **Inchangé** : les textes de l'agent entre deux étapes, la règle des titres, les données (pas d'« Output » pour l'étape en cours tant que le bridge n'envoie pas la sortie partielle, ticket 49), la vue Details (C3), Undo absent pendant le tour.
+- **Tailles du point 1 (§11.9) remplacées** : symbole de 18 px, carré de 26 px, icône de 11 px, retrait de 34 px et segment de 2 px n'existent plus. Les tailles de texte des étapes passent de 14,5 et 12,5 px à 13 et 12 px de la maquette (11,66 et 10,76 px avec 13 px).
