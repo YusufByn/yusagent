@@ -185,23 +185,28 @@ export function stepDetail(tool: Tool, state: StepState, _running: boolean): Ste
   }
   const ms = stepMs(tool);
   if (ms !== undefined && (kind === "shell" || kind === "python" || state === "error")) detail.ms = ms;
-  if ((kind === "shell" || kind === "python") && (tool.runs?.some((run) => run.output.trim()) || tool.output?.trim())) detail.output = true;
+  // C3, retour 3 du contrôle : le lien Output seulement s'il a quelque chose à montrer (`stepOutput`).
+  if ((kind === "shell" || kind === "python") && stepOutput(tool) !== "") detail.output = true;
   return detail;
 }
 
 /**
  * C3, retour 3 du contrôle : ce que montre « Output ». Une étape de commande : la sortie de ses
- * `bash()` seulement ; une cellule sans commande : ce qu'elle imprime.
+ * `bash()` seulement (précédée de « $ commande » s'il y en a plusieurs, pour les distinguer) ; une
+ * cellule sans commande : ce qu'elle imprime.
  */
 export function stepOutput(tool: Tool): string {
-  const parts = (tool.runs ?? []).filter((run) => run.output.trim()).map((run) => `$ ${run.command}\n${run.output.replace(/\n+$/, "")}`);
-  if (tool.output?.trim()) parts.push(tool.output.replace(/\n+$/, ""));
-  return parts.join("\n\n");
+  const runs = tool.runs ?? [];
+  if (runs.length === 0) return tool.output?.replace(/\n+$/, "").trim() ? tool.output.replace(/\n+$/, "") : "";
+  const shown = runs.filter((run) => run.output.trim());
+  if (runs.length === 1) return shown.length ? shown[0].output.replace(/\n+$/, "") : "";
+  return shown.map((run) => `$ ${run.command}\n${run.output.replace(/\n+$/, "")}`).join("\n\n");
 }
 
 /** C3, retour 3 du contrôle : ce que la cellule d'une étape de commande imprime, sous le code dans le bloc Code. */
-export function cellPrint(_tool: Tool): string {
-  return "";
+export function cellPrint(tool: Tool): string {
+  if (!tool.runs?.length || !tool.output?.trim()) return "";
+  return tool.output.replace(/\n+$/, "");
 }
 
 /** `<1 s` (retour 4 du contrôle de C2), `2 s`, `32 s`, `1 min 4 s`. */

@@ -41,7 +41,7 @@ function FileRow({ turn, row }: { turn: Turn; row: TurnFile & { created: boolean
     );
   } else if (cells.length > 0) {
     links.push(
-      <button className="ya-step-link" type="button" onClick={() => cells.forEach((cell) => post({ type: "yaOpenDiff", ...cell }))}>
+      <button className="ya-step-link" type="button" onClick={() => cells.forEach((cell) => post({ type: "yaOpenDiff", ...cell, preview: cells.length < 2 }))}>
         See
       </button>,
     );

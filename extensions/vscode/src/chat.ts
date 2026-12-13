@@ -606,7 +606,7 @@ export class Chat {
     };
     this.images.set(id, images);
     this.sent = turn;
-    this.began.set(turn, Date.now());
+    this.began.set(turn, (turn.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
     this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     if (edit !== undefined) {
       const error = await this.rewind(sessionId, edit);
@@ -847,7 +847,7 @@ export class Chat {
       this.turns.set(agentTurn, this.sent);
       this.live = this.sent;
       // It may have waited for a turn the agent started.
-      this.began.set(this.sent, Date.now());
+      this.began.set(this.sent, (this.sent.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
       if (start.rewindTo !== undefined) {
         this.sent.rewindTo = start.rewindTo;
         this.dirtyHeads.add(this.sent.id);
@@ -867,7 +867,7 @@ export class Chat {
     const turn: Turn = { kind: "turn", id: this.nextId++, wake: start.wake, state: "running", items: [] };
     this.turns.set(agentTurn, turn);
     this.live = turn;
-    this.began.set(turn, Date.now());
+    this.began.set(turn, (turn.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
     this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     // Our prompt waits for it: the agent's turn shows above it.
     const at = this.sent ? this.entries.indexOf(this.sent) : -1;
@@ -904,7 +904,7 @@ export class Chat {
     if (this.sent === before) this.sent = turn;
     this.turns.set(agentTurn, turn);
     this.live = turn;
-    this.began.set(turn, Date.now());
+    this.began.set(turn, (turn.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
     this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     this.streaming = undefined;
     this.entries.push(turn);
@@ -1301,8 +1301,9 @@ export class Chat {
     this.changed();
   }
 
-  async yaOpenDiff(toolId: string, path: string): Promise<void> {
-    if (!(await this.yaReverts.openDiff(toolId, path))) this.log.info(`chat: no diff to open for ${path} (${toolId})`);
+  /** `preview` faux : un onglet à lui (C3, retour 6 du contrôle : une étape qui touche plusieurs fichiers). */
+  async yaOpenDiff(toolId: string, path: string, preview = true): Promise<void> {
+    if (!(await this.yaReverts.openDiff(toolId, path, preview))) this.log.info(`chat: no diff to open for ${path} (${toolId})`);
   }
 
   private yaFindTool(toolId: string): Tool | undefined {

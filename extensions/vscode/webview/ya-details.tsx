@@ -11,10 +11,10 @@
 // Le modèle est dans `src/ya/steps.ts`.
 import { useState, type ReactNode } from "react";
 import type { ChatEntry, DiffLine, TurnItem } from "../src/protocol";
-import { codeTitle, shortTime, turnSteps, turnSummary, type ToolStep } from "../src/ya/steps";
+import { cellPrint, codeTitle, shortTime, stepOutput, turnSteps, turnSummary, type ToolStep } from "../src/ya/steps";
 import { IconExternal } from "./icons";
 import { FileRows } from "./ya-files";
-import { Clock, Detail, LinkRow, outputText, StepSymbol, type StepLink } from "./ya-steps";
+import { Clock, Detail, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
 import { post } from "./vscode";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
@@ -84,14 +84,16 @@ function DetailsStep({ step, seg, live }: { step: ToolStep; seg: ReactNode; live
   const [code, setCode] = useState(false);
   const [output, setOutput] = useState<boolean>();
   const [diff, setDiff] = useState<boolean>();
-  const out = outputText(tool.runs, tool.output);
+  // C3, retour 3 du contrôle : Output, la sortie de la commande seule ; ce que la cellule imprime va sous le code.
+  const out = stepOutput(tool);
+  const print = cellPrint(tool);
   const lines = diffLines(step);
   const outputOpen = out !== "" && (output ?? (live && (state === "error" || state === "running")));
   const diffOpen = lines.length > 0 && (diff ?? live);
   const links: StepLink[] = [{ label: code ? "Hide code" : "Code", run: () => setCode(!code), expanded: code }];
   if (lines.length > 0) links.push({ label: diffOpen ? "Hide diff" : "Diff", run: () => setDiff(!diffOpen), expanded: diffOpen });
   if (detail.changes) {
-    links.push({ label: "See", run: () => (tool.edits ?? []).forEach((edit) => post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path })) });
+    links.push({ label: "See", run: () => openDiffs(tool) });
   }
   if (out !== "") links.push({ label: outputOpen ? "Hide output" : "Output", run: () => setOutput(!outputOpen), expanded: outputOpen });
   return (
@@ -111,6 +113,7 @@ function DetailsStep({ step, seg, live }: { step: ToolStep; seg: ReactNode; live
       {code && (
         <div className="ya-step-code">
           <pre>{highlight(tool.input)}</pre>
+          {print && <pre className="ya-step-print">{print}</pre>}
           <OpenTab id={tool.id} part="input" />
         </div>
       )}

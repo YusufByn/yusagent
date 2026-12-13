@@ -43,6 +43,8 @@ svg {
 pre,
 code {
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
 }
 
 pre {
@@ -271,6 +273,8 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
   background: var(--vscode-textCodeBlock-background);
 }
 

@@ -275,6 +275,8 @@
 
 .ya-settings .input.is-secret {
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
 }
 
 .ya-settings .search {
@@ -568,6 +570,8 @@
 
 .ya-settings .input.is-mono {
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
   font-size: calc(var(--ya-u) * 12);
 }
 
@@ -618,6 +622,8 @@
 
 .ya-settings .row-meta.is-mono {
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
   font-size: calc(var(--ya-u) * 11);
 }
 

@@ -145,7 +145,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         break;
       // yusAgent (PR 3, étape 4) : diffs des cellules et « Rejeter ».
       case "yaOpenDiff":
-        void this.shown.chat.yaOpenDiff(message.toolId, message.path);
+        void this.shown.chat.yaOpenDiff(message.toolId, message.path, message.preview);
         break;
       // yusAgent (PR 3) : réponse de la boîte ; ignorée si la demande s'est fermée entre-temps.
       case "permission": {

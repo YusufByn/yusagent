@@ -1262,3 +1262,21 @@ Conformes : Details pendant et après le tour, titres (point 1), repli en Simple
 - **Retour 4, « +1 -1 »** : le texte est le même partout, `−` (U+2212, `extensions/vscode/src/ya/steps.ts:291`, `webview/ya-steps.tsx:173`). Mais dans la JetBrains Mono embarquée, le glyphe `minus` a exactement le dessin de `hyphen` (boîte 140–460 × 290–370 sur 1000, lue avec fontTools dans `media/fonts/jetbrains-mono-latin-wght.woff2`). Inter et Geist dessinent un moins plus large que leur tiret. Le détail de Details étant en mono, « −1 » s'y lit « -1 ». Correction : le compte de lignes de Details dans la police de Simple.
 - **Retour 5, blocs ```** : `.md-code` vient d'Unharnessed (622b4293e) sans aucune règle CSS. L'en-tête (langue, copie) s'affiche donc en ligne au-dessus d'un `pre` nu.
 - **Retour 6** : option 1. Plus d'onglet d'aperçu quand une étape touche plusieurs fichiers (`preview` dans le message `yaOpenDiff`, jusqu'à `showDiff`).
+
+**Run rouge** : run 49128092001, commit ae208befc (tests seuls). Tests unitaires : 4 échecs sur 137 (les quatre nouveaux). e2e : 4 échecs sur 64, chacun avec le symptôme du retour : deux onglets de diff introuvables (aperçu remplacé), `détail : Step 1 · 1:03 (le tour vient de partir)`, `dark : fond --well`, `Simple : la sortie de la commande, une fois`. Le vrai binaire passe.
+
+### 14.2 Code
+
+- **Retour 1** : l'hôte pose `turn.started` à chaque `began.set` (`extensions/vscode/src/chat.ts`, quatre endroits), et `turnState` en part (`src/ya/turn-state.ts`). La table `startedAt` de la webview est retirée (`webview/ya-state.tsx`).
+- **Retour 2** : `font-variant-ligatures: none` sur chaque règle en `--ya-mono` (12 règles dans `styles.css`, `ya-screen.css`, `ya-settings.css`), base `pre, code` comprise. Le code en ligne, les blocs, les titres et détails en code, les sorties et les diffs sont donc couverts.
+- **Retour 3** : `stepOutput` et `cellPrint` (`src/ya/steps.ts`). Output d'une étape de commande : la sortie de ses `bash()` seule. Ce que la cellule imprime va sous le code, dans le bloc Code de Details, après un filet. Une cellule sans commande garde ce qu'elle imprime dans Output. Le lien Output n'apparaît que s'il y a une sortie à montrer.
+- **Retour 4** : en Details, `.add` et `.del` du détail sont dans la police de Simple (`--ya-font`, Inter).
+- **Retour 5** : CSS de `.md-code` (fond `--ya-well`, bordure de 1 px `--ya-line`, rayon de 10 px, mono de 12 px de la maquette ; copie en haut à droite, visible au survol et au focus clavier).
+- **Retour 6** : `preview` dans `yaOpenDiff`, jusqu'à `vscode.diff` (`src/protocol.ts`, `src/view.ts`, `src/chat.ts`, `src/ya/reverts.ts`, `src/ya/diff-files*.ts`). « See » d'une étape à plusieurs fichiers ouvre chaque diff dans son onglet (`openDiffs`, `webview/ya-steps.tsx`).
+
+**Écarts et choix à contrôler** :
+- Une étape qui lance plusieurs `bash()` : Output précède chaque sortie de sa ligne « $ commande », pour les distinguer. Une seule commande : sa sortie seule.
+- En Simple, il n'y a pas de bloc Code : ce que la cellule d'une étape de commande imprime n'y est plus montré.
+- La langue des blocs ``` n'est plus affichée (aucune ligne au-dessus du code, comme demandé).
+- La rangée de fichier suit la même règle que « See » d'une étape : quand son diff vient de plusieurs cellules, chacun s'ouvre dans son onglet (le second remplaçait aussi le premier).
+- En Details, « +3 −1 » est en Inter, au milieu d'un détail en mono (« exit 1 · 2 s » reste en mono).

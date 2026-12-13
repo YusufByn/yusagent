@@ -82,8 +82,8 @@ export function stepsLine(turn: Turn): string {
 }
 
 /**
- * Le bloc d'état pour le dernier tour : `started`, quand la webview l'a vu partir (`Date.now()`),
- * `now`, l'heure de l'affichage. Aucun tour : rien.
+ * Le bloc d'état pour le dernier tour : `now`, l'heure de l'affichage ; le minuteur part du début du
+ * tour posé par l'hôte (`turn.started`, C3, retour 1 du contrôle), sinon de `started`. Aucun tour : rien.
  */
 export function turnState(turn: Turn | undefined, started: number, now: number): TurnState | null {
   if (!turn) return null;
@@ -94,7 +94,7 @@ export function turnState(turn: Turn | undefined, started: number, now: number):
       return { tone: "wait", eyebrow: "Paused", title: "Waiting for your OK", detail: "Nothing runs until you answer", running: false };
     }
     const step = Math.max(1, tools.length);
-    return { tone: "work", eyebrow: "Working", title: workingTitle(last), detail: `Step ${step} · ${clock(now - started)}`, running: true };
+    return { tone: "work", eyebrow: "Working", title: workingTitle(last), detail: `Step ${step} · ${clock(now - (turn.started ?? started))}`, running: true };
   }
   if (turn.state === "done") {
     return { tone: "done", eyebrow: "Done", title: turn.ms === undefined ? "Finished" : `Finished in ${spent(turn.ms)}`, detail: stepsLine(turn), running: false };

@@ -4,8 +4,7 @@
 // texte de l'agent entre deux cellules est une étape sans icône (Q-C1). Le modèle est dans
 // `src/ya/steps.ts`.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import type { BashRun } from "../src/protocol";
-import { detailsText, detailText, foldDots, foldText, lineParts, linesText, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
+import { detailsText, detailText, foldDots, foldText, lineParts, linesText, stepLinks, stepOutput, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
 import { clock } from "../src/ya/turn-state";
 import { post } from "./vscode";
 
@@ -133,16 +132,9 @@ function ToolStepView({ step, seg }: { step: ToolStep; seg: ReactNode }) {
         <Detail state={state} detail={detail} />
         <Links step={step} open={open} onOutput={() => setOpen(!open)} />
       </div>
-      {open && detail.output && <pre className="ya-step-output">{outputText(tool.runs, tool.output)}</pre>}
+      {open && detail.output && <pre className="ya-step-output">{stepOutput(tool)}</pre>}
     </li>
   );
-}
-
-/** La sortie d'une étape : chaque `bash()` (sa commande, puis ce qu'il a rendu), puis ce que la cellule a imprimé. */
-export function outputText(runs: BashRun[] | undefined, output: string | undefined): string {
-  const parts = (runs ?? []).filter((run) => run.output.trim()).map((run) => `$ ${run.command}\n${run.output.replace(/\n+$/, "")}`);
-  if (output?.trim()) parts.push(output.replace(/\n+$/, ""));
-  return parts.join("\n\n");
 }
 
 /** Le détail court d'une étape ; `details` : en vue Details, « exit 1 » au lieu d'« error » (C3). */
@@ -175,6 +167,16 @@ export function LineCounts({ added, removed }: { added?: number; removed?: numbe
   );
 }
 
+/**
+ * « See » d'une étape : le diff de chaque fichier dans l'éditeur. Retour 6 du contrôle de C3 : une
+ * étape qui touche plusieurs fichiers les ouvre chacun dans son onglet, hors de l'onglet d'aperçu (où
+ * le second remplaçait le premier).
+ */
+export function openDiffs(tool: ToolStep["tool"]): void {
+  const edits = tool.edits ?? [];
+  for (const edit of edits) post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path, preview: edits.length < 2 });
+}
+
 /** Un lien court d'une étape : son texte, son geste, et s'il ouvre un bloc, son état. */
 export type StepLink = { label: string; run: () => void; expanded?: boolean };
 
@@ -197,9 +199,8 @@ export function LinkRow({ links }: { links: StepLink[] }) {
 
 function Links({ step, open, onOutput }: { step: ToolStep; open: boolean; onOutput: () => void }) {
   const { tool, detail } = step;
-  const edits = tool.edits ?? [];
   const run: Record<string, () => void> = {
-    See: () => edits.forEach((edit) => post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path })),
+    See: () => openDiffs(tool),
     Output: onOutput,
     Hide: onOutput,
   };
