@@ -1319,3 +1319,51 @@ Conformes : Details pendant et après le tour, titres (point 1), repli en Simple
 ### 16.1 Note pour la PR « finitions »
 
 - **Copie depuis le bloc Code de Details** : copier une sélection donne un bloc par ligne, et le code comme la trace arrivent morcelés. Une sélection copiée doit donner le texte brut, ligne après ligne. Le bloc Output, lui, se copie bien. Cause à établir (constat d'abord) : le bloc Code est le seul à colorer le code (un `span` par mot-clé, chaîne et commentaire) et à mettre deux `pre` l'un sous l'autre (le code, puis ce que la cellule imprime).
+- **Icône de retour en arrière** : sous chaque bulle, elle n'apparaît qu'au survol (demande de Yusuf du 13/12).
+- **En-tête allégé** : à préciser au constat (demande de Yusuf du 13/12).
+
+### 16.2 Ordre de la suite (validé par Yusuf le 13/12)
+
+PR logo, PR E (rejeu d'un tour arrêté), PR D (`_meta.usage`), réflexion visible, logos des fournisseurs, finitions.
+
+### 16.3 Réflexion visible : intention de Yusuf (13/12)
+
+- Pendant le tour, en Simple comme en Details, le texte de réflexion reçu défile en gris sous la dernière étape, comme dans les apps Claude (« l'utilisateur demande… », « je vois que… »).
+- À la fin du tour, il se replie en « Thought for N s », dépliable.
+- On n'affiche que ce qui est reçu. Sans texte : rien en Simple, et « Thought for N s » en Details.
+- Le constat dira ce que le pont reçoit, fournisseur par fournisseur. Si un texte supplémentaire doit être demandé au fournisseur, on mesure d'abord le coût (tokens, latence, cache).
+
+## 17. PR logo
+
+### 17.1 Constat (13/12)
+
+- `docs/design/logo/` (validé le 12/12, « Satellite mignon, C · Système ») n'était pas commité.
+  - Le dessin de `logo.svg` et de `logo-small.svg` tient en 1,3 Ko environ par fichier. Le reste (environ 7 Ko) est un manifeste C2PA dans `<metadata>`.
+  - Les deux fichiers nomment leur dégradé `ya-logo-orb` : deux logos dans la même page entreraient en collision.
+- En-tête : `HeadOrb` (`webview/ya-state.tsx:52-54`), deux sphères CSS de 22 px qui bougent pendant le travail (`ya-screen.css:137-175`), puis `Wordmark` (`webview/Wordmark.tsx`), un bouche-trou qui n'écrit que le texte.
+  - L'écart entre l'orbe et le mot est le `gap: 10px` de `.topbar` (`ya-screen.css:65`).
+  - `LogoGlyph` renvoie `null` et ne sert nulle part.
+- Icônes de VS Code : `media/icon.svg` est un chevron de terminal, utilisé par la commande `yusagent.open` et par le conteneur de la barre latérale secondaire (`package.json:29,45`).
+  - VS Code les dessine de deux façons différentes. Constat dans `workbench.desktop.main.js` de VS Code 1.146 :
+    - icône d'un conteneur de vues : un masque (`.uri-icon`), coloré par `background-color` avec la couleur de premier plan du thème. Seule la forme compte : `currentColor` convient.
+    - icône d'une commande dans le titre de l'éditeur : une image de fond (`this.element.style.backgroundImage = … Xc(i.dark) : Xc(i.light)`). `currentColor` y vaut le noir par défaut, y compris en sombre.
+- L'orbe de la ligne « Working » dans le fil (`Chat.tsx:283,369-383`) n'est pas dans l'en-tête.
+- La CSP ne permet que `img-src ${cspSource}` (`src/view.ts:494`) : un SVG écrit dans le JSX n'en dépend pas.
+
+### 17.2 Réponses de Yusuf (13/12)
+
+- **Q-L1** : logo fixe. L'orbe animé de la ligne « Working » reste l'indicateur d'état (décision du 12/12) et ne change pas.
+- **Q-L2** : la silhouette du logo en une couleur (orbe et anneau) remplace le chevron, pour la barre latérale et la commande. Rendu vérifié à 16 et 24 px, en sombre et en clair. Pas d'icône PNG de place de marché avant la publication (YA-16).
+- **Q-L3** : le manifeste C2PA reste dans les sources commitées seulement, jamais dans le bundle.
+- **Q-L4** : en-tête seul.
+
+### 17.3 Plan
+
+- `webview/ya-logo-shapes.ts` : les formes des deux fichiers, recopiées telles quelles (sans `<metadata>`), en données.
+- `webview/ya-logo.tsx` : `Logo({ size })` les dessine en SVG. Logo complet à 20 px et plus, simple en dessous. Id de dégradé unique (`useId`). Couleurs fixes. `aria-hidden`.
+- En-tête : logo de 26 px à la place de `HeadOrb`, puis le mot en texte (Geist 600), à 8 px du logo. Sous 381 px, le mot s'efface et le logo reste.
+- Retirés : `HeadOrb`, le CSS `.ya-head-orb*` et le bouche-trou `LogoGlyph`.
+- Icônes :
+  - `media/icon.svg` (conteneur, masque) : orbe et anneau en `currentColor`.
+  - Commande : `media/icon-dark.svg` et `media/icon-light.svg`, la même silhouette en couleur fixe, parce que VS Code dessine l'icône d'une commande en image (17.1). Couleurs : `icon.foreground` des thèmes Dark Modern (#CCCCCC) et Light Modern (#3B3B3B).
+- Préfixe de prompt : aucun impact.
