@@ -1607,7 +1607,7 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "ticket 48 (PR C1, variante A du 13/12) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), plus de point en cours, Undo puis Undone une fois le tour fini, réponse hors de la ligne",
+    "ticket 48 (PR C1, variante A du 13/12) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), plus de point en cours, See seul sur l'étape une fois le tour fini (l'Undo est sur la rangée du fichier, retour 2 du contrôle de C2), réponse hors de la ligne",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
@@ -1625,15 +1625,11 @@ const tests: [string, () => Promise<void>][] = [
       assert.equal((await lookNow({ selector: ".ya-steps .md", text: "les 8 tests passent" })).length, 0, "la réponse est hors de la ligne");
       const [list] = await look({ selector: ".turn ol.ya-steps" });
       assert.ok(answer.rect.top >= list.rect.bottom - 0.5, "la réponse vient après la ligne");
-      // Undo, le tour fini : « Rejeter » de la cellule, fichier remis, puis « Undone ».
-      const file = join(workspace, "src", "parser.py");
-      await waitFor(async () => (await lookNow({ selector: ".ya-step .ya-step-links", text: "Undo" })).length === 1, "Undo une fois le tour fini");
+      // Retour 2 du contrôle de C2 : un seul Undo par changement, celui de la rangée du fichier ; l'étape garde See.
+      await look({ selector: ".ya-files .ya-file-links", text: "Undo" });
       const links = await look({ selector: ".ya-step .ya-step-links" }, 3);
-      assert.deepEqual(links.map((link) => link.content), ["Output", "See Undo", "Output"], "liens : Output, See et Undo, Output");
-      // L'Undo de l'étape (« Rejeter » de la cellule), pas celui de la rangée du fichier (C2).
-      assert.equal((await probeInput({ userClick: "Undo", within: ".ya-steps" }))?.clicked, "clicked");
-      await waitFor(() => readFileSync(file, "utf8") === "for line in text.splitlines():\n    items.append(line)\n", "fichier remis par Undo");
-      await look({ selector: ".ya-step .ya-step-links", text: "Undone" });
+      assert.deepEqual(links.map((link) => link.content), ["Output", "See", "Output"], "liens de l'étape : Output, See, Output ; pas d'Undo");
+      assert.equal((await lookNow({ selector: ".ya-steps button", text: "Undo" })).length, 0, "aucun Undo dans la ligne dépliée");
     },
   ],
   [
@@ -1956,6 +1952,12 @@ const tests: [string, () => Promise<void>][] = [
       await look({ selector: ".turn .md", text: "Rien à changer." });
       await pause(1000);
       assert.equal((await lookNow({ selector: ".ya-files .ya-file" })).length, 0, "pas de rangée pour un fichier sans changement net");
+      // Retour 3 du contrôle de C2 : l'étape dit « no change », sans See ni Undo.
+      await userClicks("See 1 step");
+      const [same] = await look({ selector: ".ya-step .ya-step-title" });
+      assert.equal(same.content, "Changed calc.py");
+      assert.equal((await look({ selector: ".ya-step .ya-step-detail" }))[0].content, "no change");
+      assert.equal((await lookNow({ selector: ".ya-step .ya-step-links" })).length, 0, "ni See ni Undo");
       assert.equal((await lookNow({ selector: ".ya-state-detail" }))[0]?.content, "1 step", "toujours rien de changé une fois les fichiers du tour connus");
       // Lignes seulement ajoutées à un fichier existant.
       setScenario(control, {
@@ -1974,6 +1976,19 @@ const tests: [string, () => Promise<void>][] = [
       await userClicks("See 1 step");
       const [detail] = await look({ selector: ".ya-step .ya-step-detail" });
       assert.equal(detail.content, "+2", "étape : pas de « −0 »");
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 4 du contrôle de C2) : une durée sous la seconde s'écrit « <1 s », pas « 0.0 s »",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "outil", images: [] });
+      await idle();
+      await userClicks("See 1 step");
+      const [detail] = await look({ selector: ".ya-step .ya-step-detail" });
+      assert.equal(detail.content, "<1 s");
     },
   ],
 ];

@@ -99,7 +99,7 @@ test("stepDetail, detailText et stepLinks : variante A (13/12) : détail court e
   const changed = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "ready" } })] });
   assert.equal(detailText(stepDetail(changed, "done", true)), "+2 −1");
   assert.deepEqual(stepLinks(stepDetail(changed, "done", true)), ["See"], "pendant le tour : pas d'Undo");
-  assert.deepEqual(stepLinks(stepDetail(changed, "done", false)), ["See", "Undo"], "tour fini : Undo");
+  assert.deepEqual(stepLinks(stepDetail(changed, "done", false)), ["See"], "tour fini : See seul ; l'Undo est sur la rangée du fichier (retour 2 du contrôle de C2)");
   const blocked = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "blocked", reason: "x" } })] });
   assert.deepEqual(stepLinks(stepDetail(blocked, "done", false)), [], "avant introuvable : ni See ni Undo");
   const checking = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "checking" } })] });
@@ -117,8 +117,10 @@ test("stepDetail, detailText et stepLinks : variante A (13/12) : détail court e
   assert.equal(detailText({}, "stopped"), "stopped");
 });
 
-test("shortTime : dixièmes sous la seconde, secondes, minutes", () => {
-  assert.equal(shortTime(300), "0.3 s");
+test("shortTime : « <1 s » sous la seconde (retour 4 du contrôle de C2), secondes, minutes", () => {
+  assert.equal(shortTime(300), "<1 s");
+  assert.equal(shortTime(0), "<1 s");
+  assert.equal(shortTime(999), "<1 s");
   assert.equal(shortTime(2_100), "2 s");
   assert.equal(shortTime(31_800), "32 s");
   assert.equal(shortTime(64_000), "1 min 4 s");
@@ -150,7 +152,7 @@ test("C2 (Q-C2-4) : une cellule edit() puis bash() donne deux étapes, dans l'or
   assert.deepEqual(steps.map((step) => `${step.state} ${step.title}`), ["done Changed parser.py", "done Ran pytest"]);
   assert.deepEqual(steps.map((step) => step.part), ["edit", "run"], "deux parts de la même cellule");
   assert.equal(detailText(steps[0].detail), "+2 −1");
-  assert.deepEqual(stepLinks(steps[0].detail), ["See", "Undo"]);
+  assert.deepEqual(stepLinks(steps[0].detail), ["See"]);
   assert.equal(detailText(steps[1].detail), "2 s");
   assert.deepEqual(stepLinks(steps[1].detail), ["Output"]);
   const reversed = line([both({ input: "r = await bash('pytest -q')\nawait edit('src/parser.py', 'a', 'b')" })]);
@@ -200,4 +202,13 @@ test("retour 4 (contrôle de C2) : « See 1 step », « Hide 1 step » ; « See 
   assert.equal(foldText(1, true), "Hide 1 step");
   assert.equal(foldText(4, false), "See the 4 steps");
   assert.equal(foldText(4, true), "Hide the 4 steps");
+});
+
+test("retour 3 (contrôle de C2) : une modification à l'identique : « no change », sans See ni Undo", () => {
+  const same = tool({ cell: { kind: "edit", files: ["calc.py"] }, edits: [edit({ shown: "calc.py", added: 0, removed: 0, revert: { state: "ready" } })] });
+  assert.equal(stepTitle(same, "done"), "Changed calc.py");
+  assert.equal(detailText(stepDetail(same, "done", false)), "no change");
+  assert.deepEqual(stepLinks(stepDetail(same, "done", false)), []);
+  const created = tool({ cell: { kind: "write", files: ["vide.txt"] }, edits: [edit({ shown: "vide.txt", created: true, added: 0, removed: 0, revert: { state: "ready" } })] });
+  assert.notEqual(detailText(stepDetail(created, "done", false)), "no change", "un fichier créé vide est un changement");
 });
