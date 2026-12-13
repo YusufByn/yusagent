@@ -19,7 +19,7 @@ import {
   IconVariables,
 } from "./icons";
 import { AuthFailure } from "./ya-auth"; // yusAgent (ticket 40)
-import { ThinkingOrb } from "./ya-orb"; // yusAgent : bouchon du paquet thinking-orbs
+import { AgentMark, EmptyChat } from "./ya-agent"; // yusAgent (ticket 48, PR logo) : le logo animé, à la place de thinking-orbs
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
 import { ViewContext } from "./ya-state"; // yusAgent (ticket 48, PR C)
@@ -39,8 +39,6 @@ type Compaction = Extract<TurnItem, { kind: "compaction" }>;
 const FOLLOW_PX = 48;
 /** How long the answer may pause before the turn says again that it works. */
 const QUIET_MS = 900;
-/** How long an orb takes to leave once its state is over (styles.css, .orb). */
-const ORB_OUT_MS = 320;
 /** How long a compaction takes to land: its letters light up, its lines grow (styles.css, .compaction). */
 const LANDING_MS = 1800;
 /** How soon after the kernel came back its line still lands as it shows: not when the panel opens again later. */
@@ -164,6 +162,8 @@ export function Transcript({
     <div className="transcript-shell">
       <div className="transcript" ref={ref} onScroll={onScroll}>
         {children}
+        {/* yusAgent (ticket 48, PR logo) : la conversation vide, le logo en grand ; il part au premier message. */}
+        {chat.entries.length === 0 && <EmptyChat />}
         {chat.entries.map((entry, at) =>
           entry.kind === "restart" ? (
             <Restart key={entry.id} dimmed={dim(at) !== undefined} />
@@ -268,6 +268,8 @@ const TurnView = memo(function TurnView({
       {turn.prompt && turn.restore && <RestorePanel id={turn.id} preview={turn.restore} busy={!restorable} />}
       {turn.prompt && restorable && !turn.restore && <RestoreButton id={turn.id} />}
       {!turn.prompt && turn.wake && <p className="turn-wake">The agent went on by itself: {WAKES[turn.wake]}.</p>}
+      {/* yusAgent (ticket 48, PR logo) : le logo ouvre la réponse de l'agent, animé selon l'état du tour. */}
+      <AgentMark turn={turn} />
       {/* yusAgent (ticket 48, PR C3) : en Details, la même ligne en variante A, le code pour titre (`ya-details.tsx`). */}
       {simple ? (
         <SimpleWork turn={turn} running={running} />
@@ -280,7 +282,6 @@ const TurnView = memo(function TurnView({
       )}
       {working && (
         <p className="working-line">
-          <Orb on state="breathing" />
           {/* yusAgent (ticket 43, PR 3b) : le premier instantané du dossier, jusqu'à la première mise à jour du tour. */}
           <span className="working">{turn.snapshotting ? "Taking the first snapshot of this folder…" : "Working"}</span>
         </p>
@@ -360,52 +361,6 @@ const Item = memo(function Item({ item, streaming }: { item: TurnItem; streaming
       return <p className={`notice is-${item.tone}`}>{item.text}</p>;
   }
 });
-
-/**
- * The orb beside "Thinking" and "Working" (thinking-orbs), in the cyan of
- * live things, glowing (styles.css, .orb): in while it is `on`, out softly
- * once it is not.
- */
-function Orb({ on, state }: { on: boolean; state: "composing" | "breathing" }) {
-  const [shown, setShown] = useState(on);
-  const ink = useInk();
-  useEffect(() => {
-    if (on) {
-      setShown(true);
-      return;
-    }
-    const timer = setTimeout(() => setShown(false), ORB_OUT_MS);
-    return () => clearTimeout(timer);
-  }, [on]);
-  if (!shown) return null;
-  return (
-    <span className={on ? "orb" : "orb is-leaving"} aria-hidden="true">
-      <ThinkingOrb state={state} size={20} theme={ink.light ? "light" : "dark"} color={ink.accent} />
-    </span>
-  );
-}
-
-/** The panel's live colour (the cyan) and whether VS Code's theme is light, following theme changes. */
-function useInk(): { accent: string; light: boolean } {
-  const [ink, setInk] = useState(readInk);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setInk(readInk()));
-    observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return ink;
-}
-
-function readInk(): { accent: string; light: boolean } {
-  // yusAgent (ticket 48, PR B) : la couleur du travail (`ya-tokens.css`). `--ya-accent-rgb` n'était
-  // définie que sous `.ya-settings`, jamais sur `body` : l'orbe recevait `rgb()`.
-  const accent = getComputedStyle(document.body).getPropertyValue("--ya-work").trim();
-  const classes = document.body.classList;
-  return {
-    accent,
-    light: classes.contains("vscode-light") || classes.contains("vscode-high-contrast-light"),
-  };
-}
 
 /**
  * Where the conversation was compacted: what is above it now lives as a

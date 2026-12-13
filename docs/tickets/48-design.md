@@ -1425,3 +1425,21 @@ Référence : `docs/design/logo/animations.html`, le prototype de Yusuf (mêmes 
   - en-tête : toujours fixe ;
   - animation réduite : test unitaire sur la feuille de style (bloc `prefers-reduced-motion` : `animation: none` sur le logo ; yeux fermés d'Arrêté hors animation), faute de pouvoir basculer le réglage en e2e.
 - Préfixe de prompt : aucun impact.
+
+### 18.3 Run rouge et code (13/12)
+
+**Run rouge** : run 49143071816 (`ya-extension`), commit `ba534663a` (tests seuls).
+- Tests unitaires : 1 échec sur 146, le nouveau (feuille `ya-logo.css` absente).
+- e2e (agent factice) : 67 réussis sur 72. Les cinq échecs sont les cinq nouveaux tests, chacun parce que le logo du fil (`is-work`, `is-think`, `is-wink`, `is-oops`) ou la conversation vide (`.ya-empty`) n'existe pas.
+- Commande : `gh run view 49143071816 --log-failed | grep "not ok - "`.
+
+**Code** :
+- `webview/ya-agent.tsx` (nouveau) : `AgentMark` (la rangée qui ouvre la réponse, avec sa machine d'états `useTurnLogo`) et `EmptyChat`.
+- `webview/ya-logo.tsx` : `Logo({ size, state })`, formes regroupées (corps, lune bleue, étoiles) ; `webview/ya-logo.css` (nouveau) : les animations.
+- `webview/Chat.tsx` : `AgentMark` sous le message de l'utilisateur, `EmptyChat` quand la conversation est vide. `Orb`, `useInk` et `readInk` sont retirés, ainsi que `webview/ya-orb.tsx` et la règle `.orb` (`styles.css`).
+
+**Affinements par rapport au prototype** :
+- Le prototype pose `transform-box: fill-box; transform-origin: center` sur toutes les formes (`svg *`). L'anneau, le reflet et les étoiles ont déjà leur propre attribut `transform`, que ces deux propriétés décalent. Elles ne vont donc qu'aux formes animées qui n'en ont pas, et chaque étoile s'anime dans son propre groupe.
+- La lune bleue tourne sur l'anneau (l'ellipse), redressée à chaque instant, au lieu d'un cercle autour de l'orbe qui la sortait du cadre. Elle est dessinée juste après l'anneau, derrière l'orbe comme lui : elle passe derrière en tournant. Au repos, le logo est inchangé.
+- Bulle « … » : aucun logo ne réfléchit en grand (seul celui de la conversation vide est grand, et il ne réfléchit pas). La bulle n'est donc pas dessinée ; à 18 px, la variante des trois points la remplace.
+- Contrôle visuel : chaque état rendu par le vrai composant (`react-dom/server`) avec `ya-logo.css`, à 130 et 18 px, animations figées à plusieurs instants dans Chrome.
