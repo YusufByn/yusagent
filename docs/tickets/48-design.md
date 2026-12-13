@@ -1081,3 +1081,232 @@ Tests rouges : commit `b256572e5`, run [49116343098](https://github.com/YusufByn
      - une mise à jour de la cellule arrivée après la fin du tour n'est pas marquée.
 3. **Jamais un côté à zéro** : « +2 », « −3 », « +2 −1 », dans les étapes comme dans les rangées. Code : `lineParts`, `linesText` et le composant `LineCounts`.
 4. **Singulier** : « See 1 step » et « Hide 1 step ». Le pluriel garde « See the N steps » (`foldText`).
+
+## 13. PR C3 : retours du contrôle de C2, puis vue Details (constat et plan, 13/12)
+
+PR #105 (C2) mergée sur l'ordre de Yusuf, après les 17 checks requis verts sur `78fe79008`. Merge `3fc719540`.
+
+### 13.1 Retours du contrôle de C2 (points 2 à 4, tests rouges puis code)
+
+- **2. Un seul Undo par changement** : une fois le tour fini, les étapes dépliées ne gardent que « See ». L'Undo reste sur les rangées de fichier.
+  - Code : `stepDetail` ne pose plus `undo` ; le lien « Undo » de l'étape est retiré (`src/ya/steps.ts`, `webview/ya-steps.tsx`).
+  - « Undone » reste, pour un « Rejeter » fait ailleurs.
+- **3. Étape d'édition à l'identique** : elle garde son titre (« Changed calc.py ») et affiche « no change », sans See ni Undo. La condition : toutes ses modifications sont à 0/0 et aucune ne crée de fichier (`detail.noChange`).
+- **4. Durée sous la seconde** : « <1 s » (`shortTime`).
+- **Tests rouges** : commit `693d1a1d3`, run [49119218735](https://github.com/YusufByn/yusagent/actions/runs/49119218735) : 4 unitaires et 3 e2e rouges (e2e 55/58), un ou plusieurs par retour. Unitaires dans `test/unit/steps.test.ts` ; e2e dans le test « ligne d'un tour fini » (C1), le test « réécrit à l'identique » et un nouveau test sur le scénario `outil`.
+
+### 13.2 Point 1 : « Read a Python cell » au lieu de « Read calc.py » (constat, règle proposée, pas de code)
+
+- **Ce qu'a fait le modèle**, d'après les sessions du contrôle (`~/.yusagent/sessions/01a26fb1-….jsonl`, 13/12 vers 15 h). Il a lu le fichier par `read()`, mais à travers une variable, sur la même ligne :
+  - `p='calc.py'; print(read(p))` : titre « Read a Python cell », détail « lines 1 to 2 » ;
+  - `p='calc.py'; s=read(p); print(repr(s))` : titre « Read a Python cell », sans détail.
+- **Pourquoi** : `assignments` (`src/cell.ts`) ne lit qu'une affectation par ligne (`/^\s*(\w+)\s*=(?!=)\s*(.+?)\s*$/`).
+  - Avec `;`, la valeur lue pour `p` est `'calc.py'; print(read(p))`, qui n'est pas un littéral. `p` reste donc inconnu, et `read(p)` ne nomme pas de fichier.
+  - La plage, elle, vient de la sortie (`cat -n`, `readRange`), d'où « lines 1 to 2 » sans le fichier.
+  - Avec `repr(s)`, la sortie tient sur une ligne : pas de plage.
+- **Vérification** : `readCell` lancé sur les cellules réelles, par un script esbuild hors du dépôt :
+
+  | Cellule | Résultat |
+  |---|---|
+  | `p='calc.py'; print(read(p))` | `{kind: read, files: []}`, « Read a Python cell » |
+  | `p='calc.py'\nprint(read(p))` | `files: ["calc.py"]`, « Read calc.py » |
+  | `p = 'calc.py'; print(open(p).read())` | `files: []` |
+
+  Le défaut touche donc toute affectation suivie d'un `;` : `read`, `open`, `edit`, `Path`.
+- **Les autres lectures du contrôle** sont déjà reconnues :
+  - `open('calc.py').read()` donne « Read calc.py » ;
+  - `Path('calc.py').read_text()`, et `p=Path('calc.py')` puis `p.read_text()` sur deux lignes, aussi ;
+  - `bash('cat calc.py')` donne « Ran cat » (règle des commandes, Q3).
+- **Règle proposée** : une affectation d'un littéral à un nom vaut pour la suite de la cellule, qu'elle soit seule sur sa ligne ou séparée des autres instructions par `;`.
+  - On coupe chaque ligne sur les `;` hors chaînes. Les chaînes sont déjà masquées par `skeleton`, donc un `;` dans une chaîne ne coupe pas.
+  - Le fichier lu par `read(p)` devient « Read calc.py ».
+  - La plage reste celle de la sortie, quand elle existe.
+- **Repli possible**, à ta décision (Q-C3-0b) : quand le fichier reste inconnu, « Read a file » plutôt que « Read a Python cell ».
+- **Tests rouges prévus** : les deux cellules réelles ci-dessus, plus `open(p)` et `edit(p, …)` après `;`.
+
+### 13.3 Vue Details aujourd'hui (constat)
+
+- **Code** : la vue Details reste celle d'avant le ticket 48 (`webview/Chat.tsx:298-310`).
+  - Le travail du tour est replié en « Worked for … · N cells » (`WorkRun`, `:696`).
+  - Les cellules qui se suivent sont groupées en « Ran N Python cells » (`CallRun`).
+  - Chaque cellule est une carte `ToolCall` : icône, verbe, cible (fichier ou commande), méta (diff, exception, `exit N`, images), puis un chevron.
+  - Ouverte, la carte montre une feuille `CallSheet` : le code Python coloré, la sortie, les `bash()` lus (`BashRuns`) et les diffs (`FileEdits`) avec « Rejeter » (`webview/ya-cells.tsx`).
+  - La réflexion s'affiche (`Thought`).
+- **Maquettes** `MixedWorkingDetails` et `MixedDoneDetails` : le contenu à garder.
+  - **Une étape par cellule, son code en mono de 12 px** (`.code`) : `read("src/parser.py", 30, 60)`, `$ pytest tests/test_parser.py -q`, `edit src/parser.py`, `print(summary)`.
+  - **Sa durée à droite**, en mono de 10,5 px (`.tm`) : « 0.3s », « 31.8s » ; en cours, « 0:14 ».
+  - **« exit 1 »** pour une commande en erreur (pastille `--red` sur un fond à 12 %).
+  - **Sortie en erreur, ouverte pendant le tour** (`.blk`, mono de 11 px) : `F.......`, `FAILED …`, `AssertionError …`.
+  - **Diff en ligne sous l'étape d'édition** pendant le tour (`.dl`, lignes − et + teintées), avec « +2 −1 », « diff » et « undo ».
+  - **Commande en cours** : sa sortie en direct, ouverte.
+  - **Ligne de bilan** entre deux filets, en mono de 10,5 px : « 5 cells · 1 edit · 38.2s · 61k↑ 1.2k↓ · cache 99% ».
+  - **Tour fini** (`MixedDoneDetails`) :
+    - la liste reste dépliée, sans repli ;
+    - les blocs sont fermés, et l'erreur ne garde que « exit 1 » ;
+    - après la réponse, une carte de fichier avec son diff en ligne.
+- **Ce que la variante A change** : le même habillage qu'en Simple.
+  - Lignes de 28 px de la maquette, icône de 13 px en `--ya-faint`, filet de 1 px, point qui pulse pour l'étape en cours.
+  - Liens courts à droite.
+  - Pas de nœud plein de 18 px, pas de trait de 2 px, pas de pastille ni de verre.
+
+### 13.4 Plan (sans code)
+
+1. **Le gabarit de la variante A, avec le code pour titre.**
+   - Même ligne qu'en Simple : rangée de 28 px de la maquette, icône de 13 px, filet de 1 px, point de 7 px qui pulse.
+   - Le titre est le code de l'étape, en mono de 12 px de la maquette, couleur `--ya-text-2`, coupé d'une ellipse.
+   - Code pour le titre :
+     - commande : `$ <commande>` (celle de l'étape : premier run en erreur, sinon le dernier) ;
+     - édition : `edit <chemin>` ;
+     - lecture et cellule Python : la première ligne utile du code, comme `read("src/parser.py", 30, 60)` ou `print(summary)`.
+   - Une cellule qui modifie puis relance donne deux étapes, comme en Simple (Q-C2-4).
+2. **Détail à droite du titre**, dans le style de la variante A (texte, sans pastille) :
+   - durée en mono, en `--ya-faint` : « <1 s », « 2 s », « 0:14 » en cours ;
+   - « exit 1 » en `--ya-error-text`, sans fond (la pastille de la maquette devient du texte, comme « error » en Simple) ;
+   - « +2 −1 » pour une édition ;
+   - « waiting for you », « declined », « not run », « stopped », comme en Simple.
+3. **Liens à droite** :
+   - « Code » : le code entier de la cellule, coloré, sous la ligne, avec l'ouverture dans un onglet existante (`OpenTab`) ;
+   - « Output » ou « Hide » ;
+   - « See » pour un diff ;
+   - **pas d'Undo sur les étapes**, comme en Simple (retour 2). Le « Rejeter » de cellule ne serait plus atteignable, voir Q-C3-3.
+4. **Blocs sous la ligne**, alignés sur le titre, avec le style existant de `.ya-step-output` (fond `--ya-well`, filet `--ya-line`, mono de 11 px) :
+   - **pendant le tour** : la sortie d'une commande en erreur, le diff en ligne d'une édition (lignes − et + teintées) et la sortie en direct de la commande en cours sont ouverts ;
+   - **tour fini** : tout est fermé ; « Output », « See » et « Code » rouvrent ;
+   - l'état ouvert ou fermé reste local au webview.
+5. **Pas de repli en Details** : la liste reste dépliée, tour fini compris (`MixedDoneDetails`). Le repli « See the N steps » est propre à Simple.
+6. **Texte de l'agent entre deux étapes** : comme en Simple, sans icône.
+7. **Réflexion** : je propose de l'afficher en Details, repliée en une ligne de la variante A (« Thought for 6 s », sans icône), sous la forme d'une étape-texte (Q-C3-2).
+8. **Ligne de bilan**, après la liste, entre deux filets `--ya-hair`, en mono de 10,5 px de la maquette, en `--ya-faint`. Par exemple : « 5 cells · 1 edit · 38 s · cache 99% ».
+   - Les cellules, les éditions et la durée du tour (`turn.ms`) sont connues.
+   - **Jetons ↑↓ du tour** : aucune donnée par tour (`Usage`, `src/protocol.ts:462`, est cumulé sur la session, sans jetons d'entrée et de sortie). Il faudrait toucher au pont. Je propose de les omettre (Q-C3-1).
+   - **Cache du tour** : différence de `cacheReused` et `cacheReusable` entre le début et la fin du tour, calculée par l'hôte.
+9. **Après la réponse** : les rangées de fichier de C2, à l'identique. En Details, chaque rangée a en plus son diff en ligne :
+   - le vrai diff du tour, calculé par l'hôte comme les chiffres (`fragmentLines(before, end)`) ;
+   - ouvert par « See » (Q-C3-4).
+10. **Code** : un module à part, `webview/ya-details.tsx`, avec un modèle pur dans `src/ya/steps.ts` (titre de code, détail).
+    - `Chat.tsx`, fichier hérité d'upstream, ne change que d'un aiguillage.
+    - `WorkRun`, `CallRun` et `ToolCall` ne servent plus en Details ; je propose de les laisser en place (Q-C3-5).
+
+### 13.5 Tests prévus (rouges avant le code)
+
+- **Unitaires** :
+  - titre de code : commande, édition, `read(…)`, Python sur plusieurs lignes (première ligne utile), cellule découpée ;
+  - détail : « exit 1 », durée, « 0:14 » ;
+  - ligne de bilan, avec et sans cache connu.
+- **e2e** (agent factice, sombre puis clair) :
+  - `métro` en Details :
+    - quatre lignes de 28 px, titres en mono (`print(read("src/parser.py", 30, 31))`, `$ pytest tests/test_parser.py -q`, `edit src/parser.py`, `$ pytest -q`) ;
+    - « exit 1 » en `--ya-error-text` ;
+    - sortie de l'erreur ouverte, diff en ligne ouvert, sortie en direct de la commande en cours ;
+    - point qui pulse ;
+  - `métro fini` en Details : liste dépliée, blocs fermés, « Output », « See » et « Code » qui rouvrent, ligne de bilan, rangée de fichier avec son diff ;
+  - bascule Simple / Details sur le même tour : repli en Simple, liste en Details ;
+  - aucune étape avec Undo en Details.
+
+### 13.6 Ce que C3 ne touche pas
+
+- Pont, daemon, prompt et préfixe : aucun impact attendu.
+- Vue Simple : rien ne change, en dehors des retours 13.1.
+
+### 13.7 Questions
+
+- **Q-C3-0 (point 1)** : la règle de 13.2, affectation valable après un `;`, convient-elle ?
+- **Q-C3-0b** : un repli « Read a file » quand le fichier reste inconnu ?
+- **Q-C3-1** : jetons ↑↓ omis de la ligne de bilan (pas de donnée par tour sans toucher au pont), ou ticket à part pour le pont ?
+- **Q-C3-2** : réflexion affichée en Details (repliée, « Thought for 6 s »), ou masquée comme en Simple ?
+- **Q-C3-3** : sans Undo sur les étapes, le « Rejeter » de cellule ne sera plus atteignable une fois Details passée en variante A (il ne vit aujourd'hui que dans les cartes `ToolCall` de Details). Le retirer du code, ou le garder pour plus tard ?
+- **Q-C3-4** : diff en ligne sous la rangée de fichier en Details (vrai diff du tour, ouvert par « See »), ou rangée identique à Simple, « See » ouvrant l'éditeur de diff ?
+- **Q-C3-5** : laisser `WorkRun`, `CallRun` et `ToolCall` dans `Chat.tsx` (diff upstream plus petit), ou les retirer ?
+
+### 13.8 Réponses de Yusuf, run rouge, code (13/12)
+
+Réponses : la règle de 13.2 vaut aussi pour `open()` et `edit()` (Q-C3-0) ; « Read a file » (Q-C3-0b) ; bilan sans jetons ni cache, ce sera la PR D (`_meta.usage`), jamais un chiffre de session présenté comme celui du tour (Q-C3-1) ; réflexion repliée (Q-C3-2) ; « Rejeter » retiré, l'Undo par fichier gardé (Q-C3-3) ; rangées de fichier identiques à Simple (Q-C3-4) ; `WorkRun`, `CallRun`, `ToolCall` retirés (Q-C3-5, `Chat.tsx` vient d'Unharnessed).
+
+**Run rouge** : run 49122264311, commit 8629cfe49 (tests seuls). Tests unitaires : 6 échecs sur 133, les six nouveaux (n° 57, 120 à 124 : `readCell` après `;`, « Read a file », `codeTitle`, `detailsText`, `turnSummary`, réflexion dans `turnSteps`). e2e (agent factice) : 17 échecs sur 61 (`gh run view 49122264311 --log-failed | grep -c "not ok - "`). Les tests de C1 et C2 en Simple y tombent en cascade : celui de C1 passe en Details puis échoue sans revenir en Simple.
+
+**Code** :
+- `src/cell.ts` : `assignments` coupe la cellule aux fins de ligne et aux `;` (un `;` dans une chaîne ne fait que rater l'affectation, sans faux titre).
+- `src/ya/steps.ts` : « Read a file » ; `codeTitle`, `detailsText`, `turnSummary` ; `turnSteps(turn, { thoughts })` ; `StepDetail.exit`.
+- `webview/ya-details.tsx` (nouveau) : `DetailsWork`, `DetailsStep`, `ThoughtStep`, le code coloré et son bouton d'onglet (repris de `Chat.tsx`). `Chat.tsx` ne change que son aiguillage.
+- `webview/ya-steps.tsx` : `StepSymbol`, `Clock`, `outputText`, `Detail` (option `details`), `LinkRow` exportés pour Details.
+- CSS (`ya-screen.css`) : titre mono 12, détail mono 10,5, blocs code, diff et sortie alignés sur le titre, réflexion, ligne de bilan entre filets, couleurs py-k, py-s et py-c dans `.ya-step-code`.
+
+**Retiré (Q-C3-3, Q-C3-5)** :
+- Hôte : `Reverts.revert`, le message `yaRevert`, son traitement (`chat.ts`) et son cas (`view.ts`) ; les états `refused` et `reverted` de `RevertStatus`. Gardés pour l'Undo par fichier et les diffs d'étape : `record`, `status`, `openDiff`, `expire`, `note`, `takeNotices` (`[user-reverted]`) et les vérifications de `yaUndoFile`.
+- `src/ya/steps.ts` : `StepDetail.undone` et le lien « Undone ».
+- `webview/ya-cells.tsx` supprimé : `Revert`, `RevertNote`, `opensDiff`, `FileEdits`, `BashRuns`, `exitMeta`, `SEP`, `YaBusyContext` (et son fournisseur dans `Status.tsx`, qui ne servait qu'à griser « Revert »).
+- `webview/Chat.tsx` : `WorkRun`, `CallRun`, `ToolCall`, `CallSheet`, `Thought`, `pieces`, `Piece`, `first`, `answerAt`, `KINDS`, `YA_VERBS`, `Changed`, `changes`, `base`, `gist`, `Seconds`, `took`, `THOUGHT_MAX_PX`, `THOUGHT_FADE_PX`, `FOLD_BEAT_MS` ; `OpenTab`, `PY` et `highlight` sont déplacés dans `ya-details.tsx`.
+- CSS (`styles.css`, `ya-screen.css`) : les règles `.call-*`, `.work-*`, `.ya-run-*`, `.ya-edit*`, `.ya-revert*` sans usage. `.call-meta` et `.call-code` restent, car la boîte de permission s'en sert.
+- Tests : les aides e2e `workedToggles`, `workedCount`, `openNewWork` (`suite.ts`, `suite-real.ts`). Le test « Rejeter » de l'hôte devient un test de l'Undo de rangée (`agent.test.ts`). Les tests `Reverts` de `diffs.test.ts` portent sur le diff et sur `note`. `suite-real.ts` : Undo de la rangée pour `[user-reverted]`, et avant octet pour octet de l'emoji lu dans le diff ouvert par « See ».
+
+**Écarts au plan 13.4** :
+- En Details, le lien qui ouvre le diff en ligne s'appelle « Diff » ; « See » ouvre l'éditeur de diff comme en Simple (le plan prévoyait que « See » rouvre le diff en ligne).
+- Une fois ouverts, les liens se lisent « Hide code », « Hide diff », « Hide output ».
+- Pendant la réflexion, la ligne indique « Thinking 0:03 » ; après, « Thought for N s ».
+
+**Limites** : le diff en ligne d'une cellule qui touche plusieurs fichiers les met bout à bout, séparés par « … », sans leur nom (la ligne de titre les nomme). Un diff deviné du code n'est montré qu'une fois la cellule finie.
+
+**Premier run du code** (run 49123413193, commit 418d141a2) : deux échecs, tous deux venant des tests. « See » ouvre un onglet de diff par fichier de la cellule ; le test des diffs lisait le premier onglet venu (`neuf.txt`, créé, donc avec un avant vide) au lieu de celui de `a.txt`. Le test bash() sur le vrai binaire cherchait un saut de ligne dans un texte dont `look` normalise les espaces. Même commit : en Details, la réflexion d'un tour encore sans cellule, ou qui n'en a pas eu, s'affiche aussi (repliée), au lieu de manquer.
+
+**Deuxième run** (run 49123996243, commit 0be7b7976) : vrai binaire vert ; un échec avec l'agent factice, qui révèle un défaut de l'extension. `showDiff` ouvre chaque diff en aperçu (`preview: true`, `extensions/vscode/src/ya/diff-files-vscode.ts:65-71`). Quand « See » ouvre les diffs des deux fichiers d'une étape, le second remplace le premier, et seul le dernier fichier reste ouvert. C'est déjà le cas en Simple depuis C1, pour une étape à plusieurs fichiers. Corriger toucherait l'ouverture de tous les diffs côté hôte, hors du plan de C3 : **point ouvert** (proposition : sans aperçu quand une étape a plusieurs fichiers, ou « See » propre à chaque fichier). Le test vérifie l'onglet qui reste, avec l'avant et l'après de son fichier.
+
+## 14. Contrôle de C3 (13/12) : retours, constats, tests rouges
+
+Conformes : Details pendant et après le tour, titres (point 1), repli en Simple, rangées de fichier, bilan. Six retours, à corriger dans la PR #106, un test rouge chacun.
+
+### 14.1 Constats
+
+- **Retour 1, compteur « Step 3 · 7:07 »** : le compteur du bloc Working part de `startedAt`, une table de la webview indexée par le seul numéro du tour (`extensions/vscode/webview/ya-state.tsx:14`). Elle est remplie à la première vue d'un numéro (`ya-state.tsx:27`). Or les numéros viennent d'un compteur propre à chaque conversation, qui repart de 1 (`extensions/vscode/src/chat.ts:124`, un `Chat` par conversation, `extensions/vscode/src/conversations.ts:43`). Le premier tour d'une nouvelle conversation reprend donc l'heure du tour de même numéro vu plus tôt dans une autre. Un rechargement de la webview fait, à l'inverse, repartir le compteur de zéro au milieu d'un tour. Le run rouge 49122264311 l'a montré en CI : `détail : Step 1 · 1:03`, après un `newChat`. Correction : l'hôte pose `started` sur le tour (même heure que `began`), et le bloc d'état en part.
+- **Retour 2, ligatures** : JetBrains Mono active ses ligatures par défaut, et aucune règle ne les coupe.
+- **Retour 3, Output en double** : `outputText` met bout à bout la sortie des `bash()` et ce que la cellule imprime (`extensions/vscode/webview/ya-steps.tsx:142-146`). Une cellule qui réimprime `r.stdout` puis `r.exit_code` montre donc la trace deux fois, puis « 1 ».
+- **Retour 4, « +1 -1 »** : le texte est le même partout, `−` (U+2212, `extensions/vscode/src/ya/steps.ts:291`, `webview/ya-steps.tsx:173`). Mais dans la JetBrains Mono embarquée, le glyphe `minus` a exactement le dessin de `hyphen` (boîte 140–460 × 290–370 sur 1000, lue avec fontTools dans `media/fonts/jetbrains-mono-latin-wght.woff2`). Inter et Geist dessinent un moins plus large que leur tiret. Le détail de Details étant en mono, « −1 » s'y lit « -1 ». Correction : le compte de lignes de Details dans la police de Simple.
+- **Retour 5, blocs ```** : `.md-code` vient d'Unharnessed (622b4293e) sans aucune règle CSS. L'en-tête (langue, copie) s'affiche donc en ligne au-dessus d'un `pre` nu.
+- **Retour 6** : option 1. Plus d'onglet d'aperçu quand une étape touche plusieurs fichiers (`preview` dans le message `yaOpenDiff`, jusqu'à `showDiff`).
+
+**Run rouge** : run 49128092001, commit ae208befc (tests seuls). Tests unitaires : 4 échecs sur 137 (les quatre nouveaux). e2e : 4 échecs sur 64, chacun avec le symptôme du retour : deux onglets de diff introuvables (aperçu remplacé), `détail : Step 1 · 1:03 (le tour vient de partir)`, `dark : fond --well`, `Simple : la sortie de la commande, une fois`. Le vrai binaire passe.
+
+### 14.2 Code
+
+- **Retour 1** : l'hôte pose `turn.started` à chaque `began.set` (`extensions/vscode/src/chat.ts`, quatre endroits), et `turnState` en part (`src/ya/turn-state.ts`). La table `startedAt` de la webview est retirée (`webview/ya-state.tsx`).
+- **Retour 2** : `font-variant-ligatures: none` sur chaque règle en `--ya-mono` (12 règles dans `styles.css`, `ya-screen.css`, `ya-settings.css`), base `pre, code` comprise. Le code en ligne, les blocs, les titres et détails en code, les sorties et les diffs sont donc couverts.
+- **Retour 3** : `stepOutput` et `cellPrint` (`src/ya/steps.ts`). Output d'une étape de commande : la sortie de ses `bash()` seule. Ce que la cellule imprime va sous le code, dans le bloc Code de Details, après un filet. Une cellule sans commande garde ce qu'elle imprime dans Output. Le lien Output n'apparaît que s'il y a une sortie à montrer.
+- **Retour 4** : en Details, `.add` et `.del` du détail sont dans la police de Simple (`--ya-font`, Inter).
+- **Retour 5** : CSS de `.md-code` (fond `--ya-well`, bordure de 1 px `--ya-line`, rayon de 10 px, mono de 12 px de la maquette ; copie en haut à droite, visible au survol et au focus clavier).
+- **Retour 6** : `preview` dans `yaOpenDiff`, jusqu'à `vscode.diff` (`src/protocol.ts`, `src/view.ts`, `src/chat.ts`, `src/ya/reverts.ts`, `src/ya/diff-files*.ts`). « See » d'une étape à plusieurs fichiers ouvre chaque diff dans son onglet (`openDiffs`, `webview/ya-steps.tsx`).
+
+**Écarts et choix à contrôler** :
+- Une étape qui lance plusieurs `bash()` : Output précède chaque sortie de sa ligne « $ commande », pour les distinguer. Une seule commande : sa sortie seule.
+- En Simple, il n'y a pas de bloc Code : ce que la cellule d'une étape de commande imprime n'y est plus montré.
+- La langue des blocs ``` n'est plus affichée (aucune ligne au-dessus du code, comme demandé).
+- La rangée de fichier suit la même règle que « See » d'une étape : quand son diff vient de plusieurs cellules, chacun s'ouvre dans son onglet (le second remplaçait aussi le premier).
+- En Details, « +3 −1 » est en Inter, au milieu d'un détail en mono (« exit 1 · 2 s » reste en mono).
+
+**Premier run des retours** (run 49128506540, commit 5fb4f2691) : 63 e2e sur 64 avec l'agent factice, et un échec sur le vrai binaire. Les deux échecs viennent des tests, pas de l'affichage. Le test bash() du vrai binaire attendait encore l'ancienne sortie mise bout à bout ; il vérifie maintenant `lu` dans Output et `LU 0` sous le code. Le test du bloc Code lisait `textContent`, qui colle les deux `pre` (`print(r.exit_code)Traceback`) ; il lit maintenant `innerText`.
+
+**Contrôle du .vsix 49129496944 (13/12)** : compteur, ligatures, Output et Code d'une commande, signe moins, blocs de code des réponses, « See » sur plusieurs fichiers : conformes, en sombre et en clair. Relance du shard 8/8 (`rpc_fork_messages_and_fork_swap`, run 49129496914) : réussie à la tentative 2 (job 151134614122), notée dans la PR #106. L'instabilité sera ajoutée à `docs/fork-changes.md` au premier commit de doc après le merge.
+
+## 15. Contrôle du .vsix 49129496944 : quatre retours
+
+### 15.1 Constats
+
+- **Retour 1, trace coupée sous le code** : les données sont entières. Le `toolResult` de la session (`~/.yusagent/sessions/01a2702d-….jsonl`, ligne 22) finit par `AttributeError: 'BashResult' object has no attribute 'stdout'`. Le pont le transmet entier (`crates/pa-daemon/src/acp/wire_events.rs:432-457`), et l'hôte ne coupe qu'au-delà de 20 000 caractères (`extensions/vscode/src/chat.ts:40`). La coupure est à l'affichage : le bloc Code est limité à 240 px de haut et défile depuis le haut (`webview/ya-screen.css`, `.ya-step-code`). La fin de la trace est donc sous le bord, et la barre de défilement de macOS n'apparaît qu'au survol. Output a la même limite.
+- **Retour 2, repr du retour d'`edit()`** : la cellule `await edit('mul.py', …)` se termine sur la valeur d'`edit()`. Le REPL l'affiche donc en `repr` (`'Edited …/mul.py\n     1\tdef mul…'`), et cette valeur devient la sortie de la cellule. En Details, le lien Output apparaissait dès qu'il y avait une sortie, quel que soit le genre de la cellule. La TUI d'upstream masque déjà la confirmation d'`edit()` (`crates/pa-tui/src/tool_card/ipython_details.rs:161-173`).
+- **Retour 3** : `diffLines` mettait les fichiers bout à bout, séparés par « … » (§13.8, limites).
+- **Retour 4, mon exemple de contrôle** : `BashResult` a `exit_code`, `output` et `duration` (avec la propriété `running`), mais pas de `stdout` (`prime-agent-runtime/src/rlm/bash.py:326-336`, identique dans le kernel installé). Mon scénario factice « trace » et un test unitaire du retour 3 de §14 utilisaient aussi `r.stdout`. Un test lit désormais les champs de `BashResult` dans sa définition et refuse tout autre attribut dans les cellules de nos scénarios et tests (`test/unit/bash-api.test.ts`).
+
+**Run rouge** : run 49133983580, commit 17edbd8eb (tests seuls).
+- Tests unitaires : 3 échecs sur 141, les trois nouveaux.
+- e2e, tentative 1 : arrêtée par une panne réseau au téléchargement de VS Code (`connect ETIMEDOUT 150.171.109.119:443`), avant l'exécution des tests. Le job a été relancé une fois, seul et sans push, et la relance est notée dans la PR #106.
+- e2e, tentative 2 : 3 échecs sur 66, chacun avec le symptôme de son retour : en-têtes `.ya-diff-file` introuvables, `Simple, Output : la dernière ligne à l'écran (0 + 254 / 503)` (le bloc défile depuis le haut, la moitié du contenu est sous le bord), `Details : pas d'Output`.
+- Vrai binaire : il passe.
+
+### 15.2 Code
+
+- **Retour 1** : `EndPre` (`webview/ya-steps.tsx`) ouvre une sortie sur sa fin, comme un terminal : à l'ouverture et à chaque ajout, le bloc défile jusqu'à sa dernière ligne. Il sert à Output, en Simple comme en Details, et à ce que la cellule imprime sous le code. Le bloc Code ne coupe plus son contenu : le code défile dans 240 px, l'impression dans 160 px (`webview/ya-screen.css`).
+- **Retour 2** : `fromRepr` remet en texte normal une valeur affichée en `repr`, seulement quand c'est une chaîne entière qui contient un échappement. Les retours d'`edit()` (« Edited <chemin> » et ses lignes numérotées) sont retirés de la sortie d'une cellule qui modifie des fichiers. Sans autre sortie, il n'y a pas d'Output (`src/ya/steps.ts`). Une cellule d'édition qui imprime autre chose a son Output, en Simple aussi.
+- **Retour 3** : `diffBlocks` (`src/ya/steps.ts`) donne un bloc par fichier, avec un en-tête (nom, +a −b) quand l'étape en touche plusieurs. Le « … » est retiré. L'en-tête est en `--ya-faint`, dans la police de Simple (le moins de JetBrains Mono a le dessin du tiret), séparé du bloc précédent par un filet.
+- **Retour 4** : le scénario « trace » et le test unitaire du retour 3 de §14 lisent `r.output`. `test/unit/bash-api.test.ts` empêche qu'un autre attribut y revienne.
+
+**Choix à contrôler** :
+- Toute sortie s'ouvre sur sa fin, pas seulement celle d'une erreur. Pendant une commande en cours, Output suit les nouvelles lignes.
+- L'impression sous le code est limitée à 160 px, sous un code limité à 240 px.

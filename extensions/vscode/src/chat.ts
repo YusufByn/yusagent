@@ -606,7 +606,7 @@ export class Chat {
     };
     this.images.set(id, images);
     this.sent = turn;
-    this.began.set(turn, Date.now());
+    this.began.set(turn, (turn.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
     this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     if (edit !== undefined) {
       const error = await this.rewind(sessionId, edit);
@@ -847,7 +847,7 @@ export class Chat {
       this.turns.set(agentTurn, this.sent);
       this.live = this.sent;
       // It may have waited for a turn the agent started.
-      this.began.set(this.sent, Date.now());
+      this.began.set(this.sent, (this.sent.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
       if (start.rewindTo !== undefined) {
         this.sent.rewindTo = start.rewindTo;
         this.dirtyHeads.add(this.sent.id);
@@ -867,7 +867,7 @@ export class Chat {
     const turn: Turn = { kind: "turn", id: this.nextId++, wake: start.wake, state: "running", items: [] };
     this.turns.set(agentTurn, turn);
     this.live = turn;
-    this.began.set(turn, Date.now());
+    this.began.set(turn, (turn.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
     this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     // Our prompt waits for it: the agent's turn shows above it.
     const at = this.sent ? this.entries.indexOf(this.sent) : -1;
@@ -904,7 +904,7 @@ export class Chat {
     if (this.sent === before) this.sent = turn;
     this.turns.set(agentTurn, turn);
     this.live = turn;
-    this.began.set(turn, Date.now());
+    this.began.set(turn, (turn.started = Date.now())); // yusAgent (ticket 48, C3, retour 1) : le compteur de Working en part
     this.yaUndoOnLastOnly(); // yusAgent (ticket 48, PR C2) : Undo de rangée sur le dernier tour fini seulement
     this.streaming = undefined;
     this.entries.push(turn);
@@ -1037,25 +1037,16 @@ export class Chat {
     if (tool.status === "failed" && isDeclined(tool.output)) tool.declined = true;
   }
 
-  /** yusAgent (PR 3, étape 4) : l'après et l'avant de chaque fichier de la cellule, pour « Rejeter ». */
+  /** yusAgent (PR 3, étape 4) : l'après et l'avant de chaque fichier de la cellule, pour son diff (« See »). */
   private async yaRecordReverts(tool: Tool, all: Fragment[]): Promise<void> {
     const edits = tool.edits ?? [];
     for (const edit of edits) edit.revert = { state: "checking" };
     await this.yaReverts.record(tool.id, this.session.sessionId, edits, all);
     for (const edit of edits) {
       const status = this.yaReverts.status(tool.id, edit.path);
-      if (status?.state === "blocked") this.log.info(`chat: revert of ${edit.shown} unavailable: ${status.reason}`);
+      if (status?.state === "blocked") this.log.info(`chat: diff of ${edit.shown} unavailable: ${status.reason}`);
     }
     this.yaRefreshTool(tool);
-  }
-
-  /** yusAgent (PR 3, étape 4) : « Rejeter » la modification de `path` par la cellule `toolId`. */
-  async yaRevert(toolId: string, path: string): Promise<void> {
-    const status = await this.yaReverts.revert(toolId, path, { busy: this.busy, session: this.session.sessionId });
-    const why = status?.state === "ready" ? status.refused : status?.state === "blocked" ? status.reason : undefined;
-    this.log.info(`chat: revert ${path} (${toolId}): ${status?.state ?? "unknown"}${why ? `: ${why}` : ""}`);
-    const tool = this.yaFindTool(toolId);
-    if (tool) this.yaRefreshTool(tool);
   }
 
   /** yusAgent (PR 3, étape 4) : l'avant et l'après de la cellule dans `vscode.diff` (C9, C10). */
@@ -1310,8 +1301,9 @@ export class Chat {
     this.changed();
   }
 
-  async yaOpenDiff(toolId: string, path: string): Promise<void> {
-    if (!(await this.yaReverts.openDiff(toolId, path))) this.log.info(`chat: no diff to open for ${path} (${toolId})`);
+  /** `preview` faux : un onglet à lui (C3, retour 6 du contrôle : une étape qui touche plusieurs fichiers). */
+  async yaOpenDiff(toolId: string, path: string, preview = true): Promise<void> {
+    if (!(await this.yaReverts.openDiff(toolId, path, preview))) this.log.info(`chat: no diff to open for ${path} (${toolId})`);
   }
 
   private yaFindTool(toolId: string): Tool | undefined {

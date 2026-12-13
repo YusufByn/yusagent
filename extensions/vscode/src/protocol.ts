@@ -277,14 +277,11 @@ export type FileEdit = {
 };
 
 /**
- * yusAgent (PR 3, étape 4, E6 a) : `checking` (lecture de l'après), `ready` (« Rejeter » possible ;
- * `refused` : pourquoi le dernier essai a été refusé), `blocked` (impossible, `reason`), `reverted`.
+ * yusAgent (PR 3, étape 4, E6 a) : l'avant de la cellule pour son diff : `checking` (lecture de
+ * l'après), `ready` (avant retrouvé, le diff s'ouvre), `blocked` (impossible, `reason`). Ticket 48
+ * (C3, Q-C3-3) : « Rejeter » retiré ; l'Undo se fait par fichier, sur les rangées du tour.
  */
-export type RevertStatus =
-  | { state: "checking" }
-  | { state: "ready"; refused?: string }
-  | { state: "blocked"; reason: string }
-  | { state: "reverted" };
+export type RevertStatus = { state: "checking" } | { state: "ready" } | { state: "blocked"; reason: string };
 
 /** yusAgent (PR 3) : une option d'une demande d'accord du pont (`allow-once` « Allow », `reject-once` « Reject »). */
 export type PermissionOption = { optionId: string; name: string; kind: string };
@@ -368,6 +365,11 @@ export type TurnHead = {
   /** What woke the agent, on its own turns: a background command ended, a usage limit reset, a goal's pause ended, a heartbeat (yusAgent, ticket 25). */
   wake?: "bash" | "quota" | "goal" | "heartbeat";
   state: "running" | "done" | "cancelled" | "failed";
+  /**
+   * yusAgent (ticket 48, C3, retour 1 du contrôle) : quand le tour a commencé (`Date.now()` de l'hôte) ;
+   * le compteur du bloc d'état en part. Absent d'un tour rejoué.
+   */
+  started?: number;
   error?: string;
   /**
    * yusAgent (ticket 40, X5) : un échec d'authentification ; `provider`, l'id du fournisseur du modèle
@@ -743,6 +745,8 @@ export type Look = {
     content: string;
     /** Le texte déborde de la boîte en largeur (`scrollWidth > clientWidth`) : il est coupé. */
     clipped: boolean;
+    /** Ticket 48 (C3, retour 1 du contrôle) : le défilement vertical de l'élément (haut, hauteur du contenu, hauteur visible). */
+    scroll: { top: number; height: number; client: number };
     rect: LookRect;
     visible: boolean;
     children: (LookRect & { text: string })[];
@@ -810,9 +814,7 @@ export type WebviewMessage =
   /** yusAgent (PR 3) : la réponse de la boîte à la demande d'accord de `toolCallId`. */
   | { type: "permission"; toolCallId: string; optionId: string }
   /** yusAgent (PR 3, étape 4) : l'avant et l'après d'un fichier modifié par une cellule, dans `vscode.diff`. */
-  | { type: "yaOpenDiff"; toolId: string; path: string }
-  /** yusAgent (PR 3, étape 4) : « Rejeter » la modification d'un fichier par une cellule. */
-  | { type: "yaRevert"; toolId: string; path: string }
+  | { type: "yaOpenDiff"; toolId: string; path: string; preview?: boolean }
   /** The screen now on display, for the log. */
   | { type: "screen"; screen: Screen }
   /** The panel crashed: what threw, and where. */

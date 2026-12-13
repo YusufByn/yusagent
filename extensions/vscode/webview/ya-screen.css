@@ -342,12 +342,6 @@
   background: none;
 }
 
-/* Un tour sans cellule n'a pas de réponse à part (`answerAt`, `Chat.tsx`) : à plat, son texte reste
-   au bord, comme la réponse d'un tour avec cellules (note de Yusuf, ticket 48 §9.5). */
-.work-group.is-flat .work-list {
-  padding-left: 0;
-}
-
 /* La saisie en verre : coins de 18 px, flou ; puces de 26 px ; bouton rond de 32 px. */
 .composer-shell {
   padding: 0 12px 10px;
@@ -608,6 +602,8 @@
   color: var(--ya-text);
   background: var(--ya-well);
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
   font-size: calc(var(--ya-u) * 12);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -881,6 +877,8 @@ kbd {
   color: var(--ya-muted);
   background: var(--ya-well);
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
   font-size: calc(var(--ya-u) * 11);
   line-height: 1.6;
   white-space: pre-wrap;
@@ -917,6 +915,189 @@ kbd {
   .ya-step-pulse {
     animation: none;
   }
+}
+
+/* Ticket 48 (PR C3, §13.4) : la vue Details, le gabarit de la variante A avec le contenu des maquettes
+   MixedWorkingDetails et MixedDoneDetails : le code de l'étape pour titre (mono de 12 px, `.code`), le
+   détail en mono de 10,5 px (`.tm`), « exit 1 » en texte rouge sans pastille ; dessous, le code entier,
+   le diff en ligne (`.dl`) et la sortie, sur `--well` comme `.blk`. Pas de nœud plein ni de trait de 2 px. */
+.ya-step-title.is-code {
+  font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
+  font-size: calc(var(--ya-u) * 12);
+}
+
+.ya-steps.is-details .ya-step-detail {
+  font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
+  font-size: calc(var(--ya-u) * 10.5);
+}
+
+.ya-step-code,
+.ya-step-diff {
+  position: relative;
+  margin: 2px 0 8px calc(var(--ya-u) * 13 + 8px);
+  border: 1px solid var(--ya-line);
+  border-radius: 10px;
+  color: var(--ya-muted);
+  background: var(--ya-well);
+  font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
+  font-size: calc(var(--ya-u) * 11);
+  line-height: 1.6;
+}
+
+/* Retour 1 du contrôle de C3 : le bloc ne coupe plus son contenu ; le code et ce que la cellule
+   imprime défilent chacun dans sa hauteur, l'impression ouverte sur sa fin (`EndPre`). */
+.ya-step-diff {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.ya-step-code pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 7px 34px 7px 10px;
+  overflow: auto;
+  color: var(--ya-text-2);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ya-step-code .py-k {
+  color: var(--ya-text);
+  font-weight: 600;
+}
+
+.ya-step-code .py-s {
+  color: var(--ya-muted);
+}
+
+.ya-step-code .py-c {
+  color: var(--ya-faint);
+}
+
+.ya-step-tab {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.ya-step-diff {
+  padding: 5px 0;
+}
+
+.ya-diff-line {
+  display: flex;
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.ya-diff-sign {
+  flex: none;
+  width: 14px;
+}
+
+.ya-diff-line.is-add {
+  color: var(--ya-done-text);
+  background: color-mix(in srgb, var(--ya-done) 10%, transparent);
+}
+
+.ya-diff-line.is-del {
+  color: var(--ya-error-text);
+  background: color-mix(in srgb, var(--ya-error) 10%, transparent);
+}
+
+/* C3, retour 3 du contrôle : ce que la cellule d'une étape de commande imprime, sous son code, après un filet. */
+.ya-step-code .ya-step-print {
+  max-height: 160px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ya-hair);
+  color: var(--ya-muted);
+}
+
+/* Retour 3 du contrôle de C3 : l'en-tête discret d'un fichier dans le diff en ligne d'une étape qui en
+   touche plusieurs ; dans la police de Simple, pour le moins (« −1 », retour 4 du contrôle). */
+.ya-diff-file {
+  padding: 4px 10px 2px;
+  color: var(--ya-faint);
+  font-family: var(--ya-font);
+  font-size: calc(var(--ya-u) * 11);
+}
+
+.ya-diff-file:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--ya-hair);
+}
+
+/* C3, retour 4 du contrôle : le moins de JetBrains Mono a le dessin du tiret (« -1 ») ; le compte de
+   lignes de Details dans la police de Simple et des rangées de fichier (« −1 »). */
+.ya-steps.is-details .ya-step-detail .add,
+.ya-steps.is-details .ya-step-detail .del {
+  font-family: var(--ya-font);
+}
+
+/* La réflexion, repliée en une ligne sans icône, alignée sur les titres (Q-C3-2). */
+.ya-step.is-thought {
+  padding: 5px 0 5px calc(var(--ya-u) * 13 + 8px);
+}
+
+.ya-thought-head {
+  padding: 0;
+  border: 0;
+  color: var(--ya-faint);
+  background: transparent;
+  font: inherit;
+  font-size: calc(var(--ya-u) * 13);
+  cursor: pointer;
+}
+
+.ya-thought-head:disabled {
+  cursor: default;
+}
+
+.ya-thought-head:not(:disabled):hover {
+  text-decoration: underline;
+}
+
+.ya-thought-head:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+.ya-step-thought {
+  max-height: 240px;
+  margin-top: 4px;
+  overflow: auto;
+  color: var(--ya-muted);
+  font-size: calc(var(--ya-u) * 12.5);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+/* La ligne de bilan du tour fini, entre deux filets (`MixedDoneDetails`) : cellules, éditions, durée (Q-C3-1). */
+.ya-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+  color: var(--ya-faint);
+  font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
+  font-size: calc(var(--ya-u) * 10.5);
+}
+
+.ya-summary::before,
+.ya-summary::after {
+  flex: 1;
+  height: 1px;
+  background: var(--ya-hair);
+  content: "";
 }
 
 /* Ticket 48 (PR C2, §12.3) : la ligne repliée d'un tour fini, une rangée du gabarit d'une étape :
@@ -1126,5 +1307,60 @@ kbd {
   color: var(--ya-text);
   background: var(--ya-tint);
   font-family: var(--ya-mono);
+  /* C3, retour 2 du contrôle : JetBrains Mono écrivait == en ═ et != en ≠. */
+  font-variant-ligatures: none;
   font-size: calc(var(--ya-u) * 12);
+}
+
+/* C3, retour 5 du contrôle : un bloc de code d'une réponse (```), comme les blocs des étapes : fond
+   --well, bordure fine, rayon de 10 px, mono de 12 px de la maquette ; la copie dans le coin haut droit,
+   au survol (et au clavier). La langue n'est pas montrée : aucune ligne au-dessus du code. */
+.md-code {
+  position: relative;
+  margin: 8px 0;
+  border: 1px solid var(--ya-line);
+  border-radius: 10px;
+  background: var(--ya-well);
+}
+
+.md-code pre {
+  margin: 0;
+  padding: 8px 36px 8px 12px;
+  color: var(--ya-text);
+  font-size: calc(var(--ya-u) * 12);
+  line-height: 1.6;
+}
+
+.md-code pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+}
+
+.md-code-head {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.md-code-language {
+  display: none;
+}
+
+.md-code-copy {
+  color: var(--ya-muted);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.md-code:hover .md-code-copy,
+.md-code-copy:focus-visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-code-copy {
+    transition: none;
+  }
 }

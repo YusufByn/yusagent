@@ -10,9 +10,6 @@ import type { ChatState } from "../src/protocol";
 import { turnState, type Tone, type Turn } from "../src/ya/turn-state";
 import { saveView, savedView, type View } from "./vscode";
 
-/** Quand la webview a vu partir chaque tour (`Date.now()`) : le minuteur du bloc en part. */
-const startedAt = new Map<number, number>();
-
 export function lastTurn(chat: ChatState): Turn | undefined {
   for (let at = chat.entries.length - 1; at >= 0; at--) {
     const entry = chat.entries[at];
@@ -24,7 +21,6 @@ export function lastTurn(chat: ChatState): Turn | undefined {
 /** L'état de l'écran pour le dernier tour, et l'heure, relue chaque seconde tant qu'il travaille. */
 export function useScreenState(chat: ChatState) {
   const turn = lastTurn(chat);
-  if (turn && !startedAt.has(turn.id)) startedAt.set(turn.id, Date.now());
   const [now, setNow] = useState(Date.now());
   const running = turn?.state === "running";
   useEffect(() => {
@@ -33,7 +29,10 @@ export function useScreenState(chat: ChatState) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
-  return turnState(turn, turn ? startedAt.get(turn.id)! : 0, Math.max(now, Date.now()));
+  // C3, retour 1 du contrôle : le minuteur part du début du tour posé par l'hôte (`turn.started`), plus
+  // de la première vue d'un numéro de tour (les numéros repartent de 1 à chaque conversation).
+  const at = Math.max(now, Date.now());
+  return turnState(turn, at, at);
 }
 
 /** Ticket 48 (PR C) : la vue de l'écran, pour le fil (`Chat.tsx`) : la ligne des étapes en Simple, l'ancien rendu en Details jusqu'à C3. */

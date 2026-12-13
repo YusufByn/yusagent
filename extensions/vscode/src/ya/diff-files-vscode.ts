@@ -61,13 +61,13 @@ export function vscodeDiffFiles(documents: DiffDocuments): DiffFiles {
     async remove(path) {
       await vscode.workspace.fs.delete(vscode.Uri.file(path), { useTrash: true });
     },
-    async showDiff(path, before, after, title) {
+    async showDiff(path, before, after, title, preview = true) {
       await vscode.commands.executeCommand(
         "vscode.diff",
         documents.uri(path, "before", before),
         documents.uri(path, "after", after),
         title,
-        { preview: true },
+        { preview },
       );
     },
   };

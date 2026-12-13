@@ -63,8 +63,8 @@ async function userClicks(...texts: string[]): Promise<void> {
 }
 
 /**
- * Ticket 48 (PR C, C1) : en Simple, les étapes sont sur la ligne ; l'ancien rendu des cellules
- * (« Worked », cartes, « Revert ») reste en Details jusqu'à C3. Le test y passe, puis revient en Simple.
+ * Ticket 48 (PR C3) : la vue Details en variante A (une ligne par étape, son code pour titre, ses
+ * blocs dessous, pas de repli). Le test y passe, puis revient en Simple.
  */
 async function inDetails(run: () => Promise<void>): Promise<void> {
   await userClicks("Details");
@@ -188,37 +188,6 @@ async function wakeTurns(): Promise<Turn[]> {
   return (await state()).chat.entries.filter((entry): entry is Turn => entry.kind === "turn" && entry.wake === "bash");
 }
 
-/** Ticket 31 : les « Worked » de la page, un par tour qui a du contenu (aplati et masqué tant qu'il tourne). */
-async function workedToggles(): Promise<Probe["toggles"]> {
-  return (await probe())?.toggles.filter((toggle) => toggle.text.startsWith("Worked")) ?? [];
-}
-
-/**
- * Ticket 31 : le nombre de « Worked » avant un envoi, une fois la page à jour : autant que de tours
- * de l'état du chat qui ont du contenu (`webview/Chat.tsx`, `WorkRun` : un par tour non vide).
- */
-async function workedCount(): Promise<number> {
-  const expected = (await state()).chat.entries.filter((entry) => entry.kind === "turn" && entry.items.length > 0).length;
-  await waitFor(async () => (await workedToggles()).length === expected, `${expected} « Worked » dans la page`);
-  return expected;
-}
-
-/**
- * Ticket 31 : ouvre le travail du tour qui vient de finir. Le tour fini dans l'état du chat, puis un
- * « Worked » de plus qu'avant son envoi (`before`, de `workedCount`), affiché et fermé : c'est le
- * sien, le dernier de la page. Sans cette attente, le lot du chat qui le replie peut arriver après le
- * clic, qui ouvre alors (ou referme) celui d'un tour précédent.
- */
-async function openNewWork(before: number): Promise<void> {
-  await idle();
-  await waitFor(async () => {
-    const worked = await workedToggles();
-    const last = worked.at(-1);
-    return worked.length === before + 1 && last?.visible && !last.inert && !last.expanded;
-  }, `un « Worked » de plus (${before + 1}), affiché et fermé`);
-  await userClicks("Worked");
-}
-
 async function idle(): Promise<void> {
   await waitFor(async () => !(await state()).chat.busy, "tour fini");
 }
@@ -283,8 +252,7 @@ async function permissionBox(): Promise<void> {
   const done = await shows("autorisée", "la cellule a tourné");
   assert.ok(!done.includes(BOX), "boîte fermée après la réponse");
   assert.equal((await state()).badge, undefined, "badge retiré");
-  // 2. Esc refuse ; la carte dit « Declined » (le tour s'arrête, D7).
-  const workedBefore = await workedCount();
+  // 2. Esc refuse ; l'étape dit « declined » (le tour s'arrête, D7). C3 : en Details, pas de repli.
   await post({ type: "send", text: "accord", images: [] });
   await shows(BOX, "deuxième demande");
   await sleep(1_100);
@@ -293,9 +261,7 @@ async function permissionBox(): Promise<void> {
   assert.deepEqual(received(control, lastPid()).find((frame) => frame.id === "ya-permission-3")?.result, {
     outcome: { outcome: "selected", optionId: "reject-once" },
   });
-  // Le travail d'un tour fini est replié : on l'ouvre comme un utilisateur.
-  await openNewWork(workedBefore);
-  await shows("Declined", "carte refusée");
+  await look({ selector: ".ya-steps.is-details .ya-step.is-declined .ya-step-detail", text: "declined" });
   // 3. Zone de message non vide : le focus y reste ; le bouton « Decline » (ticket 48), actif après 1 s, refuse.
   assert.equal((await probeInput({ type: "brouillon en cours" }))?.focused, "composer");
   await post({ type: "send", text: "accord", images: [] });
@@ -434,13 +400,11 @@ const tests: [string, () => Promise<void>][] = [
       }),
   ],
   [
-    "diffs (PR 3, étape 4) : vscode.diff, Revert par applyEdit, fichier créé à la corbeille, texte au message suivant",
+    "diffs (PR 3, étape 4 ; C3) : en Details, le diff en ligne sous l'étape (« Diff »), vscode.diff par « See », aucun « Revert » ni « Undo » sur l'étape (Q-C3-3)",
     async () =>
       inDetails(async () => {
         const a = join(workspace, "a.txt");
-        const created = join(workspace, "neuf.txt");
         writeFileSync(a, "un\ndeux\ntrois\n");
-        const workedBefore = await workedCount();
         await post({ type: "send", text: "diff", images: [] });
         await idle();
         const edits = async () => {
@@ -451,70 +415,66 @@ const tests: [string, () => Promise<void>][] = [
           }
           return undefined;
         };
-        await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state === "ready"), "avant retrouvé, Revert possible");
-        // Contrôle de Yusuf : rien d'affiché n'ignore les clics (repli fermé affiché mais `inert`).
+        await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state === "ready"), "avant retrouvé, diff possible");
         assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
-        // Le geste de Yusuf : un clic sur la carte telle qu'on la voit. Repliée dans « Worked », elle
-        // n'est pas affichée (« covered ») ; affichée, elle doit répondre, pas être inerte.
-        assert.notEqual((await probeInput({ userClick: "Edited" }))?.clicked, "inert", "carte affichée mais inerte");
-        // Puis tout par des clics d'utilisateur : le travail replié, la carte, le nom du fichier (diff).
-        await openNewWork(workedBefore);
-        await userClicks("Edited", "a.txt");
-        assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché, replis ouverts");
-        const sheet = await shows("Revert", "carte dépliée avec Revert");
-        for (const part of ["DEUX", "nouveau", "a.txt", "neuf.txt"]) assert.ok(sheet.includes(part), `carte dépliée : ${part}`);
-        const diff = await waitFor(() => {
-          for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
-            if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
-          }
-          return undefined;
-        }, "vscode.diff ouvert");
-        assert.equal((await vscode.workspace.openTextDocument(diff.original)).getText(), "un\ndeux\ntrois\n", "avant");
-        assert.equal((await vscode.workspace.openTextDocument(diff.modified)).getText(), "un\nDEUX\ntrois\n", "après");
-        // Revert par les boutons de la carte : applyEdit puis enregistrement ; le fichier créé va à la corbeille (C12).
+        // Le dernier tour de la conversation (le test suit d'autres tours) ; un clic vise le dernier bouton de la page.
+        const step = ".ya-steps.is-details .ya-step:last-of-type";
+        const title = (await look({ selector: `${step} .ya-step-title` })).at(-1)!;
+        assert.equal(title.content, "edit a.txt, neuf.txt");
+        // Tour fini : le diff en ligne est fermé ; « Diff » l'ouvre.
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details .ya-step-diff" })).length, 0, "diff fermé, le tour fini");
+        assert.equal((await probeInput({ userClick: "Diff", within: step }))?.clicked, "clicked");
+        const [diff] = await look({ selector: ".ya-steps.is-details .ya-step-diff" });
+        for (const part of ["DEUX", "nouveau"]) assert.ok(diff.content.includes(part), `diff en ligne : ${part}`);
+        // Retour 3 du contrôle de C3 : un en-tête discret par fichier (nom, +a −b), plus de « … » entre les blocs.
+        const heads = await look({ selector: ".ya-steps.is-details .ya-step-diff .ya-diff-file", style: ["color"], colors: ["--ya-faint"] }, 2);
+        assert.deepEqual(heads.map((head) => head.content), ["a.txt +1 −1", "neuf.txt +1"]);
+        assert.equal(heads[0].style.color, heads[0].colors["--ya-faint"], "en-tête discret (--ya-faint)");
+        assert.equal(diff.text.includes("…"), false, "plus de « … » entre les fichiers");
+        assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Revert" })).length, 0, "pas de « Revert »");
+        assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Undo" })).length, 0, "pas d'« Undo » sur l'étape");
+        // « See » : vscode.diff de la cellule, comme en Simple, un par fichier. Retour 6 du contrôle de C3 :
+        // une étape à plusieurs fichiers ouvre chacun dans son onglet, pas dans l'onglet d'aperçu.
+        assert.equal((await probeInput({ userClick: "See", within: step }))?.clicked, "clicked");
+        const diffs = () =>
+          vscode.window.tabGroups.all
+            .flatMap((group) => group.tabs)
+            .filter((tab) => tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff");
+        const tabs = await waitFor(() => (diffs().length >= 2 ? diffs() : undefined), "deux onglets de diff (a.txt et neuf.txt)");
+        assert.ok(tabs.every((tab) => !tab.isPreview), "aucun onglet d'aperçu");
+        const texts = async (uri: vscode.Uri) => (await vscode.workspace.openTextDocument(uri)).getText();
+        const expected: Record<string, [string, string]> = { "a.txt": ["un\ndeux\ntrois\n", "un\nDEUX\ntrois\n"], "neuf.txt": ["", "nouveau\n"] };
+        const seen: string[] = [];
+        for (const tab of tabs) {
+          const input = tab.input as vscode.TabInputTextDiff;
+          const name = input.modified.path.slice(input.modified.path.lastIndexOf("/") + 1);
+          assert.ok(name in expected, `diff d'un fichier de l'étape : ${name}`);
+          assert.deepEqual([await texts(input.original), await texts(input.modified)], expected[name], `avant et après de ${name}`);
+          seen.push(name);
+        }
+        assert.deepEqual(seen.sort(), ["a.txt", "neuf.txt"]);
         await vscode.commands.executeCommand("workbench.action.closeAllEditors");
         await vscode.commands.executeCommand("yusagent.open");
-        await userClicks("Revert");
-        await waitFor(async () => (await edits())?.some((edit) => edit.revert?.state === "reverted"), "premier Revert");
-        // Le panneau a remplacé ce bouton par « Reverted » avant le second clic.
-        await shows("Reverted", "premier Revert affiché");
-        await userClicks("Revert");
-        await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state !== "ready" || edit.revert.refused), "Revert traité");
-        assert.deepEqual((await edits())?.map((edit) => edit.revert), [{ state: "reverted" }, { state: "reverted" }]);
-        assert.equal(readFileSync(a, "utf8"), "un\ndeux\ntrois\n", "a.txt restauré et enregistré");
-        assert.equal(existsSync(created), false, "neuf.txt retiré");
-        await post({ type: "send", text: "bonjour", images: [] });
-        await idle();
-        const prompt = received(control, lastPid())
-          .filter((frame) => frame.method === "session/prompt")
-          .at(-1) as { params: { prompt: { text: string }[] } };
-        // Une ligne par fichier, dans l'ordre où les restaurations ont fini (les deux Revert partent ensemble).
-        const [text, lines] = prompt.params.prompt[0].text.split("\n\n");
-        assert.equal(text, "bonjour");
-        assert.deepEqual(lines.split("\n").sort(), ["[user-reverted] a.txt", "[user-reverted] neuf.txt"]);
-        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
       }),
   ],
   [
-    "cartes (PR 3, étape 2) : édition réelle, code de sortie, cellule refusée",
+    "cartes (PR 3, étape 2 ; C3) : en Details, cellule qui lance puis modifie en deux étapes (« $ false · exit 1 », « edit src/a.py, neuf.txt · +3 −1 »), code entier par « Code », cellule refusée",
     async () =>
       inDetails(async () => {
-        let workedBefore = await workedCount();
         await post({ type: "send", text: "carte", images: [] });
         await idle();
-        // En-tête : type et fichiers d'après les vrais diffs, lignes changées, premier `bash()` en erreur.
-        // Le travail du tour est replié : « Worked » l'ouvre ; `exit 1` n'est que sur cette carte.
-        await openNewWork(workedBefore);
-        const shown = await shows("exit 1", "carte d'une cellule qui édite");
-        for (const part of ["Edited", "a.py", "neuf.txt", "+3", "−1"]) assert.ok(shown.includes(part), `en-tête : ${part}`);
-        // Dépliée par un clic : une ligne par bash(), séparateurs lisibles (contrôle de Yusuf : « exit 0·32 ms »).
-        await userClicks("Edited");
-        const sheet = await shows("$ false", "carte dépliée");
-        assert.ok(sheet.includes("exit 0 · 6 ms") && sheet.includes("exit 1 · 3 ms"), "exit puis durée, séparés");
-        workedBefore = await workedCount();
+        const titles = (await look({ selector: ".ya-steps.is-details .ya-step-title" }, 2)).slice(-2);
+        assert.deepEqual(titles.map((title) => title.content), ["$ false", "edit src/a.py, neuf.txt"]);
+        const details = (await look({ selector: ".ya-steps.is-details .ya-step-detail" }, 2)).slice(-2);
+        assert.deepEqual(details.map((detail) => detail.content), ["exit 1 · <1 s", "+3 −1"]);
+        assert.equal((await probeInput({ userClick: "Code", within: ".ya-steps.is-details .ya-step.is-error" }))?.clicked, "clicked");
+        const [code] = await look({ selector: ".ya-step.is-error .ya-step-code" });
+        assert.ok(code.content.includes("await bash('false')") && code.content.includes("await edit('neuf.txt'"), "le code entier de la cellule");
         await post({ type: "send", text: "refus", images: [] });
-        await openNewWork(workedBefore);
-        await shows("Declined", "carte d'une cellule refusée");
+        await idle();
+        const declined = (await look({ selector: ".ya-steps.is-details .ya-step.is-declined .ya-step-title" })).at(-1)!;
+        assert.equal(declined.content, "$ rm -rf build");
+        await look({ selector: ".ya-step.is-declined .ya-step-detail", text: "declined" });
       }),
   ],
   [
@@ -972,30 +932,24 @@ const tests: [string, () => Promise<void>][] = [
   ],
   // Ticket 48, PR A : jetons et défauts connus. Chaque cas fixe son état de départ.
   [
-    "ticket 48 (PR A) : en-têtes espacés, « Worked for », « Ran 2 Python cells », « Ran ls » (ticket 24, défaut « Workedfor », « Ranls »)",
-    async () =>
-      inDetails(async () => {
-        setScenario(control, {});
-        await post({ type: "newChat", draft: { text: "", images: [] } });
-        await ready();
-        const before = await workedCount();
-        await post({ type: "send", text: "en-têtes", images: [] });
-        await openNewWork(before);
-        const [worked] = await look({ selector: ".work-head" });
-        assertSpaced(worked, "« Worked for »");
-        const [group] = await look({ selector: ".call-group:not(.is-flat) > .call-head-wrap .call-head", text: "Python cells" });
-        assertSpaced(group, "« Ran 2 Python cells »");
-        for (const lead of await look({ selector: ".call-head .call-lead" })) assertSpaced(lead, "icône et verbe");
-        await userClicks("2 Python cells");
-        const [card] = await look({ selector: ".call > .call-head", text: "ls" });
-        assertSpaced(card, "« Ran ls »");
-        // Contrôle de Yusuf (12/12) : l'écart ne doit pas tenir qu'à la feuille. Le texte même de
-        // l'en-tête porte les espaces (ce qui se copie, ce que lit un lecteur d'écran, ce qui
-        // s'affiche si la feuille manque) ; et une cellule `bash('ls')` se titre « Ran ls » (Q3).
-        assert.match(worked.content, /^Worked for \S+ · 2 cells$/, `texte de l'en-tête du tour : « ${worked.content} »`);
-        assert.equal(group.content, "Ran 2 Python cells", "texte de l'en-tête du groupe");
-        assert.match(card.content, /^Ran ls( |$)/, `texte de l'en-tête de la carte : « ${card.content} »`);
-      }),
+    "ticket 48 (PR A ; C3) : lignes espacées en Details (« $ ls », durée, liens ; défaut « Workedfor », « Ranls » du ticket 24), « Ran ls » en Simple",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "en-têtes", images: [] });
+      await idle();
+      await inDetails(async () => {
+        const rows = await look({ selector: ".ya-steps.is-details .ya-step-row" }, 2);
+        for (const row of rows) assertSpaced(row, "titre, détail et liens d'une ligne");
+        // Contrôle de Yusuf (12/12) : l'écart est aussi dans le texte (ce qui se copie, ce que lit un lecteur d'écran).
+        assert.match(rows[0].content, /^\$ ls <1 s Code Output$/, `texte de la ligne : « ${rows[0].content} »`);
+        assert.match(rows[1].content, /^print\(2\) <1 s Code$/, `texte de la ligne : « ${rows[1].content} »`);
+      });
+      await userClicks("See the 2 steps");
+      const [title] = await look({ selector: ".ya-steps:not(.is-details) .ya-step-title" });
+      assert.equal(title.content, "Ran ls");
+    },
   ],
   [
     "ticket 48 : menu de l'historique sous son icône, aligné à droite, dans le panneau, titre long entier (contrôle de Yusuf du 12/12)",
@@ -1593,12 +1547,11 @@ const tests: [string, () => Promise<void>][] = [
         assert.match(output.content, /FAILED tests\/test_parser\.py::test_blank_lines/, "sortie de la commande");
         assert.match(output.style["font-family"], /^"?JetBrains Mono"?(,|$)/, "sortie en mono");
         await look({ selector: ".ya-step .ya-step-links", text: "Hide" });
-        // Details : l'ancien rendu jusqu'à C3, la ligne masquée.
-        await userClicks("Details");
-        await look({ selector: ".turn .call-head" });
-        assert.equal((await lookNow({ selector: ".turn ol.ya-steps" })).length, 0, "ligne masquée en Details");
-        await userClicks("Simple");
-        await look({ selector: ".turn ol.ya-steps" });
+        // Details (C3) : la même ligne en variante A, le code pour titre ; retour en Simple.
+        await inDetails(async () => {
+          await look({ selector: ".turn ol.ya-steps.is-details" });
+        });
+        await look({ selector: ".turn ol.ya-steps:not(.is-details)" });
       } finally {
         await colorTheme("Default Dark Modern", "vscode-dark");
         await post({ type: "cancel" });
@@ -1607,7 +1560,7 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "ticket 48 (PR C1, variante A du 13/12) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), plus de point en cours, Undo puis Undone une fois le tour fini, réponse hors de la ligne",
+    "ticket 48 (PR C1, variante A du 13/12) : la ligne d'un tour fini : commande réussie à sa durée seule (Q-C2), plus de point en cours, See seul sur l'étape une fois le tour fini (l'Undo est sur la rangée du fichier, retour 2 du contrôle de C2), réponse hors de la ligne",
     async () => {
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
@@ -1625,15 +1578,11 @@ const tests: [string, () => Promise<void>][] = [
       assert.equal((await lookNow({ selector: ".ya-steps .md", text: "les 8 tests passent" })).length, 0, "la réponse est hors de la ligne");
       const [list] = await look({ selector: ".turn ol.ya-steps" });
       assert.ok(answer.rect.top >= list.rect.bottom - 0.5, "la réponse vient après la ligne");
-      // Undo, le tour fini : « Rejeter » de la cellule, fichier remis, puis « Undone ».
-      const file = join(workspace, "src", "parser.py");
-      await waitFor(async () => (await lookNow({ selector: ".ya-step .ya-step-links", text: "Undo" })).length === 1, "Undo une fois le tour fini");
+      // Retour 2 du contrôle de C2 : un seul Undo par changement, celui de la rangée du fichier ; l'étape garde See.
+      await look({ selector: ".ya-files .ya-file-links", text: "Undo" });
       const links = await look({ selector: ".ya-step .ya-step-links" }, 3);
-      assert.deepEqual(links.map((link) => link.content), ["Output", "See Undo", "Output"], "liens : Output, See et Undo, Output");
-      // L'Undo de l'étape (« Rejeter » de la cellule), pas celui de la rangée du fichier (C2).
-      assert.equal((await probeInput({ userClick: "Undo", within: ".ya-steps" }))?.clicked, "clicked");
-      await waitFor(() => readFileSync(file, "utf8") === "for line in text.splitlines():\n    items.append(line)\n", "fichier remis par Undo");
-      await look({ selector: ".ya-step .ya-step-links", text: "Undone" });
+      assert.deepEqual(links.map((link) => link.content), ["Output", "See", "Output"], "liens de l'étape : Output, See, Output ; pas d'Undo");
+      assert.equal((await lookNow({ selector: ".ya-steps button", text: "Undo" })).length, 0, "aucun Undo dans la ligne dépliée");
     },
   ],
   [
@@ -1956,6 +1905,12 @@ const tests: [string, () => Promise<void>][] = [
       await look({ selector: ".turn .md", text: "Rien à changer." });
       await pause(1000);
       assert.equal((await lookNow({ selector: ".ya-files .ya-file" })).length, 0, "pas de rangée pour un fichier sans changement net");
+      // Retour 3 du contrôle de C2 : l'étape dit « no change », sans See ni Undo.
+      await userClicks("See 1 step");
+      const [same] = await look({ selector: ".ya-step .ya-step-title" });
+      assert.equal(same.content, "Changed calc.py");
+      assert.equal((await look({ selector: ".ya-step .ya-step-detail" }))[0].content, "no change");
+      assert.equal((await lookNow({ selector: ".ya-step .ya-step-links" })).length, 0, "ni See ni Undo");
       assert.equal((await lookNow({ selector: ".ya-state-detail" }))[0]?.content, "1 step", "toujours rien de changé une fois les fichiers du tour connus");
       // Lignes seulement ajoutées à un fichier existant.
       setScenario(control, {
@@ -1974,6 +1929,273 @@ const tests: [string, () => Promise<void>][] = [
       await userClicks("See 1 step");
       const [detail] = await look({ selector: ".ya-step .ya-step-detail" });
       assert.equal(detail.content, "+2", "étape : pas de « −0 »");
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 4 du contrôle de C2) : une durée sous la seconde s'écrit « <1 s », pas « 0.0 s »",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "outil", images: [] });
+      await idle();
+      await userClicks("See 1 step");
+      const [detail] = await look({ selector: ".ya-step .ya-step-detail" });
+      assert.equal(detail.content, "<1 s");
+    },
+  ],
+  [
+    "ticket 48 (C3, point 1) : une lecture par une variable sur la même ligne (« p='calc.py'; print(read(p)) ») se titre « Read calc.py »",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "lit par variable", images: [] });
+      await idle();
+      await userClicks("See 1 step");
+      assert.equal((await look({ selector: ".ya-step .ya-step-title" }))[0].content, "Read calc.py");
+      assert.equal((await look({ selector: ".ya-step .ya-step-detail" }))[0].content, "lines 1 to 2");
+    },
+  ],
+  [
+    "ticket 48 (C3) : Details pendant le tour, variante A : une ligne de 28 px par étape, le code pour titre (mono), « exit 1 » rouge, sortie de l'erreur, diff en ligne et point qui pulse ; réflexion repliée ; aucun Undo ; sombre et clair",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Details");
+      try {
+        await post({ type: "send", text: "métro", images: [] });
+        await look({ selector: ".ya-steps.is-details .ya-step.is-running" });
+        const titles = await look({ selector: ".ya-steps.is-details .ya-step-title", style: ["font-family"] }, 4);
+        assert.deepEqual(titles.map((title) => title.content), ['print(read("src/parser.py", 30, 31))', "$ pytest tests/test_parser.py -q", "edit src/parser.py", "$ pytest -q"]);
+        for (const title of titles) assert.match(title.style["font-family"], /^"?JetBrains Mono"?(,|$)/, `titre en mono : ${title.style["font-family"]}`);
+        const [row] = await look({ selector: ".ya-steps.is-details .ya-step-row" });
+        await assertScaled(row.rect.height, 28, "ligne de 28 px de la maquette", 1);
+        const details = await look({ selector: ".ya-steps.is-details .ya-step-detail" }, 3);
+        assert.equal(details[0].content, "lines 30 to 60");
+        assert.equal(details[1].content, "exit 1 · 2 s");
+        assert.equal(details[2].content, "+2 −1");
+        // Pendant le tour : la sortie de l'erreur et le diff en ligne ouverts, le point qui pulse.
+        const [output] = await look({ selector: ".ya-step.is-error .ya-step-output" });
+        assert.match(output.content, /FAILED tests\/test_parser\.py::test_blank_lines/);
+        const [diff] = await look({ selector: ".ya-steps.is-details .ya-step-diff" });
+        assert.ok(diff.content.includes("if line.strip():"), "diff en ligne de la modification");
+        await look({ selector: ".ya-steps.is-details .ya-step.is-running .ya-step-pulse" });
+        // Réflexion repliée, une ligne (Q-C3-2).
+        const [thought] = await look({ selector: ".ya-steps.is-details .ya-step.is-thought" });
+        assert.match(thought.content, /^Thought for (<1|\d+) s$/, `réflexion : « ${thought.content} »`);
+        assert.equal((await lookNow({ selector: ".ya-steps button", text: "Undo" })).length, 0, "aucun Undo sur les étapes");
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [error] = await look({ selector: ".ya-step.is-error .ya-step-detail", style: ["color"], colors: ["--ya-error-text"] });
+          assert.equal(error.style.color, error.colors["--ya-error-text"], `${theme} : « exit 1 » en --red`);
+          const [title] = await look({ selector: ".ya-steps.is-details .ya-step-title", style: ["color"], colors: ["--ya-text-2"] });
+          assert.equal(title.style.color, title.colors["--ya-text-2"], `${theme} : code en --ink2`);
+          const [block] = await look({ selector: ".ya-step.is-error .ya-step-output", style: ["background-color"], colors: ["--ya-well"] });
+          assert.equal(block.style["background-color"], block.colors["--ya-well"], `${theme} : bloc sur --well`);
+        }
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+        if ((await state()).chat.busy) {
+          await post({ type: "cancel" });
+          await idle();
+        }
+        await userClicks("Simple");
+      }
+    },
+  ],
+  [
+    "ticket 48 (C3) : Details d'un tour fini : liste dépliée sans repli, blocs fermés que « Output », « Diff » et « Code » rouvrent, ligne de bilan (cellules, éditions, durée ; Q-C3-1), réponse, rangée du fichier ; Simple garde le repli",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      await inDetails(async () => {
+        assert.equal((await lookNow({ selector: ".turn .ya-fold" })).length, 0, "pas de repli en Details");
+        const [list] = await look({ selector: ".turn ol.ya-steps.is-details" });
+        await look({ selector: ".ya-steps.is-details .ya-step-title" }, 4);
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details .ya-step-output" })).length, 0, "sorties fermées");
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details .ya-step-diff" })).length, 0, "diff fermé");
+        // Ligne de bilan entre la liste et la réponse, sans chiffre de session.
+        const [summary] = await look({ selector: ".turn .ya-summary", style: ["font-family"] });
+        assert.match(summary.content, /^4 cells · 1 edit · (<1|\d+) s$/, `bilan : « ${summary.content} »`);
+        assert.match(summary.style["font-family"], /^"?JetBrains Mono"?(,|$)/);
+        assert.ok(summary.rect.top >= list.rect.bottom - 0.5, "le bilan suit la liste");
+        const [answer] = await look({ selector: ".turn .md", text: "les 8 tests passent" });
+        assert.ok(answer.rect.top >= summary.rect.bottom - 0.5, "la réponse suit le bilan");
+        await look({ selector: ".turn .ya-files .ya-file" });
+        // Les blocs se rouvrent.
+        assert.equal((await probeInput({ userClick: "Output", within: ".ya-steps.is-details .ya-step.is-error" }))?.clicked, "clicked");
+        await look({ selector: ".ya-step.is-error .ya-step-output", text: "FAILED" });
+        await look({ selector: ".ya-step.is-error .ya-step-links", text: "Hide output" });
+        assert.equal((await probeInput({ userClick: "Diff", within: ".ya-steps.is-details" }))?.clicked, "clicked");
+        await look({ selector: ".ya-steps.is-details .ya-step-diff", text: "if line.strip():" });
+        assert.equal((await probeInput({ userClick: "Code", within: ".ya-steps.is-details .ya-step:not(.is-thought):not(.is-text)" }))?.clicked, "clicked");
+        await look({ selector: ".ya-steps.is-details .ya-step-code" });
+        await look({ selector: ".ya-steps.is-details .ya-step.is-thought" });
+      });
+      // Simple : le repli, sans la réflexion.
+      await look({ selector: ".turn .ya-fold" });
+      await userClicks("See the 4 steps");
+      assert.equal((await lookNow({ selector: ".ya-steps .ya-step.is-thought" })).length, 0, "pas de réflexion en Simple");
+      assert.equal((await lookNow({ selector: ".turn .ya-summary" })).length, 0, "pas de ligne de bilan en Simple");
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 1 du contrôle) : le compteur de Working part du début du tour, pas de la première vue d'un numéro de tour (premier tour d'une autre conversation, même numéro)",
+    async () => {
+      setScenario(control, {});
+      // Conversation A : son premier tour (numéro 1), vu puis arrêté.
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      await stateBlock("Working", "work");
+      await post({ type: "cancel" });
+      await idle();
+      await pause(5_000);
+      // Conversation B : son premier tour porte aussi le numéro 1 ; le compteur part de zéro.
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      try {
+        const block = await stateBlock("Working", "work");
+        assert.match(block.detail, /^Step 1 · 0:0[0-2]$/, `détail : ${block.detail} (le tour vient de partir)`);
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (C3, retours 2 et 5 du contrôle) : bloc de code d'une réponse (fond --well, bordure fine, rayon de 10 px, mono de 12 px, copie en haut à droite, au survol) ; ligatures coupées dans le code, en ligne compris",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "bloc de code", images: [] });
+      await idle();
+      for (const [name, bodyClass, theme] of [
+        ["Default Dark Modern", "vscode-dark", "dark"],
+        ["Default Light Modern", "vscode-light", "light"],
+      ] as const) {
+        await colorTheme(name, bodyClass);
+        const [block] = await look({ selector: ".turn .md-code", style: ["background-color", "border-top-width", "border-top-style", "border-top-left-radius"], colors: ["--ya-well"] });
+        assert.equal(block.style["background-color"], block.colors["--ya-well"], `${theme} : fond --well`);
+        assert.equal(block.style["border-top-width"], "1px", `${theme} : bordure fine`);
+        assert.equal(block.style["border-top-style"], "solid", `${theme} : bordure pleine`);
+        assert.equal(block.style["border-top-left-radius"], "10px", `${theme} : rayon de 10 px`);
+        const [pre] = await look({ selector: ".turn .md-code pre", style: ["font-family", "font-size", "font-variant-ligatures"] });
+        assert.match(pre.style["font-family"], /JetBrains Mono/, `${theme} : mono`);
+        await assertScaled(pre.style["font-size"], 12, `${theme} : code du bloc (12 px de la maquette)`);
+        assert.equal(pre.style["font-variant-ligatures"], "none", `${theme} : pas de ligature dans le bloc`);
+        assert.ok(pre.text.includes("a == b and c != d"), `texte du bloc : ${pre.text}`);
+        // La copie : dans le coin haut droit du bloc, cachée hors survol ; aucune ligne au-dessus du bloc.
+        const [copy] = (await probeInput({ look: [{ selector: ".turn .md-code-copy", style: ["opacity"] }] }))!.looks![0].items;
+        assert.equal(copy.style.opacity, "0", `${theme} : copie cachée hors survol`);
+        assert.ok(copy.rect.top >= block.rect.top && copy.rect.top - block.rect.top <= 10, `${theme} : copie en haut du bloc (${copy.rect.top} / ${block.rect.top})`);
+        assert.ok(copy.rect.right <= block.rect.right && block.rect.right - copy.rect.right <= 10, `${theme} : copie à droite du bloc`);
+        assert.ok(pre.rect.top - block.rect.top <= 12, `${theme} : le code commence en haut du bloc, sans ligne au-dessus (${pre.rect.top - block.rect.top} px)`);
+        const [inline] = await look({ selector: ".turn .md :not(pre) > code", style: ["font-variant-ligatures"] });
+        assert.equal(inline.style["font-variant-ligatures"], "none", `${theme} : pas de ligature dans le code en ligne`);
+      }
+      await colorTheme("Default Dark Modern", "vscode-dark");
+    },
+  ],
+  [
+    "ticket 48 (C3, retours 2, 3 et 4 du contrôle) : Output d'une commande = sa sortie seule, une fois ; ce que la cellule imprime sous le code ; « −1 » dans la police de Simple ; ligatures coupées dans le code, la sortie et le diff",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "trace", images: [] });
+      await idle();
+      const trace = 'Traceback (most recent call last): File "t.py", line 1, in <module> ZeroDivisionError: division by zero';
+      // Simple : Output montre la trace une fois, sans le « 1 » imprimé par la cellule.
+      await userClicks("See 1 step", "Output");
+      const [simple] = await look({ selector: ".ya-steps .ya-step-output", style: ["font-variant-ligatures"] });
+      assert.equal(simple.content, trace, "Simple : la sortie de la commande, une fois");
+      assert.equal(simple.style["font-variant-ligatures"], "none", "Simple : pas de ligature dans la sortie");
+      await inDetails(async () => {
+        const step = ".ya-steps.is-details .ya-step:last-of-type";
+        assert.equal((await probeInput({ userClick: "Output", within: step }))?.clicked, "clicked");
+        const [output] = await look({ selector: `${step} .ya-step-output`, style: ["font-variant-ligatures"] });
+        assert.equal(output.content, trace, "Details : la sortie de la commande, une fois, sans « 1 »");
+        assert.equal(output.style["font-variant-ligatures"], "none", "Details : pas de ligature dans la sortie");
+        // Le bloc Code : le code, puis ce que la cellule imprime (la trace et « 1 »).
+        assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
+        const [code] = await look({ selector: `${step} .ya-step-code`, style: ["font-variant-ligatures"] });
+        assert.ok(code.text.startsWith("r = await bash('python t.py')"), `le code d'abord : ${code.text}`);
+        assert.match(code.text, /print\(r\.exit_code\)\s+Traceback[\s\S]*ZeroDivisionError: division by zero\s+1\s*$/, `puis ce que la cellule imprime : ${code.text}`);
+        const [pre] = await look({ selector: `${step} .ya-step-code pre`, style: ["font-variant-ligatures"] });
+        assert.equal(pre.style["font-variant-ligatures"], "none", "pas de ligature dans le code");
+        const [title] = await look({ selector: `${step} .ya-step-title`, style: ["font-variant-ligatures"] });
+        assert.equal(title.style["font-variant-ligatures"], "none", "pas de ligature dans le titre en code");
+      });
+      // Retour 4 : une étape d'édition en Details, « +3 −1 » : le compte dans la police de Simple (le moins de
+      // JetBrains Mono est dessiné comme un tiret) ; diff en ligne sans ligature.
+      await post({ type: "send", text: "carte", images: [] });
+      await idle();
+      await userClicks("See the 2 steps");
+      const [simpleDel] = await look({ selector: ".ya-steps:not(.is-details) .ya-step-detail .del", style: ["font-family"] });
+      await inDetails(async () => {
+        const [del] = await look({ selector: ".ya-steps.is-details .ya-step-detail .del", style: ["font-family"] });
+        assert.equal(del.content, "−1");
+        assert.equal(del.style["font-family"], simpleDel.style["font-family"], `« −1 » dans la police de Simple : ${del.style["font-family"]}`);
+        const edit = ".ya-steps.is-details .ya-step:last-of-type";
+        assert.equal((await probeInput({ userClick: "Diff", within: edit }))?.clicked, "clicked");
+        const [diff] = await look({ selector: `${edit} .ya-step-diff`, style: ["font-variant-ligatures"] });
+        assert.equal(diff.style["font-variant-ligatures"], "none", "pas de ligature dans le diff");
+      });
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 1 du contrôle de C3) : la dernière ligne d'une trace en erreur (« AttributeError: … ») toujours visible, sous le code comme dans Output, en Simple comme en Details",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "trace longue", images: [] });
+      await idle();
+      /** Le bloc déborde, et son défilement est au bout : la dernière ligne est à l'écran. */
+      const atEnd = async (selector: string, last: string, what: string) => {
+        const [block] = await look({ selector });
+        assert.ok(block.text.trimEnd().endsWith(last), `${what} : finit par « ${last} »`);
+        assert.ok(block.scroll.height > block.scroll.client, `${what} : déborde (${block.scroll.height} > ${block.scroll.client}), sinon le test ne prouve rien`);
+        assert.ok(block.scroll.top + block.scroll.client >= block.scroll.height - 1, `${what} : la dernière ligne à l'écran (${block.scroll.top} + ${block.scroll.client} / ${block.scroll.height})`);
+      };
+      await userClicks("See 1 step", "Output");
+      await atEnd(".ya-steps:not(.is-details) .ya-step-output", "AssertionError: x vaut 1", "Simple, Output");
+      await inDetails(async () => {
+        const step = ".ya-steps.is-details .ya-step:last-of-type";
+        assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
+        await atEnd(`${step} .ya-step-print`, "AttributeError: 'BashResult' object has no attribute 'stdout'", "Details, sous le code");
+        assert.equal((await probeInput({ userClick: "Output", within: step }))?.clicked, "clicked");
+        await atEnd(`${step} .ya-step-output`, "AssertionError: x vaut 1", "Details, Output");
+      });
+    },
+  ],
+  [
+    "ticket 48 (C3, retour 2 du contrôle de C3) : une cellule qui ne fait qu'un edit() n'a pas d'Output (le diff suffit), ni en Simple ni en Details ; jamais un repr",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "edit seul", images: [] });
+      await idle();
+      await userClicks("See 1 step");
+      await look({ selector: ".ya-steps .ya-step-title", text: "mul.py" });
+      assert.equal((await lookNow({ selector: ".ya-steps button", text: "Output" })).length, 0, "Simple : pas d'Output");
+      await inDetails(async () => {
+        await look({ selector: ".ya-steps.is-details .ya-step-title", text: "edit mul.py" });
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details button", text: "Output" })).length, 0, "Details : pas d'Output");
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details", text: "\\n" })).length, 0, "aucun repr à l'écran");
+      });
     },
   ],
 ];

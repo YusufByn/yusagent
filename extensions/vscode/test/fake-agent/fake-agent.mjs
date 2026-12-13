@@ -296,6 +296,19 @@ async function onPrompt(id, text) {
       });
       return respond(id, { stopReason: "cancelled" });
     }
+    // C3, point 1 (contrôle de C2) : `read()` d'un fichier nommé par une variable, sur la même ligne.
+    case "lit par variable": {
+      const code = "p='calc.py'; print(read(p))";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-lv", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-lv",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: "     1\tdef add(a, b):\n     2\t    return a + b\n" } }],
+      });
+      chunk("Lu.");
+      return finish(id);
+    }
     case "métro":
       return metroTurn(id, false);
     case "métro fini":
@@ -359,6 +372,61 @@ async function onPrompt(id, text) {
       await later(150);
       update({ sessionUpdate: "tool_call_update", toolCallId: "call-3", status: "completed" });
       chunk("retirée");
+      return finish(id);
+    }
+    // Ticket 48 (C3, retours 2 et 5 du contrôle) : une réponse avec du code en ligne et un bloc ```, des `==` et `!=`.
+    case "bloc de code":
+      chunk("Compare `a == b` :\n\n```python\nif a == b and c != d:\n    pass\n```\n\nFin.");
+      return finish(id);
+    // Ticket 48 (C3, retour 3 du contrôle) : une commande qui plante ; la cellule réimprime sa sortie puis son code de sortie.
+    case "trace": {
+      const code = "r = await bash('python t.py')\nprint(r.output)\nprint(r.exit_code)";
+      const trace = 'Traceback (most recent call last):\n  File "t.py", line 1, in <module>\nZeroDivisionError: division by zero\n';
+      update({ sessionUpdate: "tool_call", toolCallId: "call-tr", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-tr",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: `${trace}1\n` } }],
+        _meta: { "_yus/bashRuns": [{ command: "python t.py", exitCode: 1, output: trace, durationMs: 40 }] },
+      });
+      chunk("Le script plante.");
+      return finish(id);
+    }
+    // Ticket 48 (C3, retour 1 du contrôle de C3) : une cellule en erreur dont la trace dépasse la hauteur du
+    // bloc (comme celle de Yusuf, `ya_hints.py`) ; la commande a aussi une longue sortie. La dernière ligne compte.
+    case "trace longue": {
+      const code = "r = await bash('python3 t.py'); report(r)";
+      const frames = Array.from({ length: 12 }, (_, at) => `  File "/k/rlm/ya_hints.py", line ${at + 40}, in _frame_${at}\n    _missing(self, name)\n`).join("\n");
+      const trace = `Traceback (most recent call last):\n\n${frames}\nAttributeError: 'BashResult' object has no attribute 'stdout'\n`;
+      const output = `${Array.from({ length: 30 }, (_, at) => `ligne ${at + 1}`).join("\n")}\nAssertionError: x vaut 1\n`;
+      update({ sessionUpdate: "tool_call", toolCallId: "call-tl", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-tl",
+        status: "failed",
+        content: [{ type: "content", content: { type: "text", text: trace } }],
+        _meta: { "_yus/bashRuns": [{ command: "python3 t.py", exitCode: 1, output, durationMs: 50 }] },
+      });
+      chunk("Le script plante.");
+      return finish(id);
+    }
+    // Ticket 48 (C3, retour 2 du contrôle de C3) : une cellule qui ne fait qu'un edit() ; le REPL affiche sa valeur (repr).
+    case "edit seul": {
+      const cwd = process.cwd();
+      writeFileSync(join(cwd, "mul.py"), "def mul(a, b):\n    return a * b\n");
+      const code = "await edit('mul.py', '    return a + b', '    return a * b')";
+      update({ sessionUpdate: "tool_call", toolCallId: "call-es", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-es",
+        status: "completed",
+        content: [
+          { type: "content", content: { type: "text", text: `'Edited ${cwd}/mul.py\\n     1\\tdef mul(a, b):\\n     2\\t    return a * b\\n     3\\t'` } },
+          { type: "diff", path: `${cwd}/mul.py`, oldText: "    return a + b", newText: "    return a * b", _meta: { "_yus/startLine": 2, "_yus/startColumn": 0 } },
+        ],
+      });
+      chunk("Corrigé.");
       return finish(id);
     }
     // PR 3 : une cellule finie avec les données de carte du pont (`ya_cell_display.rs`) : deux

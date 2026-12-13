@@ -10,7 +10,7 @@
 // - Détail : plage lue dans la sortie de `read()` (Q-C5), erreur, durée (celle des `bash()` d'une
 //   commande, vraie au rejeu ; celle mesurée par l'extension sinon, absente au rejeu, Q-C6), lignes
 //   changées, liens.
-import type { BashRun, Cell, TurnItem } from "../protocol";
+import type { BashRun, Cell, DiffLine, TurnItem } from "../protocol";
 import type { Turn } from "./turn-state";
 
 type Tool = Extract<TurnItem, { kind: "tool" }>;
@@ -30,10 +30,10 @@ export type StepDetail = {
   lines?: { added: number; removed: number; created: boolean };
   /** Le lien « See changes ». */
   changes?: boolean;
-  /** Le lien « Undo » : le tour fini, « Rejeter » possible pour chaque fichier. */
-  undo?: boolean;
-  /** « Undone » : « Rejeter » fait. */
-  undone?: boolean;
+  /** C3 : le code de sortie du premier `bash()` en erreur (« exit 1 » en Details). */
+  exit?: number;
+  /** Retour 3 du contrôle de C2 : des modifications à l'identique, « no change », sans See ni Undo. */
+  noChange?: boolean;
   /** Le lien « Show output » : une commande ou une cellule finie qui a une sortie. */
   output?: boolean;
   /** En cours : depuis quand (`Date.now()` de l'hôte). */
@@ -120,6 +120,8 @@ export function stepTitle(tool: Tool, state: StepState): string {
   if (files.length > 0) return `${verb} ${files.join(", ")}`;
   if (cell.command) return `${verb} ${program(cell.command)}`;
   if (cell.kind === "search") return verb;
+  // C3, Q-C3-0b : une lecture reconnue dont le fichier reste inconnu.
+  if (cell.kind === "read") return `${verb} a file`;
   return `${verb} a ${tool.title}`;
 }
 
@@ -155,8 +157,11 @@ function changedLines(tool: Tool): StepDetail["lines"] {
   return { added: diff.added, removed: diff.removed, created: tool.cell?.kind === "write" };
 }
 
-/** Le détail d'une étape ; `running` : le tour tourne encore (Q-C3 : pas d'Undo avant sa fin). */
-export function stepDetail(tool: Tool, state: StepState, running: boolean): StepDetail {
+/**
+ * Le détail d'une étape. `_running` (le tour tourne encore) ne change plus rien : l'étape n'a plus
+ * d'Undo, ni pendant ni après le tour (retour 2 du contrôle de C2) ; gardé pour les appels.
+ */
+export function stepDetail(tool: Tool, state: StepState, _running: boolean): StepDetail {
   if (state === "running") return tool.started === undefined ? {} : { since: tool.started };
   if (state === "waiting" || state === "declined" || state === "unrun") return {};
   const kind = tool.cell?.kind ?? "python";
@@ -164,23 +169,87 @@ export function stepDetail(tool: Tool, state: StepState, running: boolean): Step
   const range = readRange(tool);
   if (range) detail.range = range;
   if (state === "error") detail.error = true;
+  // C3 : « exit 1 » en Details, le code du premier `bash()` en erreur.
+  const failed = tool.runs?.find(failedRun);
+  if (state === "error" && failed && failed.exitCode !== null) detail.exit = failed.exitCode;
   const lines = changedLines(tool);
   if (lines && (lines.added > 0 || lines.removed > 0)) detail.lines = lines;
-  if (tool.edits && tool.edits.length > 0) {
-    // Le diff s'ouvre une fois l'avant de la cellule retrouvé (`webview/ya-cells.tsx`, `opensDiff`).
-    if (tool.edits.some((edit) => edit.revert?.state === "ready" || edit.revert?.state === "reverted")) detail.changes = true;
-    if (tool.edits.some((edit) => edit.revert?.state === "reverted")) detail.undone = true;
-    else if (!running && tool.edits.every((edit) => edit.revert?.state === "ready")) detail.undo = true;
+  if (tool.edits && tool.edits.length > 0 && tool.edits.every((edit) => edit.added === 0 && edit.removed === 0 && !edit.created)) {
+    // Retour 3 du contrôle de C2 : rien de changé, rien à voir ni à défaire.
+    detail.noChange = true;
+  } else if (tool.edits && tool.edits.length > 0) {
+    // Le diff s'ouvre une fois l'avant de la cellule retrouvé (`src/ya/reverts.ts`, état `ready`).
+    if (tool.edits.some((edit) => edit.revert?.state === "ready")) detail.changes = true;
+    // Retour 2 du contrôle de C2 : un seul Undo par changement, celui de la rangée du fichier
+    // (`webview/ya-files.tsx`) ; pendant le tour non plus (Q-C3). C3 (Q-C3-3) : « Rejeter » retiré.
   }
   const ms = stepMs(tool);
   if (ms !== undefined && (kind === "shell" || kind === "python" || state === "error")) detail.ms = ms;
-  if ((kind === "shell" || kind === "python") && (tool.runs?.some((run) => run.output.trim()) || tool.output?.trim())) detail.output = true;
+  // C3, retour 3 du contrôle : le lien Output seulement s'il a quelque chose à montrer (`stepOutput`).
+  // C3, retour 2 du contrôle de C3 : une cellule d'édition qui imprime autre chose que le retour d'`edit()` a son Output.
+  if ((kind === "shell" || kind === "python" || kind === "edit" || kind === "write") && stepOutput(tool) !== "") detail.output = true;
   return detail;
 }
 
-/** `0.3 s`, `2 s`, `32 s`, `1 min 4 s`. */
+/**
+ * C3, retour 2 du contrôle de C3 : une valeur que le REPL affiche en `repr` (`'un\ndeux'`), en texte
+ * normal. Seulement une chaîne entière entre guillemets qui contient un échappement : `'oui'` reste tel quel.
+ */
+export function fromRepr(text: string): string {
+  const match = /^(['"])((?:\\[\s\S]|(?!\1)[^\\])*)\1$/.exec(text.trim());
+  if (!match || !match[2].includes("\\")) return text;
+  return match[2].replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[\s\S])/g, (_, code: string) => {
+    if (code.length > 1) return String.fromCodePoint(parseInt(code.slice(1), 16));
+    return ({ n: "\n", t: "\t", r: "\r", "0": "\0" } as Record<string, string>)[code] ?? code;
+  });
+}
+
+/** C3, retour 2 du contrôle de C3 : sans les retours d'`edit()` (« Edited <chemin> » et ses lignes numérotées) ; le diff les montre. */
+function withoutEditReturns(text: string): string {
+  return text.replace(/^Edited [^\n]+(?:\n *\d+\t[^\n]*)*\n?/gm, "");
+}
+
+/** Ce que la cellule imprime, en texte normal ; sans les retours d'`edit()` quand elle modifie des fichiers. */
+function printed(tool: Tool): string {
+  let text = fromRepr(tool.output ?? "");
+  if (tool.edits?.length || tool.cell?.kind === "edit" || tool.cell?.kind === "write") text = withoutEditReturns(text);
+  return text.trim() ? text.replace(/\n+$/, "") : "";
+}
+
+/**
+ * C3, retour 3 du contrôle : ce que montre « Output ». Une étape de commande : la sortie de ses
+ * `bash()` seulement (précédée de « $ commande » s'il y en a plusieurs, pour les distinguer) ; une
+ * cellule sans commande : ce qu'elle imprime (retour 2 du contrôle de C3 : sans le retour d'`edit()`,
+ * jamais en `repr`).
+ */
+export function stepOutput(tool: Tool): string {
+  const runs = tool.runs ?? [];
+  if (runs.length === 0) return printed(tool);
+  const shown = runs.filter((run) => run.output.trim());
+  if (runs.length === 1) return shown.length ? shown[0].output.replace(/\n+$/, "") : "";
+  return shown.map((run) => `$ ${run.command}\n${run.output.replace(/\n+$/, "")}`).join("\n\n");
+}
+
+/** C3, retour 3 du contrôle : ce que la cellule d'une étape de commande imprime, sous le code dans le bloc Code. */
+export function cellPrint(tool: Tool): string {
+  return tool.runs?.length ? printed(tool) : "";
+}
+
+/** C3, retour 3 du contrôle de C3 : les blocs du diff en ligne d'une étape, un par fichier (nom, +a −b) quand elle en touche plusieurs. */
+export type DiffBlock = { file?: { shown: string; lines: { added: number; removed: number; created?: boolean } }; lines: DiffLine[] };
+
+export function diffBlocks(tool: Tool): DiffBlock[] {
+  const edits = (tool.edits ?? []).filter((edit) => edit.lines.length > 0);
+  if (edits.length === 1) return [{ lines: edits[0].lines }];
+  if (edits.length > 1) return edits.map((edit) => ({ file: { shown: edit.shown, lines: { added: edit.added, removed: edit.removed, created: edit.created } }, lines: edit.lines }));
+  if (tool.edits?.length) return [];
+  const lines = tool.status === "done" ? (tool.cell?.diff?.lines ?? []) : [];
+  return lines.length ? [{ lines }] : [];
+}
+
+/** `<1 s` (retour 4 du contrôle de C2), `2 s`, `32 s`, `1 min 4 s`. */
 export function shortTime(ms: number): string {
-  if (ms < 1000) return `${(Math.max(ms, 0) / 1000).toFixed(1)} s`;
+  if (ms < 1000) return "<1 s";
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return `${seconds} s`;
   const rest = seconds % 60;
@@ -191,7 +260,7 @@ export function shortTime(ms: number): string {
  * Les étapes d'un tour, et où commence sa réponse (`answer`, un index de `turn.items`) : après la
  * dernière cellule. Sans cellule, aucune étape : tout est réponse.
  */
-export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
+export function turnSteps(turn: Turn, options: { thoughts?: boolean } = {}): { steps: Step[]; answer: number } {
   const running = turn.state === "running";
   let last = -1;
   turn.items.forEach((item, at) => {
@@ -200,7 +269,8 @@ export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
   if (last < 0) return { steps: [], answer: 0 };
   const steps: Step[] = [];
   turn.items.slice(0, last + 1).forEach((item, at) => {
-    if (item.kind === "thought") return;
+    // La réflexion : absente en Simple (Q-C1), une étape-texte repliée en Details (Q-C3-2).
+    if (item.kind === "thought" && !options.thoughts) return;
     if (item.kind !== "tool") {
       steps.push({ kind: "item", at });
       return;
@@ -260,6 +330,7 @@ export function detailText(detail: StepDetail, state: StepState = "done"): strin
   const head: string[] = [];
   if (detail.range) head.push(`lines ${detail.range[0]} to ${detail.range[1]}`);
   if (detail.error) head.push("error");
+  if (detail.noChange) head.push("no change");
   if (detail.lines && linesText(detail.lines)) head.push(linesText(detail.lines));
   if (detail.ms !== undefined) head.push(shortTime(detail.ms));
   return head.join(" · ");
@@ -278,18 +349,59 @@ export function linesText(lines: { added: number; removed: number; created?: boo
   return [parts.added !== undefined && `+${parts.added}`, parts.removed !== undefined && `−${parts.removed}`].filter(Boolean).join(" ");
 }
 
+/**
+ * C3 (§13.4) : le titre d'une étape en Details, son code (maquettes MixedWorkingDetails et
+ * MixedDoneDetails) : « $ pytest -q » pour une commande, « edit src/parser.py » pour une
+ * modification, sinon la première ligne utile du code (ni import ni commentaire).
+ */
+export function codeTitle(tool: Tool): string {
+  const cell = tool.cell;
+  if (cell?.kind === "shell" && cell.command) return `$ ${cell.command}`;
+  if ((cell?.kind === "edit" || cell?.kind === "write") && cell.files.length > 0) return `edit ${cell.files.join(", ")}`;
+  return gist(tool.input) || tool.title;
+}
+
+/** La ligne qui dit la cellule : la première qui n'est ni un import ni un commentaire. */
+export function gist(code: string): string {
+  const lines = code
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return lines.find((line) => !/^(?:#|import\s|from\s+\S+\s+import\s)/.test(line)) ?? lines[0] ?? "";
+}
+
+/** C3 : le détail d'une étape en Details : comme en Simple, « exit 1 » au lieu d'« error » pour une commande. */
+export function detailsText(detail: StepDetail, state: StepState = "done"): string {
+  const text = detailText(detail, state);
+  return detail.error && detail.exit !== undefined ? text.replace(/^error/, `exit ${detail.exit}`) : text;
+}
+
+/**
+ * C3 (§13.4, Q-C3-1) : la ligne de bilan d'un tour fini en Details : ses cellules, ses modifications
+ * (une par fichier et par cellule, sans celles à l'identique) et sa durée. Ni jetons ni cache : pas de
+ * chiffre par tour avant la PR D, et un chiffre de session ne se donne pas pour celui du tour.
+ */
+export function turnSummary(turn: Turn): string {
+  if (turn.state === "running") return "";
+  const tools = turn.items.filter((item): item is Tool => item.kind === "tool");
+  if (tools.length === 0) return "";
+  const edits = tools.reduce((sum, tool) => sum + (tool.declined ? 0 : (tool.edits ?? []).filter((edit) => edit.added > 0 || edit.removed > 0 || edit.created).length), 0);
+  const parts = [`${tools.length} cell${tools.length === 1 ? "" : "s"}`];
+  if (edits > 0) parts.push(`${edits} edit${edits === 1 ? "" : "s"}`);
+  if (turn.ms !== undefined) parts.push(shortTime(turn.ms));
+  return parts.join(" · ");
+}
+
 /** Le texte du repli : « See the 4 steps », « Hide the 4 steps » ; au singulier, « See 1 step » (retour 4 du contrôle de C2). */
 export function foldText(count: number, open: boolean): string {
   const verb = open ? "Hide" : "See";
   return count === 1 ? `${verb} 1 step` : `${verb} the ${count} steps`;
 }
 
-/** Variante A (13/12) : les liens courts d'une étape, à droite : « See », « Undo » puis « Undone », « Output » ou « Hide ». */
+/** Variante A (13/12) : les liens courts d'une étape, à droite : « See », « Output » ou « Hide » (l'Undo est sur les rangées de fichier). */
 export function stepLinks(detail: StepDetail, open = false): string[] {
   const links: string[] = [];
   if (detail.changes) links.push("See");
-  if (detail.undone) links.push("Undone");
-  else if (detail.undo) links.push("Undo");
   if (detail.output) links.push(open ? "Hide" : "Output");
   return links;
 }

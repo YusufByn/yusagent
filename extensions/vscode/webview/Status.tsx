@@ -1,6 +1,5 @@
 import { useFeatures } from "./ya-features"; // yusAgent
 import { PermissionBox } from "./ya-permission"; // yusAgent (PR 3)
-import { YaBusyContext } from "./ya-cells"; // yusAgent (PR 3, étape 4)
 import { HeadOrb, StateBlock, useScreenState, useView, ViewContext, ViewSwitch } from "./ya-state"; // yusAgent (ticket 48, PR B, PR C)
 import { useEffect, useState } from "react";
 import type { AgentState, ChatState, HistoryState, KernelState, Provider, SessionState } from "../src/protocol";
@@ -141,9 +140,7 @@ export function Status({
         {browsing && <HistoryMenu history={history} draft={draft} onClose={() => setBrowsing(false)} />}
       </header>
       {state && <StateBlock state={state} />}
-      {/* yusAgent (PR 3, étape 4) : « Revert » grisé pendant un tour. */}
       <ViewContext.Provider value={view}>
-      <YaBusyContext.Provider value={chat.busy}>
       <Transcript chat={chat} editing={editing}>
         {kind && (
           <div className={`agent-line is-${kind}`}>
@@ -153,7 +150,6 @@ export function Status({
         )}
         {agent.kind === "failed" && <Failure agent={agent} />}
       </Transcript>
-      </YaBusyContext.Provider>
       </ViewContext.Provider>
       {/* yusAgent (PR 3, C2) : la boîte de permission, au-dessus de la saisie. */}
       {agent.kind === "ready" && <PermissionBox chat={chat} />}
