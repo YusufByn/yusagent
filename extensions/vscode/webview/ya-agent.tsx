@@ -1,7 +1,8 @@
 // yusAgent (YA-10, ticket 48, PR logo) : le logo animé dans le fil (48-design.md §18). Il ouvre la réponse de
 // l'agent et suit l'état du tour ; dans une conversation vide, il salue puis attend au centre du chat.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ChatEntry } from "../src/protocol";
+import { Wordmark } from "./Wordmark";
 import { Logo, LOGO_ONCE_MS, type LogoState } from "./ya-logo";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
@@ -39,12 +40,13 @@ function useTurnLogo(turn: Turn): LogoState {
   return playing ? once : "still";
 }
 
-/** La rangée qui ouvre la réponse de l'agent : le logo à la taille du texte (logo simple), et pendant la réflexion, trois points. */
+/** La ligne qui ouvre la réponse de l'agent : le logo (22 px, complet), le nom, et pendant la réflexion, trois points. */
 export function AgentMark({ turn }: { turn: Turn }) {
   const state = useTurnLogo(turn);
   return (
     <div className="ya-agent">
-      <Logo size={18} state={state} />
+      <Logo size={22} state={state} />
+      <Wordmark />
       {state === "think" && (
         <span className="ya-think-dots" aria-hidden="true">
           <i />
@@ -56,7 +58,7 @@ export function AgentMark({ turn }: { turn: Turn }) {
   );
 }
 
-/** La conversation vide : le logo complet, à 72 px de la maquette, qui salue puis attend. Pas de texte. */
+/** La conversation vide : le logo complet, à 112 px de la maquette, qui salue puis attend. Pas de texte. */
 export function EmptyChat() {
   const [state, setState] = useState<LogoState>("hello");
   useEffect(() => {
@@ -65,7 +67,20 @@ export function EmptyChat() {
   }, []);
   return (
     <div className="ya-empty">
-      <Logo size={72} state={state} />
+      <Logo size={112} state={state} />
     </div>
   );
+}
+
+/**
+ * La réponse finale d'un tour (ce qui suit sa dernière cellule, à partir de `answer`) : ses textes vont dans
+ * le bloc de réponse (`.ya-answer`, le verre de la saisie) ; le reste (réflexion, annonces) reste à part.
+ */
+export function answerTexts(turn: Turn, answer: number): number[] {
+  return turn.items.flatMap((entry, at) => (at >= answer && entry.kind === "text" && entry.text !== "" ? [at] : []));
+}
+
+/** Le bloc de réponse de l'agent, à gauche, sous les étapes et au-dessus des rangées de fichier. */
+export function AnswerBlock({ children }: { children: ReactNode }) {
+  return <div className="ya-answer">{children}</div>;
 }

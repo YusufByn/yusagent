@@ -19,7 +19,7 @@ import {
   IconVariables,
 } from "./icons";
 import { AuthFailure } from "./ya-auth"; // yusAgent (ticket 40)
-import { AgentMark, EmptyChat } from "./ya-agent"; // yusAgent (ticket 48, PR logo) : le logo animé, à la place de thinking-orbs
+import { AgentMark, AnswerBlock, answerTexts, EmptyChat } from "./ya-agent"; // yusAgent (ticket 48, PR logo) : le logo animé, à la place de thinking-orbs
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
 import { ViewContext } from "./ya-state"; // yusAgent (ticket 48, PR C)
@@ -453,11 +453,14 @@ function SimpleWork({ turn, running }: { turn: Turn; running: boolean }) {
     <Item key={at} item={turn.items[at]} streaming={running && at === turn.items.length - 1} />
   );
   const folded = !running && steps.length > 0;
+  // yusAgent (ticket 48, PR logo, retours) : la réponse finale dans son bloc ; le reste de la fin, à part.
+  const texts = answerTexts(turn, answer);
   return (
     <>
       {folded && <StepFold steps={steps} state={turn.state} open={open} onToggle={() => setOpen(!open)} />}
       {steps.length > 0 && (!folded || open) && <StepLine steps={steps} renderItem={item} />}
-      {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" ? item(at) : null))}
+      {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" && !texts.includes(at) ? item(at) : null))}
+      {texts.length > 0 && <AnswerBlock>{texts.map(item)}</AnswerBlock>}
       {!running && <FileRows turn={turn} />}
     </>
   );

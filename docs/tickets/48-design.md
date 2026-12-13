@@ -1469,3 +1469,12 @@ Référence : `docs/design/logo/animations.html`, le prototype de Yusuf (mêmes 
 - Tests rouges :
   - e2e : logo de 22 px avec ses trois étoiles en travail ; ligne « logo + yusAgent », même style calculé que l'en-tête ; bloc de réponse en sombre et en clair, en Simple et en Details, sur `métro fini` (surface égale à celle de la saisie, rayon de 16 px, étapes au-dessus, texte entre deux étapes hors du bloc, fichiers dessous) ; bloc de code à 100 % (`bloc de code`) ; conversation vide à 112 px ;
   - unitaire : une seule règle de verre pour les trois surfaces.
+
+**Run rouge** : run 49148153188, commit `a3fea8b01` (tests seuls).
+- Tests unitaires : 1 échec sur 147, le nouveau (règle de verre partagée).
+- e2e factice : 70 réussis sur 75. Les cinq échecs ont le symptôme attendu : logo du fil de 16,1 px au lieu de 19,7 (22 px de la maquette) ; logo de la conversation vide de 64,5 px au lieu de 100,4 (112 px) ; pas de `.ya-agent .wordmark` ; pas de `.ya-answer` (deux tests).
+
+**Code** (`1fc298205`) :
+- `ya-screen.css` : une règle de verre pour `.composer`, `.kernel-stack` et `.ya-answer` (copies retirées) ; `.ya-answer` (rayon de 16 px, à la largeur du texte, 100 % avec un bloc de code) ; une règle de nom pour `.topbar .wordmark` et `.ya-agent .wordmark`.
+- `ya-agent.tsx` : logo de 22 px suivi de `Wordmark` ; logo de la conversation vide à 112 px ; `answerTexts` et `AnswerBlock`.
+- `Chat.tsx` (Simple) et `ya-details.tsx` (Details) : les textes de la réponse finale dans `AnswerBlock`, sous les étapes et au-dessus de `FileRows`.

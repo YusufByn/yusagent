@@ -13,6 +13,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import type { ChatEntry, TurnItem } from "../src/protocol";
 import { cellPrint, codeTitle, diffBlocks, lineParts, shortTime, stepOutput, turnSteps, turnSummary, type DiffBlock, type ToolStep } from "../src/ya/steps";
 import { IconExternal } from "./icons";
+import { AnswerBlock, answerTexts } from "./ya-agent";
 import { FileRows } from "./ya-files";
 import { Clock, Detail, EndPre, LineCounts, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
 import { post } from "./vscode";
@@ -27,6 +28,7 @@ type Thought = Extract<TurnItem, { kind: "thought" }>;
 export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running: boolean; renderItem: (at: number) => ReactNode }) {
   const { steps, answer } = turnSteps(turn, { thoughts: true });
   const summary = turnSummary(turn);
+  const texts = answerTexts(turn, answer);
   return (
     <>
       {steps.length > 0 && (
@@ -54,7 +56,7 @@ export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running
       )}
       {/* La réflexion d'un tour encore sans cellule (ou qui n'en a pas eu) reste visible, repliée (Q-C3-2). */}
       {turn.items.map((entry, at) =>
-        at < answer ? null : entry.kind === "thought" ? (
+        at < answer || texts.includes(at) ? null : entry.kind === "thought" ? (
           <ol key={`thought ${at}`} className="ya-steps is-details">
             <ThoughtStep thought={entry} live={running && entry.ms === undefined} seg={false} />
           </ol>
@@ -62,6 +64,8 @@ export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running
           renderItem(at)
         ),
       )}
+      {/* PR logo, retours : la réponse finale dans son bloc, sous les étapes, au-dessus des fichiers. */}
+      {texts.length > 0 && <AnswerBlock>{texts.map(renderItem)}</AnswerBlock>}
       {!running && <FileRows turn={turn} />}
     </>
   );

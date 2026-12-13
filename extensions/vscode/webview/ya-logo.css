@@ -4,7 +4,7 @@
      posait sur tout, ce qui décale l'anneau, le reflet et les étoiles, qui ont le leur) ; chaque étoile
      s'anime dans son propre groupe ;
    - la lune bleue tourne sur l'anneau (ellipse), pas sur un cercle qui la sortait du cadre (ya-logo.tsx) ;
-   - à 18 px, la bulle « … » de la réflexion serait illisible : trois points suivent le logo (.ya-think-dots).
+   - à 22 px, la bulle « … » de la réflexion serait illisible : trois points suivent le nom (.ya-think-dots).
    Sans état (l'en-tête), rien ne bouge. */
 
 .ya-logo-eye,
@@ -254,10 +254,10 @@
   }
 }
 
-/* La rangée qui ouvre la réponse de l'agent : le logo à la taille du texte, à gauche, sous la bulle. */
+/* La ligne qui ouvre la réponse de l'agent : le logo (22 px), puis le nom à 8 px, à gauche, sous la bulle. */
 .ya-agent {
   display: flex;
-  gap: calc(var(--ya-u) * 6);
+  gap: calc(var(--ya-u) * 8);
   align-items: center;
   margin: calc(var(--ya-u) * 10) 0 calc(var(--ya-u) * 4);
 }

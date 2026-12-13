@@ -73,7 +73,9 @@
   flex: 1;
 }
 
-.topbar .wordmark {
+/* Le nom : l'en-tête, et la ligne qui ouvre la réponse de l'agent (PR logo, retours), même style. */
+.topbar .wordmark,
+.ya-agent .wordmark {
   font-family: var(--ya-head);
   font-size: calc(var(--ya-u) * 14.5);
   font-weight: 600;
@@ -306,14 +308,46 @@
   padding: 0 12px 10px;
 }
 
-.composer {
-  padding: 10px 10px 8px 14px;
+/* Le verre, une seule règle (PR logo, retours) : la saisie, la liste du kernel et le bloc de réponse
+   de l'agent ; chacun garde son rayon et ses marges. */
+.composer,
+.kernel-stack,
+.ya-answer {
   border: 1px solid var(--ya-line);
-  border-radius: 18px;
   background: var(--ya-glass);
   box-shadow: var(--ya-glass-shadow);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
+}
+
+.composer {
+  padding: 10px 10px 8px 14px;
+  border-radius: 18px;
+}
+
+/* Le bloc de réponse (PR logo, retours) : le texte final de l'agent, à gauche, rayon de la liste du
+   kernel ; à la largeur du texte, toute la largeur avec un bloc de code. */
+.ya-answer {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin: calc(var(--ya-u) * 8) 0;
+  padding: calc(var(--ya-u) * 10) calc(var(--ya-u) * 14);
+  border-radius: 16px;
+}
+
+.ya-answer:has(.md-code) {
+  width: 100%;
+}
+
+.ya-answer > :first-child,
+.ya-answer > :first-child > :first-child {
+  margin-top: 0;
+}
+
+.ya-answer > :last-child,
+.ya-answer > :last-child > :last-child {
+  margin-bottom: 0;
 }
 
 .composer-input,
@@ -659,12 +693,7 @@ kbd {
 }
 
 .kernel-stack {
-  border: 1px solid var(--ya-line);
   border-radius: 16px;
-  background: var(--ya-glass);
-  box-shadow: var(--ya-glass-shadow);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
 }
 
 /* Ticket 48 (PR C, C1) : la ligne des étapes, vue Simple, « variante A » validée par Yusuf le 13/12
