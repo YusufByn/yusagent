@@ -1217,3 +1217,31 @@ PR #105 (C2) mergée sur l'ordre de Yusuf, après les 17 checks requis verts sur
 - **Q-C3-3** : sans Undo sur les étapes, le « Rejeter » de cellule ne sera plus atteignable une fois Details passée en variante A (il ne vit aujourd'hui que dans les cartes `ToolCall` de Details). Le retirer du code, ou le garder pour plus tard ?
 - **Q-C3-4** : diff en ligne sous la rangée de fichier en Details (vrai diff du tour, ouvert par « See »), ou rangée identique à Simple, « See » ouvrant l'éditeur de diff ?
 - **Q-C3-5** : laisser `WorkRun`, `CallRun` et `ToolCall` dans `Chat.tsx` (diff upstream plus petit), ou les retirer ?
+
+### 13.8 Réponses de Yusuf, run rouge, code (13/12)
+
+Réponses : la règle de 13.2 vaut aussi pour `open()` et `edit()` (Q-C3-0) ; « Read a file » (Q-C3-0b) ; bilan sans jetons ni cache, ce sera la PR D (`_meta.usage`), jamais un chiffre de session présenté comme celui du tour (Q-C3-1) ; réflexion repliée (Q-C3-2) ; « Rejeter » retiré, l'Undo par fichier gardé (Q-C3-3) ; rangées de fichier identiques à Simple (Q-C3-4) ; `WorkRun`, `CallRun`, `ToolCall` retirés (Q-C3-5, `Chat.tsx` vient d'Unharnessed).
+
+**Run rouge** : run 49122264311, commit 8629cfe49 (tests seuls). Tests unitaires : 6 échecs sur 133, les six nouveaux (n° 57, 120 à 124 : `readCell` après `;`, « Read a file », `codeTitle`, `detailsText`, `turnSummary`, réflexion dans `turnSteps`). e2e (agent factice) : 17 échecs sur 61 (`gh run view 49122264311 --log-failed | grep -c "not ok - "`). Les tests de C1 et C2 en Simple y tombent en cascade : celui de C1 passe en Details puis échoue sans revenir en Simple.
+
+**Code** :
+- `src/cell.ts` : `assignments` coupe la cellule aux fins de ligne et aux `;` (un `;` dans une chaîne ne fait que rater l'affectation, sans faux titre).
+- `src/ya/steps.ts` : « Read a file » ; `codeTitle`, `detailsText`, `turnSummary` ; `turnSteps(turn, { thoughts })` ; `StepDetail.exit`.
+- `webview/ya-details.tsx` (nouveau) : `DetailsWork`, `DetailsStep`, `ThoughtStep`, le code coloré et son bouton d'onglet (repris de `Chat.tsx`). `Chat.tsx` ne change que son aiguillage.
+- `webview/ya-steps.tsx` : `StepSymbol`, `Clock`, `outputText`, `Detail` (option `details`), `LinkRow` exportés pour Details.
+- CSS (`ya-screen.css`) : titre mono 12, détail mono 10,5, blocs code, diff et sortie alignés sur le titre, réflexion, ligne de bilan entre filets, couleurs py-k, py-s et py-c dans `.ya-step-code`.
+
+**Retiré (Q-C3-3, Q-C3-5)** :
+- Hôte : `Reverts.revert`, le message `yaRevert`, son traitement (`chat.ts`) et son cas (`view.ts`) ; les états `refused` et `reverted` de `RevertStatus`. Gardés pour l'Undo par fichier et les diffs d'étape : `record`, `status`, `openDiff`, `expire`, `note`, `takeNotices` (`[user-reverted]`) et les vérifications de `yaUndoFile`.
+- `src/ya/steps.ts` : `StepDetail.undone` et le lien « Undone ».
+- `webview/ya-cells.tsx` supprimé : `Revert`, `RevertNote`, `opensDiff`, `FileEdits`, `BashRuns`, `exitMeta`, `SEP`, `YaBusyContext` (et son fournisseur dans `Status.tsx`, qui ne servait qu'à griser « Revert »).
+- `webview/Chat.tsx` : `WorkRun`, `CallRun`, `ToolCall`, `CallSheet`, `Thought`, `pieces`, `Piece`, `first`, `answerAt`, `KINDS`, `YA_VERBS`, `Changed`, `changes`, `base`, `gist`, `Seconds`, `took`, `THOUGHT_MAX_PX`, `THOUGHT_FADE_PX`, `FOLD_BEAT_MS` ; `OpenTab`, `PY` et `highlight` sont déplacés dans `ya-details.tsx`.
+- CSS (`styles.css`, `ya-screen.css`) : les règles `.call-*`, `.work-*`, `.ya-run-*`, `.ya-edit*`, `.ya-revert*` sans usage. `.call-meta` et `.call-code` restent, car la boîte de permission s'en sert.
+- Tests : les aides e2e `workedToggles`, `workedCount`, `openNewWork` (`suite.ts`, `suite-real.ts`). Le test « Rejeter » de l'hôte devient un test de l'Undo de rangée (`agent.test.ts`). Les tests `Reverts` de `diffs.test.ts` portent sur le diff et sur `note`. `suite-real.ts` : Undo de la rangée pour `[user-reverted]`, et avant octet pour octet de l'emoji lu dans le diff ouvert par « See ».
+
+**Écarts au plan 13.4** :
+- En Details, le lien qui ouvre le diff en ligne s'appelle « Diff » ; « See » ouvre l'éditeur de diff comme en Simple (le plan prévoyait que « See » rouvre le diff en ligne).
+- Une fois ouverts, les liens se lisent « Hide code », « Hide diff », « Hide output ».
+- Pendant la réflexion, la ligne indique « Thinking 0:03 » ; après, « Thought for N s ».
+
+**Limites** : le diff en ligne d'une cellule qui touche plusieurs fichiers les met bout à bout, séparés par « … », sans leur nom (la ligne de titre les nomme). Un diff deviné du code n'est montré qu'une fois la cellule finie.

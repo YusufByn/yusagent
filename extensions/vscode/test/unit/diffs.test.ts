@@ -144,7 +144,7 @@ function memory(initial: Record<string, string>): DiffFiles & { disk: Map<string
 
 const fileEdit = (path: string, shown: string, created = false): FileEdit => ({ path, shown, created, lines: [], added: 0, removed: 0 });
 
-test("Reverts : restaure, retire un fichier créé, texte fixe une seule fois au message suivant", async () => {
+test("Reverts : avant retrouvé pour le diff, fichier créé, texte fixe une seule fois au message suivant (C3 : « Rejeter » retiré)", async () => {
   const files = memory({ "/w/a.py": "a = 20\n", "/w/n.txt": "nouveau\n" });
   const reverts = new Reverts(() => files);
   const fragments: Fragment[] = [
@@ -153,19 +153,20 @@ test("Reverts : restaure, retire un fichier créé, texte fixe une seule fois au
   ];
   await reverts.record("t1", "s1", [fileEdit("/w/a.py", "a.py"), fileEdit("/w/n.txt", "n.txt", true)], fragments);
   assert.deepEqual(reverts.status("t1", "/w/a.py"), { state: "ready" });
+  assert.equal(await reverts.openDiff("t1", "/w/a.py"), true);
+  assert.deepEqual(files.diffs[0], ["/w/a.py", "a = 2\n", "a = 20\n", "a.py (before ↔ after the cell)"]);
   assert.equal(await reverts.openDiff("t1", "/w/n.txt"), true);
-  assert.deepEqual(files.diffs[0], ["/w/n.txt", "", "nouveau\n", "n.txt (before ↔ after the cell)"]);
-  assert.deepEqual(await reverts.revert("t1", "/w/a.py", { busy: false, session: "s1" }), { state: "reverted" });
-  assert.equal(files.disk.get("/w/a.py"), "a = 2\n");
-  assert.deepEqual(await reverts.revert("t1", "/w/n.txt", { busy: false, session: "s1" }), { state: "reverted" });
-  assert.equal(files.disk.has("/w/n.txt"), false, "fichier créé retiré");
+  assert.deepEqual(files.diffs[1], ["/w/n.txt", "", "nouveau\n", "n.txt (before ↔ after the cell)"]);
+  assert.equal(files.disk.get("/w/a.py"), "a = 20\n", "rien d'écrit");
+  // L'Undo d'une rangée de fichier (C2) passe par `note` : une ligne par fichier, une seule fois.
+  reverts.note("a.py");
+  reverts.note("a.py");
+  reverts.note("n.txt");
   assert.deepEqual(reverts.takeNotices(), ["[user-reverted] a.py", "[user-reverted] n.txt"]);
   assert.deepEqual(reverts.takeNotices(), [], "une seule fois");
-  assert.deepEqual(await reverts.revert("t1", "/w/a.py", { busy: false, session: "s1" }), { state: "reverted" }, "déjà fait : rien");
-  assert.deepEqual(reverts.takeNotices(), []);
 });
 
-test("Reverts : garde-fous (tour en cours, fichier changé, tampon non enregistré, autre session), avant introuvable", async () => {
+test("Reverts : avant introuvable (raison), cellule d'une autre session sans diff", async () => {
   const files = memory({ "/w/a.py": "a = 20\n", "/w/b.py": "b = 9\n" });
   const reverts = new Reverts(() => files);
   await reverts.record("t1", "s1", [fileEdit("/w/a.py", "a.py"), fileEdit("/w/b.py", "b.py")], [
@@ -173,29 +174,13 @@ test("Reverts : garde-fous (tour en cours, fichier changé, tampon non enregistr
     { path: "/w/b.py", oldText: "b = 1", newText: "b = 2", startLine: 1 },
   ]);
   assert.deepEqual(reverts.status("t1", "/w/b.py"), { state: "blocked", reason: "the edit's new text is no longer at line 1" });
-  assert.deepEqual(await reverts.revert("t1", "/w/a.py", { busy: true, session: "s1" }), { state: "ready", refused: "Not while a turn runs." });
-  files.buffer.set("/w/a.py", "a = 20\n# pas enregistré\n");
-  assert.deepEqual(await reverts.revert("t1", "/w/a.py", { busy: false, session: "s1" }), {
-    state: "ready",
-    refused: "Not reverted: the file changed since this cell (a later edit, or yours).",
-  });
-  files.buffer.clear();
-  files.disk.set("/w/a.py", "a = 21\n");
-  assert.equal((await reverts.revert("t1", "/w/a.py", { busy: false, session: "s1" }))?.state, "ready", "changé sur disque : refusé");
-  assert.equal(files.disk.get("/w/a.py"), "a = 21\n", "rien d'écrit");
-  files.disk.set("/w/a.py", "a = 20\n");
+  assert.equal(await reverts.openDiff("t1", "/w/b.py"), false, "avant introuvable : pas de diff");
   assert.equal(reverts.expire("s1"), false, "même session : rien");
   assert.equal(reverts.expire("s2"), true);
   assert.deepEqual(reverts.status("t1", "/w/a.py"), { state: "blocked", reason: "the cell ran in an earlier session" });
-  assert.deepEqual(await reverts.revert("t1", "/w/a.py", { busy: false, session: "s2" }), {
-    state: "blocked",
-    reason: "the cell ran in an earlier session",
-  });
-  assert.equal(files.disk.get("/w/a.py"), "a = 20\n");
-  assert.deepEqual(reverts.takeNotices(), []);
 });
 
-test("Reverts : deux cellules sur le même fichier, seule la dernière se rejette, puis la précédente", async () => {
+test("Reverts : deux cellules sur le même fichier, chacune son avant et son après", async () => {
   const files = memory({ "/w/a.py": "v3\n" });
   const reverts = new Reverts(() => files);
   // Cellule 1 : v1 → v2 ; son après est lu à sa fin (v2), avant la cellule 2.
@@ -203,10 +188,7 @@ test("Reverts : deux cellules sur le même fichier, seule la dernière se rejett
   await reverts.record("c1", "s", [fileEdit("/w/a.py", "a.py")], [{ path: "/w/a.py", oldText: "v1", newText: "v2", startLine: 1 }]);
   files.disk.set("/w/a.py", "v3\n");
   await reverts.record("c2", "s", [fileEdit("/w/a.py", "a.py")], [{ path: "/w/a.py", oldText: "v2", newText: "v3", startLine: 1 }]);
-  assert.equal((await reverts.revert("c1", "/w/a.py", { busy: false, session: "s" }))?.state, "ready", "c1 refusée : c2 a changé le fichier");
-  assert.deepEqual(await reverts.revert("c2", "/w/a.py", { busy: false, session: "s" }), { state: "reverted" });
-  assert.equal(files.disk.get("/w/a.py"), "v2\n");
-  assert.deepEqual(await reverts.revert("c1", "/w/a.py", { busy: false, session: "s" }), { state: "reverted" });
-  assert.equal(files.disk.get("/w/a.py"), "v1\n");
-  assert.deepEqual(reverts.takeNotices(), ["[user-reverted] a.py"], "une ligne par fichier");
+  await reverts.openDiff("c1", "/w/a.py");
+  await reverts.openDiff("c2", "/w/a.py");
+  assert.deepEqual(files.diffs.map(([, before, after]) => [before, after]), [["v1\n", "v2\n"], ["v2\n", "v3\n"]]);
 });

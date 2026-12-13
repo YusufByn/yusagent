@@ -29,7 +29,7 @@ function FileRow({ turn, row }: { turn: Turn; row: TurnFile & { created: boolean
   // sinon les diffs des cellules du tour dont l'avant est connu ; sinon rien.
   const cells = turn.items.flatMap((item) =>
     item.kind === "tool" && !item.declined
-      ? (item.edits ?? []).filter((edit) => edit.shown === row.path && (edit.revert?.state === "ready" || edit.revert?.state === "reverted")).map((edit) => ({ toolId: item.id, path: edit.path }))
+      ? (item.edits ?? []).filter((edit) => edit.shown === row.path && edit.revert?.state === "ready").map((edit) => ({ toolId: item.id, path: edit.path }))
       : [],
   );
   const links: ReactNode[] = [];

@@ -342,12 +342,6 @@
   background: none;
 }
 
-/* Un tour sans cellule n'a pas de réponse à part (`answerAt`, `Chat.tsx`) : à plat, son texte reste
-   au bord, comme la réponse d'un tour avec cellules (note de Yusuf, ticket 48 §9.5). */
-.work-group.is-flat .work-list {
-  padding-left: 0;
-}
-
 /* La saisie en verre : coins de 18 px, flou ; puces de 26 px ; bouton rond de 32 px. */
 .composer-shell {
   padding: 0 12px 10px;
@@ -917,6 +911,145 @@ kbd {
   .ya-step-pulse {
     animation: none;
   }
+}
+
+/* Ticket 48 (PR C3, §13.4) : la vue Details, le gabarit de la variante A avec le contenu des maquettes
+   MixedWorkingDetails et MixedDoneDetails : le code de l'étape pour titre (mono de 12 px, `.code`), le
+   détail en mono de 10,5 px (`.tm`), « exit 1 » en texte rouge sans pastille ; dessous, le code entier,
+   le diff en ligne (`.dl`) et la sortie, sur `--well` comme `.blk`. Pas de nœud plein ni de trait de 2 px. */
+.ya-step-title.is-code {
+  font-family: var(--ya-mono);
+  font-size: calc(var(--ya-u) * 12);
+}
+
+.ya-steps.is-details .ya-step-detail {
+  font-family: var(--ya-mono);
+  font-size: calc(var(--ya-u) * 10.5);
+}
+
+.ya-step-code,
+.ya-step-diff {
+  position: relative;
+  max-height: 240px;
+  margin: 2px 0 8px calc(var(--ya-u) * 13 + 8px);
+  overflow: auto;
+  border: 1px solid var(--ya-line);
+  border-radius: 10px;
+  color: var(--ya-muted);
+  background: var(--ya-well);
+  font-family: var(--ya-mono);
+  font-size: calc(var(--ya-u) * 11);
+  line-height: 1.6;
+}
+
+.ya-step-code pre {
+  margin: 0;
+  padding: 7px 34px 7px 10px;
+  color: var(--ya-text-2);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ya-step-code .py-k {
+  color: var(--ya-text);
+  font-weight: 600;
+}
+
+.ya-step-code .py-s {
+  color: var(--ya-muted);
+}
+
+.ya-step-code .py-c {
+  color: var(--ya-faint);
+}
+
+.ya-step-tab {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.ya-step-diff {
+  padding: 5px 0;
+}
+
+.ya-diff-line {
+  display: flex;
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.ya-diff-sign {
+  flex: none;
+  width: 14px;
+}
+
+.ya-diff-line.is-add {
+  color: var(--ya-done-text);
+  background: color-mix(in srgb, var(--ya-done) 10%, transparent);
+}
+
+.ya-diff-line.is-del {
+  color: var(--ya-error-text);
+  background: color-mix(in srgb, var(--ya-error) 10%, transparent);
+}
+
+/* La réflexion, repliée en une ligne sans icône, alignée sur les titres (Q-C3-2). */
+.ya-step.is-thought {
+  padding: 5px 0 5px calc(var(--ya-u) * 13 + 8px);
+}
+
+.ya-thought-head {
+  padding: 0;
+  border: 0;
+  color: var(--ya-faint);
+  background: transparent;
+  font: inherit;
+  font-size: calc(var(--ya-u) * 13);
+  cursor: pointer;
+}
+
+.ya-thought-head:disabled {
+  cursor: default;
+}
+
+.ya-thought-head:not(:disabled):hover {
+  text-decoration: underline;
+}
+
+.ya-thought-head:focus-visible {
+  outline: 2px solid var(--ya-focus);
+  outline-offset: 2px;
+}
+
+.ya-step-thought {
+  max-height: 240px;
+  margin-top: 4px;
+  overflow: auto;
+  color: var(--ya-muted);
+  font-size: calc(var(--ya-u) * 12.5);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+/* La ligne de bilan du tour fini, entre deux filets (`MixedDoneDetails`) : cellules, éditions, durée (Q-C3-1). */
+.ya-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+  color: var(--ya-faint);
+  font-family: var(--ya-mono);
+  font-size: calc(var(--ya-u) * 10.5);
+}
+
+.ya-summary::before,
+.ya-summary::after {
+  flex: 1;
+  height: 1px;
+  background: var(--ya-hair);
+  content: "";
 }
 
 /* Ticket 48 (PR C2, §12.3) : la ligne repliée d'un tour fini, une rangée du gabarit d'une étape :

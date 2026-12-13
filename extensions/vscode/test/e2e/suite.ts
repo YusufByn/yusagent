@@ -417,13 +417,14 @@ const tests: [string, () => Promise<void>][] = [
         };
         await waitFor(async () => (await edits())?.every((edit) => edit.revert?.state === "ready"), "avant retrouvé, diff possible");
         assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
+        // Le dernier tour de la conversation (le test suit d'autres tours) ; un clic vise le dernier bouton de la page.
         const step = ".ya-steps.is-details .ya-step:last-of-type";
-        const [title] = await look({ selector: `${step} .ya-step-title` });
+        const title = (await look({ selector: `${step} .ya-step-title` })).at(-1)!;
         assert.equal(title.content, "edit a.txt, neuf.txt");
         // Tour fini : le diff en ligne est fermé ; « Diff » l'ouvre.
-        assert.equal((await lookNow({ selector: `${step} .ya-step-diff` })).length, 0, "diff fermé, le tour fini");
+        assert.equal((await lookNow({ selector: ".ya-steps.is-details .ya-step-diff" })).length, 0, "diff fermé, le tour fini");
         assert.equal((await probeInput({ userClick: "Diff", within: step }))?.clicked, "clicked");
-        const [diff] = await look({ selector: `${step} .ya-step-diff` });
+        const [diff] = await look({ selector: ".ya-steps.is-details .ya-step-diff" });
         for (const part of ["DEUX", "nouveau"]) assert.ok(diff.content.includes(part), `diff en ligne : ${part}`);
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Revert" })).length, 0, "pas de « Revert »");
         assert.equal((await lookNow({ selector: `.ya-steps button`, text: "Undo" })).length, 0, "pas d'« Undo » sur l'étape");
@@ -456,7 +457,7 @@ const tests: [string, () => Promise<void>][] = [
         assert.ok(code.content.includes("await bash('false')") && code.content.includes("await edit('neuf.txt'"), "le code entier de la cellule");
         await post({ type: "send", text: "refus", images: [] });
         await idle();
-        const [declined] = await look({ selector: ".ya-steps.is-details .ya-step.is-declined .ya-step-title" });
+        const declined = (await look({ selector: ".ya-steps.is-details .ya-step.is-declined .ya-step-title" })).at(-1)!;
         assert.equal(declined.content, "$ rm -rf build");
         await look({ selector: ".ya-step.is-declined .ya-step-detail", text: "declined" });
       }),
@@ -1532,9 +1533,9 @@ const tests: [string, () => Promise<void>][] = [
         assert.match(output.style["font-family"], /^"?JetBrains Mono"?(,|$)/, "sortie en mono");
         await look({ selector: ".ya-step .ya-step-links", text: "Hide" });
         // Details (C3) : la même ligne en variante A, le code pour titre ; retour en Simple.
-        await userClicks("Details");
-        await look({ selector: ".turn ol.ya-steps.is-details" });
-        await userClicks("Simple");
+        await inDetails(async () => {
+          await look({ selector: ".turn ol.ya-steps.is-details" });
+        });
         await look({ selector: ".turn ol.ya-steps:not(.is-details)" });
       } finally {
         await colorTheme("Default Dark Modern", "vscode-dark");

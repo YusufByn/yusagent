@@ -82,8 +82,8 @@ async function userClicks(...texts: string[]): Promise<void> {
 }
 
 /**
- * Ticket 48 (PR C, C1) : en Simple, les étapes sont sur la ligne ; l'ancien rendu des cellules
- * (« Worked », cartes, « Revert ») reste en Details jusqu'à C3. Le test y passe, puis revient en Simple.
+ * Ticket 48 (PR C3) : la vue Details en variante A (une ligne par étape, son code pour titre, ses
+ * blocs dessous). Le test y passe, puis revient en Simple.
  */
 async function inDetails(run: () => Promise<void>): Promise<void> {
   await userClicks("Details");
@@ -113,35 +113,9 @@ async function idle(timeout = SLOW): Promise<void> {
   await waitFor(async () => !(await state()).chat.busy, "tour fini", timeout);
 }
 
-/** Ticket 31 : les « Worked » de la page, un par tour qui a du contenu (aplati et masqué tant qu'il tourne). */
-async function workedToggles(): Promise<Probe["toggles"]> {
-  return (await probe())?.toggles.filter((toggle) => toggle.text.startsWith("Worked")) ?? [];
-}
-
-/**
- * Ticket 31 : le nombre de « Worked » avant un envoi, une fois la page à jour : autant que de tours
- * de l'état du chat qui ont du contenu (`webview/Chat.tsx`, `WorkRun` : un par tour non vide).
- */
-async function workedCount(): Promise<number> {
-  const expected = (await state()).chat.entries.filter((entry) => entry.kind === "turn" && entry.items.length > 0).length;
-  await waitFor(async () => (await workedToggles()).length === expected, `${expected} « Worked » dans la page`, SLOW);
-  return expected;
-}
-
-/**
- * Ticket 31 : ouvre le travail du tour qui vient de finir. Le tour fini dans l'état du chat, puis un
- * « Worked » de plus qu'avant son envoi (`before`, de `workedCount`), affiché et fermé : c'est le
- * sien, le dernier de la page. Sans cette attente, le lot du chat qui le replie peut arriver après le
- * clic, qui ouvre alors (ou referme) celui d'un tour précédent.
- */
-async function openNewWork(before: number): Promise<void> {
-  await idle();
-  await waitFor(async () => {
-    const worked = await workedToggles();
-    const last = worked.at(-1);
-    return worked.length === before + 1 && last?.visible && !last.inert && !last.expanded;
-  }, `un « Worked » de plus (${before + 1}), affiché et fermé`, SLOW);
-  await userClicks("Worked");
+/** Ticket 48 (C3) : les éléments affichés d'un sélecteur, dans l'ordre de la page. */
+async function looks(selector: string): Promise<{ content: string }[]> {
+  return ((await probeInput({ look: [{ selector }] }))?.looks?.[0]?.items ?? []).filter((item) => item.visible);
 }
 
 async function shows(text: string, what: string, timeout = SLOW): Promise<string> {
@@ -208,7 +182,6 @@ const tests: [string, () => Promise<void>][] = [
       await ready();
       // Le panneau ouvert, l'ancien rendu des cellules en Details (ticket 48, PR C, C1).
       await inDetails(async () => {
-        const workedBefore = await workedCount();
         await post({ type: "send", text: "cellule bash", images: [] });
         await waitFor(async () => (await tool("call-bash"))?.status === "pending", "carte en attente d'accord", SLOW);
         await shows(BOX, "boîte");
@@ -237,48 +210,29 @@ const tests: [string, () => Promise<void>][] = [
         assert.equal(done?.cell?.kind, "shell");
         assert.equal(done?.cell?.command, "echo lu");
         await shows("bash fini", "réponse du modèle");
-        // Ticket 28 : la webview reçoit la fin du tour après l'hôte. Un clic sur « Ran » avant le repli
-        // ouvrait la carte (travail encore à plat), le clic final la refermait : on attend le repli.
-        // La carte par sa commande : l'en-tête de groupe « Ran 1 Python cell », masqué pour une cellule
-        // seule, la précède dans la page.
-        const toggle = async (verb: string, target = "") =>
-          (await probe())?.toggles.find((button) => button.text.startsWith(verb) && button.text.includes(target));
-        // Ticket 31 : le « Worked » de ce tour, replié, puis un clic dessus.
-        await waitFor(async () => {
-          const worked = (await workedToggles()).at(-1);
-          return (await workedToggles()).length === workedBefore + 1 && worked?.visible && !worked.inert && !worked.expanded;
-        }, "tour replié, « Worked » affiché", SLOW);
-        assert.equal((await toggle("Ran", "echo lu"))?.expanded, false, "carte fermée au repli");
-        await userClicks("Worked");
-        // Contrôle de Yusuf : rien d'affiché n'ignore les clics, et la carte telle qu'on la voit n'est pas inerte.
-        const card = await toggle("Ran", "echo lu");
-        assert.deepEqual([card?.visible, card?.inert, card?.expanded], [true, false, false], "carte affichée, fermée, pas inerte");
+        // C3 : en Details, la ligne de la cellule, son code pour titre ; « Output » ouvre la sortie du bash().
+        await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-title")).some((title) => title.content === "$ echo lu"), "ligne « $ echo lu »", SLOW);
         assert.equal((await probe())?.visibleInert, 0, "aucun bloc inerte affiché");
-        // Dépliée par un seul clic : la ligne du bash(), exit puis durée séparés.
-        await userClicks("Ran");
-        assert.match(await shows("$ echo lu", "carte dépliée"), /exit 0 · \d+ ms/);
+        assert.equal((await probeInput({ userClick: "Output", within: ".ya-steps.is-details" }))?.clicked, "clicked");
+        await waitFor(async () => (await looks(".ya-steps.is-details .ya-step-output")).some((output) => output.content.includes("$ echo lu\nlu")), "sortie du bash() ouverte", SLOW);
       });
     },
   ],
   [
-    "edit() : vrai diff, Revert (fichier créé à la corbeille), texte [user-reverted] dans le message suivant",
-    async () =>
-      inDetails(async () => {
-        const workedBefore = await workedCount();
-        await post({ type: "send", text: "edit", images: [] });
-        await answer("call-edit", "allow-once");
-        await idle();
-        const file = join(workspace, "ok.txt");
-        assert.equal(readFileSync(file, "utf8"), "oui\n");
-        await waitFor(async () => (await tool("call-edit"))?.edits?.[0].revert?.state === "ready", "Revert possible", SLOW);
-        const edit = (await tool("call-edit"))!.edits![0];
-        assert.deepEqual([edit.shown, edit.created, edit.lines], ["ok.txt", true, [["+", "oui"]]]);
-        // Par des clics d'utilisateur : le travail replié, la carte, puis « Revert ».
-        await openNewWork(workedBefore);
-        await userClicks("Wrote", "Revert");
-        await waitFor(async () => (await tool("call-edit"))?.edits?.[0].revert?.state === "reverted", "Revert fait");
-        assert.equal(existsSync(file), false, "ok.txt retiré");
-      }),
+    "edit() : vrai diff ; Undo de la rangée du fichier (C2 ; C3 : « Revert » retiré), fichier créé à la corbeille, texte [user-reverted] dans le message suivant",
+    async () => {
+      await post({ type: "send", text: "edit", images: [] });
+      await answer("call-edit", "allow-once");
+      await idle();
+      const file = join(workspace, "ok.txt");
+      assert.equal(readFileSync(file, "utf8"), "oui\n");
+      const edit = (await tool("call-edit"))!.edits![0];
+      assert.deepEqual([edit.shown, edit.created, edit.lines], ["ok.txt", true, [["+", "oui"]]]);
+      // La rangée du fichier sous la réponse (instantanés du ticket 43, vrai pont) : « See Undo ».
+      await waitFor(async () => (await looks(".ya-files .ya-file-links")).at(-1)?.content === "See Undo", "Undo sur la rangée du fichier", SLOW);
+      assert.equal((await probeInput({ userClick: "Undo", within: ".ya-files" }))?.clicked, "clicked");
+      await waitFor(() => !existsSync(file), "ok.txt mis à la corbeille", SLOW);
+    },
   ],
   [
     "refus : fichier absent, Declined, le tour s'arrête ; le message porte [user-reverted]",
@@ -381,28 +335,35 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    "suppression pure après un emoji (ticket 26) : Revert par un clic, fichier revenu octet pour octet",
+    "suppression pure après un emoji (ticket 26) : l'avant de la cellule retrouvé octet pour octet, ouvert par « See » (C3 : « Revert » retiré)",
     async () =>
       inDetails(async () => {
-        // Sans la colonne du pont, cet « avant » serait ambigu (pas de « Revert ») ; une colonne prise
-        // en unités UTF-16 au lieu de points de code remettrait `un ` au mauvais endroit.
+        // Sans la colonne du pont, cet « avant » serait ambigu (pas de diff) ; une colonne prise en
+        // unités UTF-16 au lieu de points de code remettrait `un ` au mauvais endroit.
         const file = join(workspace, "emoji.txt");
         const original = Buffer.from("garder\n😀 un deux\nfin\n", "utf8");
         writeFileSync(file, original);
-        const workedBefore = await workedCount();
         await post({ type: "send", text: "coupe", images: [] });
         await idle();
         await shows("coupe fini", "réponse après la coupe");
         assert.equal(readFileSync(file, "utf8"), "garder\n😀 deux\nfin\n");
-        await waitFor(async () => (await tool("call-cut"))?.edits?.[0].revert?.state === "ready", "Revert possible", SLOW);
+        await waitFor(async () => (await tool("call-cut"))?.edits?.[0].revert?.state === "ready", "avant de la cellule retrouvé", SLOW);
         const edit = (await tool("call-cut"))!.edits![0];
         assert.deepEqual([edit.shown, edit.created], ["emoji.txt", false]);
-        // Par des clics d'utilisateur, sur l'élément réellement sous le pointeur : le travail replié,
-        // la carte, puis « Revert ».
-        await openNewWork(workedBefore);
-        await userClicks("Edited", "Revert");
-        await waitFor(async () => (await tool("call-cut"))?.edits?.[0].revert?.state === "reverted", "Revert fait");
-        assert.ok(readFileSync(file).equals(original), "emoji.txt revenu octet pour octet");
+        // Par un clic d'utilisateur sur « See » de l'étape : vscode.diff, l'avant octet pour octet.
+        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+        await vscode.commands.executeCommand("yusagent.open");
+        assert.equal((await probeInput({ userClick: "See", within: ".ya-steps.is-details" }))?.clicked, "clicked");
+        const diff = await waitFor(() => {
+          for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
+            if (tab.input instanceof vscode.TabInputTextDiff && tab.input.original.scheme === "yusagent-diff") return tab.input;
+          }
+          return undefined;
+        }, "vscode.diff ouvert", SLOW);
+        const before = (await vscode.workspace.openTextDocument(diff.original)).getText();
+        assert.ok(Buffer.from(before, "utf8").equals(original), "avant de la cellule octet pour octet");
+        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+        await vscode.commands.executeCommand("yusagent.open");
       }),
   ],
 ];

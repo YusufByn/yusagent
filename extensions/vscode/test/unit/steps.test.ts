@@ -104,8 +104,6 @@ test("stepDetail, detailText et stepLinks : variante A (13/12) : détail court e
   assert.deepEqual(stepLinks(stepDetail(blocked, "done", false)), [], "avant introuvable : ni See ni Undo");
   const checking = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "checking" } })] });
   assert.deepEqual(stepLinks(stepDetail(checking, "done", false)), [], "avant de la cellule pas encore retrouvé : ni See ni Undo");
-  const undone = tool({ cell: { kind: "edit", files: ["src/parser.py"] }, edits: [edit({ revert: { state: "reverted" } })] });
-  assert.deepEqual(stepLinks(stepDetail(undone, "done", false)), ["See", "Undone"]);
   const created = tool({ cell: { kind: "write", files: ["neuf.txt"] }, edits: [edit({ created: true, added: 42, removed: 0, revert: { state: "ready" } })] });
   assert.equal(detailText(stepDetail(created, "done", true)), "+42");
   assert.deepEqual(stepDetail(tool({ status: "running", started: 5 }), "running", true), { since: 5 });

@@ -1,5 +1,4 @@
 import {
-  Fragment,
   memo,
   useEffect,
   useContext,
@@ -10,32 +9,23 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { Cell, ChatEntry, ChatPatch, ChatState, Thumb, TurnItem } from "../src/protocol";
-import { FileIcon } from "./FileIcon";
+import type { ChatEntry, ChatPatch, ChatState, Thumb, TurnItem } from "../src/protocol";
 import {
   IconArrowDown,
   IconChevron,
   IconCompact,
-  IconExternal,
-  IconEye,
-  IconFilePlus,
   IconFlag,
-  IconImage,
-  IconPencil,
-  IconPython,
   IconRestart,
-  IconSearch,
-  IconTerminal,
   IconVariables,
 } from "./icons";
 import { AuthFailure } from "./ya-auth"; // yusAgent (ticket 40)
 import { ThinkingOrb } from "./ya-orb"; // yusAgent : bouchon du paquet thinking-orbs
-import { BashRuns, exitMeta, FileEdits, SEP } from "./ya-cells"; // yusAgent (PR 3 ; ticket 48 : SEP)
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
 import { ViewContext } from "./ya-state"; // yusAgent (ticket 48, PR C)
 import { FileRows } from "./ya-files"; // yusAgent (ticket 48, PR C2)
 import { StepFold, StepLine } from "./ya-steps"; // yusAgent (ticket 48, PR C, C1 ; C2 : repli)
+import { DetailsWork } from "./ya-details"; // yusAgent (ticket 48, PR C3)
 import { turnSteps } from "../src/ya/steps"; // yusAgent (ticket 48, PR C, C1)
 import { Markdown } from "./Markdown";
 import { MentionText } from "./mentions";
@@ -43,16 +33,10 @@ import { count } from "./Usage";
 import { post } from "./vscode";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
-type Tool = Extract<TurnItem, { kind: "tool" }>;
 type Compaction = Extract<TurnItem, { kind: "compaction" }>;
 
 /** How close to the end the view must be to follow what streams in. */
 const FOLLOW_PX = 48;
-/** The reasoning's window: it grows to this, then scrolls; its edges fade over this (two lines). */
-const THOUGHT_MAX_PX = 80;
-const THOUGHT_FADE_PX = 40;
-/** How long reasoning that just ended stays open before it folds. */
-const FOLD_BEAT_MS = 360;
 /** How long the answer may pause before the turn says again that it works. */
 const QUIET_MS = 900;
 /** How long an orb takes to leave once its state is over (styles.css, .orb). */
@@ -265,21 +249,6 @@ const TurnView = memo(function TurnView({
     (last?.kind === "tool" && last.status === "pending") ||
     (last?.kind === "compaction" && last.state === "running");
   const working = running && !busy;
-  // What it did before its answer, then the answer, out of the fold.
-  const answer = answerAt(turn);
-  const split = answer ?? turn.items.length;
-  const all = pieces(turn.items);
-  const show = (piece: Piece) =>
-    piece.kind === "item" ? (
-      <Item
-        key={piece.at}
-        item={turn.items[piece.at]}
-        running={running}
-        streaming={running && piece.at === turn.items.length - 1}
-      />
-    ) : (
-      <CallRun key={`run ${piece.start}`} items={turn.items} start={piece.start} end={piece.end} running={running} />
-    );
   return (
     <section className={dim ? `turn is-dimmed-${dim}` : "turn"}>
       {/* yusAgent (ticket 31) : les annonces parties avec ce tour, au-dessus de son message. */}
@@ -299,17 +268,15 @@ const TurnView = memo(function TurnView({
       {turn.prompt && turn.restore && <RestorePanel id={turn.id} preview={turn.restore} busy={!restorable} />}
       {turn.prompt && restorable && !turn.restore && <RestoreButton id={turn.id} />}
       {!turn.prompt && turn.wake && <p className="turn-wake">The agent went on by itself: {WAKES[turn.wake]}.</p>}
+      {/* yusAgent (ticket 48, PR C3) : en Details, la même ligne en variante A, le code pour titre (`ya-details.tsx`). */}
       {simple ? (
         <SimpleWork turn={turn} running={running} />
       ) : (
-        [
-          split > 0 && (
-            <WorkRun key="work" items={turn.items.slice(0, split)} folded={answer !== undefined} ms={turn.ms}>
-              {all.filter((piece) => first(piece) < split).map(show)}
-            </WorkRun>
-          ),
-          ...all.filter((piece) => first(piece) >= split).map(show),
-        ]
+        <DetailsWork
+          turn={turn}
+          running={running}
+          renderItem={(at) => <Item key={at} item={turn.items[at]} streaming={running && at === turn.items.length - 1} />}
+        />
       )}
       {working && (
         <p className="working-line">
@@ -378,131 +345,21 @@ function useWriting(text: string | undefined): boolean {
   return text !== undefined && !quiet;
 }
 
-const Item = memo(function Item({ item, running, streaming }: { item: TurnItem; running: boolean; streaming: boolean }) {
+const Item = memo(function Item({ item, streaming }: { item: TurnItem; streaming: boolean }) {
   switch (item.kind) {
     case "text":
       return <Markdown text={item.text} streaming={streaming} />;
+    // yusAgent (ticket 48, PR C3) : les cellules et la réflexion sont des étapes de la ligne
+    // (`ya-steps.tsx`, `ya-details.tsx`) ; les anciennes cartes (`ToolCall`, `Thought`) sont retirées.
     case "thought":
-      return <Thought thought={item} live={running && item.ms === undefined} />;
     case "tool":
-      return <ToolCall tool={item} live={running && item.status === "running"} waiting={running && item.status === "pending"} />;
+      return null;
     case "compaction":
       return <CompactionMark compaction={item} />;
     case "notice":
       return <p className={`notice is-${item.tone}`}>{item.text}</p>;
   }
 });
-
-/**
- * The model's reasoning. While it thinks, its words stream open in a window
- * that grows to THOUGHT_MAX_PX, then keeps the newest lines in view under a
- * fade; once it is over it folds into "Thought for 6s", which opens again
- * as a window to scroll.
- */
-function Thought({ thought, live }: { thought: Extract<TurnItem, { kind: "thought" }>; live: boolean }) {
-  const text = thought.text.trim();
-  const [open, setOpen] = useState(false);
-  // The reasoning that just ended stays open a beat before it folds.
-  const [held, setHeld] = useState(false);
-  const wasLive = useRef(live);
-  useLayoutEffect(() => {
-    const ended = wasLive.current && !live;
-    wasLive.current = live;
-    if (!ended) return;
-    setHeld(true);
-    const timer = setTimeout(() => setHeld(false), FOLD_BEAT_MS);
-    return () => clearTimeout(timer);
-  }, [live]);
-
-  // The words' height, to size the window and keep the newest in view.
-  const stream = useRef<HTMLDivElement>(null);
-  const view = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(0);
-  const hasText = text !== "";
-  useLayoutEffect(() => {
-    const element = stream.current;
-    if (!element) return;
-    const measure = () => setHeight(element.offsetHeight);
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => observer.disconnect();
-  }, [hasText]);
-  const [fade, setFade] = useState({ top: false, bottom: true });
-
-  const thinking = live || held;
-  const expanded = hasText && (thinking || open);
-  const scrolls = !thinking && open;
-  const capped = height > THOUGHT_MAX_PX;
-  // While it streams the newest words sit at the bottom, the oldest fading out at the top.
-  const shift = !scrolls && capped ? THOUGHT_MAX_PX - height : 0;
-  const top = scrolls ? fade.top : capped;
-  const bottom = scrolls && fade.bottom;
-  const mask = capped
-    ? `linear-gradient(to bottom, transparent 0, #000 ${top ? THOUGHT_FADE_PX : 0}px, #000 calc(100% - ${bottom ? THOUGHT_FADE_PX : 0}px), transparent 100%)`
-    : undefined;
-
-  const toggle = () => {
-    if (!open) {
-      setFade({ top: false, bottom: true });
-      if (view.current) view.current.scrollTop = 0;
-    }
-    setOpen(!open);
-  };
-  const onScroll = () => {
-    const element = view.current;
-    if (!element) return;
-    setFade({
-      top: element.scrollTop > 1,
-      bottom: element.scrollTop + element.clientHeight < element.scrollHeight - 1,
-    });
-  };
-
-  const opens = !thinking && hasText;
-  return (
-    <div className="thought">
-      <button
-        className={opens ? "thought-head" : "thought-head is-still"}
-        type="button"
-        data-no-press
-        aria-expanded={expanded}
-        onClick={opens ? toggle : undefined}
-      >
-        <span className="thought-slot">
-          <Orb on={thinking} state="composing" />
-          {!thinking && <IconChevron className="thought-chevron" />}
-        </span>
-        {thinking ? (
-          <span className="thought-label">
-            <span className="thought-verb is-live">Thinking</span>
-            {live ? <Seconds since={thought.started} /> : thought.ms !== undefined && ` ${took(thought.ms)}`}
-          </span>
-        ) : (
-          <span className="thought-label">
-            <span className="thought-verb">Thought</span>
-            {thought.ms !== undefined && ` for ${took(thought.ms)}`}
-          </span>
-        )}
-      </button>
-      {hasText && (
-        <div className={expanded ? "thought-fold" : "thought-fold is-folded"}>
-          <div className="thought-inner">
-            <div
-              ref={view}
-              className={scrolls ? "thought-view is-scroll" : "thought-view"}
-              style={{ height: Math.min(height, THOUGHT_MAX_PX), WebkitMaskImage: mask, maskImage: mask }}
-              onScroll={scrolls ? onScroll : undefined}
-            >
-              <div ref={stream} className="thought-stream" style={{ transform: `translateY(${shift}px)` }}>
-                <Markdown text={text} streaming={live} />
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /**
  * The orb beside "Thinking" and "Working" (thinking-orbs), in the cyan of
@@ -548,25 +405,6 @@ function readInk(): { accent: string; light: boolean } {
     accent,
     light: classes.contains("vscode-light") || classes.contains("vscode-high-contrast-light"),
   };
-}
-
-/** ` 3s` after `since`, counting each second; nothing in the first. */
-function Seconds({ since }: { since: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    // The next whole second.
-    const timer = setTimeout(() => setNow(Date.now()), 1000 - ((Date.now() - since) % 1000));
-    return () => clearTimeout(timer);
-  }, [now, since]);
-  return now - since < 1000 ? null : ` ${took(now - since)}`;
-}
-
-/** `6s`, `1m 12s`; whole seconds, as the count while it runs showed them. */
-function took(ms: number): string {
-  const seconds = Math.max(1, Math.floor(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const rest = seconds % 60;
-  return `${Math.floor(seconds / 60)}m${rest ? ` ${rest}s` : ""}`;
 }
 
 /**
@@ -657,7 +495,7 @@ function SimpleWork({ turn, running }: { turn: Turn; running: boolean }) {
   const { steps, answer } = turnSteps(turn);
   const [open, setOpen] = useState(false);
   const item = (at: number) => (
-    <Item key={at} item={turn.items[at]} running={running} streaming={running && at === turn.items.length - 1} />
+    <Item key={at} item={turn.items[at]} streaming={running && at === turn.items.length - 1} />
   );
   const folded = !running && steps.length > 0;
   return (
@@ -668,368 +506,4 @@ function SimpleWork({ turn, running }: { turn: Turn; running: boolean }) {
       {!running && <FileRows turn={turn} />}
     </>
   );
-}
-
-type Piece = { kind: "item"; at: number } | { kind: "run"; start: number; end: number };
-
-function first(piece: Piece): number {
-  return piece.kind === "item" ? piece.at : piece.start;
-}
-
-/**
- * Where a done turn's answer begins: the text (and notices) it ended on.
- * What came before it folds, if a cell ran there; else nothing does.
- */
-function answerAt(turn: Turn): number | undefined {
-  if (turn.state !== "done") return undefined;
-  let at = turn.items.length;
-  while (at > 0 && (turn.items[at - 1].kind === "text" || turn.items[at - 1].kind === "notice")) at--;
-  return turn.items.slice(0, at).some((item) => item.kind === "tool") ? at : undefined;
-}
-
-/**
- * What a turn did before its answer. While it runs it lies flat, as it
- * always did; once done it folds in one move into "Worked for 2m 14s ·
- * 6 cells +52 −11", which opens again. A conversation coming back shows it
- * folded already, without its time.
- */
-function WorkRun({ items, folded, ms, children }: { items: TurnItem[]; folded: boolean; ms?: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const tools = items.filter((item): item is Tool => item.kind === "tool");
-  const classes = ["work-group", folded ? open && "is-open" : "is-open is-flat"].filter(Boolean).join(" ");
-  return (
-    <div className={classes}>
-      <div className="work-head-wrap" inert={!folded}>
-        <div>
-          <button className="work-head" type="button" data-no-press aria-expanded={open} onClick={() => setOpen(!open)}>
-            {/* yusAgent (ticket 48) : les espaces sont dans le texte, pas seulement dans la mise en
-                page : « Worked for 4s · 1 cell » se copie et se lit ainsi (contrôle de Yusuf du 12/12). */}
-            <span className="work-verb">Worked</span>
-            {ms !== undefined && (
-              <>
-                {" "}
-                <span>for {took(ms)}</span>
-              </>
-            )}
-            <span className="call-meta">
-              <span className="sep">{SEP}</span>
-              {tools.length} cell{tools.length === 1 ? "" : "s"}
-              {tools.some(changes) && (
-                <>
-                  <span className="sep">{SEP}</span>
-                  <Changed tools={tools} />
-                </>
-              )}
-            </span>
-            <IconChevron className="work-chevron" />
-          </button>
-          <span className="work-rule" />
-        </div>
-      </div>
-      <div className="work-fold" inert={folded && !open}>
-        <div>
-          <div className="work-list">{children}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function pieces(items: TurnItem[]): Piece[] {
-  const out: Piece[] = [];
-  items.forEach((item, at) => {
-    const last = out.at(-1);
-    if (last?.kind === "run" && item.kind === "tool") last.end = at + 1;
-    else if (item.kind === "tool") out.push({ kind: "run", start: at, end: at + 1 });
-    else out.push({ kind: "item", at });
-  });
-  return out;
-}
-
-/**
- * Cells in a row, `items[start..end]`. While they run, each shows on its
- * own; once the agent thinks or writes again (or the turn ends), two or
- * more fold into one line, "Ran 5 Python cells", in one move: the line
- * grows in as they fold away under it and slide to its indent. A cell
- * alone stays as it is. A conversation coming back shows them folded
- * already.
- */
-function CallRun({ items, start, end, running }: { items: TurnItem[]; start: number; end: number; running: boolean }) {
-  const [open, setOpen] = useState(false);
-  const run = items.slice(start, end);
-  const tools = run.filter((item): item is Tool => item.kind === "tool");
-  const grouped = tools.length > 1 && (end < items.length || !running);
-  const classes = ["call-group", grouped ? open && "is-open" : "is-open is-flat"].filter(Boolean).join(" ");
-  return (
-    <div className={classes}>
-      <div className="call-head-wrap" inert={!grouped}>
-        <div>
-          <button className="call-head" type="button" data-no-press aria-expanded={open} onClick={() => setOpen(!open)}>
-            <span className="call-lead">
-              <IconPython className="call-icon" />
-              <span className="call-verb">Ran</span>
-            </span>{" "}
-            <span className="call-target">
-              {tools.length} Python cell{tools.length === 1 ? "" : "s"}
-            </span>
-            {tools.some(changes) && (
-              <span className="call-meta">
-                <Changed tools={tools} />
-              </span>
-            )}
-            <IconChevron className="call-chevron" />
-          </button>
-        </div>
-      </div>
-      <div className="call-fold" inert={grouped && !open}>
-        <div>
-          <div className="call-list">
-            {run.map((item, at) => (
-              <Item
-                key={start + at}
-                item={item}
-                running={running}
-                streaming={running && start + at === items.length - 1}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** What each kind of cell shows: its icon, then its verb while it runs, once it ran, when it failed. */
-const KINDS: Record<Cell["kind"], { Icon: typeof IconPython; live: string; done: string; failed: string }> = {
-  edit: { Icon: IconPencil, live: "Editing", done: "Edited", failed: "Edit failed" },
-  write: { Icon: IconFilePlus, live: "Writing", done: "Wrote", failed: "Write failed" },
-  view: { Icon: IconImage, live: "Viewing", done: "Viewed", failed: "View failed" },
-  read: { Icon: IconEye, live: "Reading", done: "Read", failed: "Read failed" },
-  search: { Icon: IconSearch, live: "Searching", done: "Searched", failed: "Search failed" },
-  shell: { Icon: IconTerminal, live: "Running", done: "Ran", failed: "Failed" },
-  python: { Icon: IconPython, live: "Running", done: "Ran", failed: "Failed" },
-};
-
-/** yusAgent (PR 3, défaut 3) : une cellule en attente d'accord, et une qui n'a jamais tourné. */
-const YA_VERBS = { waiting: "Awaiting permission", unrun: "Not run", declined: "Declined" };
-
-/**
- * A cell the agent runs, as one line on the page: what it does, the files
- * it touches or the command it runs (else its telling line of code), and
- * once it ran, the lines an edit changed or the exception it raised. A
- * click opens its code and what came out of it.
- */
-function ToolCall({ tool, live, waiting }: { tool: Tool; live: boolean; waiting: boolean }) {
-  const [open, setOpen] = useState(false);
-  // Its insides are drawn on the first open, then kept for the fold to close over.
-  const [drawn, setDrawn] = useState(false);
-  const failed = tool.status === "failed";
-  // yusAgent (PR 3, défaut 3) : en attente d'accord, sans état en cours ; jamais lancée si le tour
-  // a fini sans que son appel sorte de `pending`.
-  // yusAgent (PR 3, C5) : refusée, distincte d'une cellule en erreur.
-  const state = waiting ? "waiting" : live ? "live" : tool.status === "pending" ? "unrun" : tool.declined ? "declined" : failed ? "failed" : "done";
-  const { Icon, ...kindVerbs } = KINDS[tool.cell?.kind ?? "python"];
-  const verbs = { ...kindVerbs, ...YA_VERBS };
-  const files = tool.cell?.files ?? [];
-  // yusAgent (PR 3, C7) : les vrais diffs se montrent même si la cellule a échoué après ses `edit()`.
-  const diff = failed && !tool.edits ? undefined : tool.cell?.diff;
-  const meta: ReactNode[] = [];
-  if (state === "done" || state === "failed") {
-    if (diff) meta.push(<Changed tools={[tool]} />);
-    if (failed && tool.error) meta.push(tool.error);
-    const exit = exitMeta(tool.runs); // yusAgent (PR 3, C6)
-    if (exit) meta.push(exit);
-    if (tool.images) meta.push(`${tool.images} image${tool.images > 1 ? "s" : ""} loaded`);
-  }
-  return (
-    <div className={`call is-${state}${open ? " is-open" : ""}`}>
-      <button
-        className="call-head"
-        type="button"
-        data-no-press
-        aria-expanded={open}
-        onClick={() => {
-          setDrawn(true);
-          setOpen(!open);
-        }}
-      >
-        <span className="call-lead">
-          <Icon className="call-icon" />
-          <span className="call-verb">{verbs[state]}</span>
-        </span>{" "}
-        {!tool.cell ? (
-          <span className="call-target">{tool.title}</span>
-        ) : files.length > 0 ? (
-          <span className="call-target is-file" title={files.join("\n")}>
-            {tool.cell.kind === "read" && <FileIcon path={files[0]} />}
-            {files.map((path, at) => (
-              <Fragment key={path}>
-                {tool.cell?.away?.[path] && <span className="call-dir">{tool.cell.away[path]}</span>}
-                <span className="call-file">
-                  {base(path)}
-                  {at < files.length - 1 && ", "}
-                </span>
-              </Fragment>
-            ))}
-          </span>
-        ) : (
-          <span className="call-target is-mono">{tool.cell.command ?? gist(tool.input)}</span>
-        )}
-        {meta.length > 0 && " "}
-        {meta.length > 0 && (
-          <span className="call-meta">
-            {meta.map((part, at) => (
-              <Fragment key={at}>
-                {at > 0 && <span className="sep">{SEP}</span>}
-                {part}
-              </Fragment>
-            ))}
-          </span>
-        )}
-        <IconChevron className="call-chevron" />
-      </button>
-      <div className="call-fold" inert={!open}>
-        <div>{drawn && <CallSheet tool={tool} files={files} diff={diff} failed={failed} />}</div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * What a cell opens on, one sheet without labels: its Python, then a tone
- * deeper what came out of it, an edit's changes (a write's lines) under the
- * file's icon and name, and what it printed. The code and the print each
- * open, whole, in an editor tab.
- */
-function CallSheet({ tool, files, diff, failed }: { tool: Tool; files: string[]; diff: Cell["diff"]; failed: boolean }) {
-  const output = tool.output?.replace(/\n+$/, "");
-  return (
-    <div className="call-open">
-      <div className="call-sheet">
-        <div className="call-part">
-          <pre className="call-code">{highlight(tool.input)}</pre>
-          <OpenTab id={tool.id} part="input" />
-        </div>
-        {/* yusAgent (PR 3, C6, C7) : `bash()` réels, puis vrais diffs par fichier à la place du diff deviné. */}
-        {tool.runs && <BashRuns runs={tool.runs} />}
-        {tool.edits && <FileEdits toolId={tool.id} edits={tool.edits} />}
-        {diff && !tool.edits && (
-          <div className="is-sunk">
-            <div className="call-diff-head">
-              {files.map((path) => (
-                <Fragment key={path}>
-                  <FileIcon path={path} />
-                  <span title={path}>{base(path)}</span>
-                </Fragment>
-              ))}
-              <span className="call-meta">
-                <Changed tools={[tool]} />
-              </span>
-            </div>
-            <div className="call-lines">
-              {diff.lines.map(([sign, text], at) => (
-                <div key={at} className={sign === "+" ? "call-line is-add" : sign === "-" ? "call-line is-del" : "call-line"}>
-                  <span className="gutter">{sign === "+" ? "+" : sign === "-" ? "−" : ""}</span>
-                  {sign === "…" ? "…" : text || " "}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        {output && (
-          <div className="call-part is-sunk">
-            <div className={failed ? "call-lines is-error" : "call-lines is-output"}>
-              {output.split("\n").map((line, at) => (
-                <div key={at} className="call-line">
-                  {line || " "}
-                </div>
-              ))}
-            </div>
-            <OpenTab id={tool.id} part="output" />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Opens a cell's code, or all it printed (the panel's is cut), in an editor tab. */
-function OpenTab({ id, part }: { id: string; part: "input" | "output" }) {
-  const tip = part === "input" ? "Open the code" : "Open the output";
-  return (
-    <button
-      className="icon-button call-tab"
-      type="button"
-      aria-label={tip}
-      data-tip={tip}
-      data-tip-side="left"
-      onClick={() => post({ type: "openCell", id, part })}
-    >
-      <IconExternal />
-    </button>
-  );
-}
-
-/**
- * The lines cells' edits and writes add and remove: `+2 −1`; writes alone
- * (whatever a file held before, their code does not say), `+42`.
- */
-function Changed({ tools }: { tools: Tool[] }) {
-  const changed = tools.filter(changes);
-  const edits = changed.filter((tool) => tool.cell?.kind !== "write");
-  const sum = (of: Tool[], key: "added" | "removed") => of.reduce((n, tool) => n + (tool.cell?.diff?.[key] ?? 0), 0);
-  return (
-    <>
-      <span className="add">+{sum(changed, "added")}</span>
-      {edits.length > 0 && (
-        <>
-          {" "}
-          <span className="del">−{sum(edits, "removed")}</span>
-        </>
-      )}
-    </>
-  );
-}
-
-/** Whether a cell shows the lines it changed: it did not fail, and its code says which. */
-function changes(tool: Tool): boolean {
-  // yusAgent (PR 3, C7) : une modification faite (vrai diff) compte, même si la cellule a échoué ensuite.
-  if (tool.edits?.length) return true;
-  return tool.status !== "failed" && tool.cell?.diff !== undefined;
-}
-
-/** `a.ts` of `src/a.ts`. */
-function base(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
-
-/** A cell's telling line: its first that is not an import or a comment. */
-function gist(code: string): string {
-  const lines = code
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return lines.find((line) => !/^(?:#|import\s|from\s+\S+\s+import\s)/.test(line)) ?? lines[0] ?? "";
-}
-
-/** Python's strings, comments and keywords. */
-const PY =
-  /([rRbBfFuU]{0,2}(?:'''[\s\S]*?(?:'''|$)|"""[\s\S]*?(?:"""|$)|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?))|(#[^\n]*)|\b(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b/g;
-
-/** A cell's code, quietly coloured: its keywords in the cyan, its strings a step back, its comments faint. */
-function highlight(code: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  let last = 0;
-  for (const match of code.matchAll(PY)) {
-    const kind = match[1] !== undefined ? "py-s" : match[2] !== undefined ? "py-c" : "py-k";
-    out.push(
-      code.slice(last, match.index),
-      <span key={match.index} className={kind}>
-        {match[0]}
-      </span>,
-    );
-    last = match.index + match[0].length;
-  }
-  out.push(code.slice(last));
-  return out;
 }

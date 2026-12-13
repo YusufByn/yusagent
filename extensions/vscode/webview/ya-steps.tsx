@@ -5,12 +5,12 @@
 // `src/ya/steps.ts`.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { BashRun } from "../src/protocol";
-import { detailText, foldDots, foldText, lineParts, linesText, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
+import { detailsText, detailText, foldDots, foldText, lineParts, linesText, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
 import { clock } from "../src/ya/turn-state";
 import { post } from "./vscode";
 
 /** Les icônes de 13 px (variante A ; tracés des maquettes (œil, terminal, crayon, accolades) ; les autres, dérivés (Q7). */
-function StepSymbol({ icon }: { icon: StepIcon }) {
+export function StepSymbol({ icon }: { icon: StepIcon }) {
   const props = { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (icon) {
     case "read":
@@ -67,7 +67,7 @@ function StepSymbol({ icon }: { icon: StepIcon }) {
 }
 
 /** La durée de l'étape en cours (« 0:14 »), qui avance chaque seconde. */
-function Clock({ since }: { since: number }) {
+export function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -139,15 +139,16 @@ function ToolStepView({ step, seg }: { step: ToolStep; seg: ReactNode }) {
 }
 
 /** La sortie d'une étape : chaque `bash()` (sa commande, puis ce qu'il a rendu), puis ce que la cellule a imprimé. */
-function outputText(runs: BashRun[] | undefined, output: string | undefined): string {
+export function outputText(runs: BashRun[] | undefined, output: string | undefined): string {
   const parts = (runs ?? []).filter((run) => run.output.trim()).map((run) => `$ ${run.command}\n${run.output.replace(/\n+$/, "")}`);
   if (output?.trim()) parts.push(output.replace(/\n+$/, ""));
   return parts.join("\n\n");
 }
 
-function Detail({ state, detail }: { state: ToolStep["state"]; detail: StepDetail }) {
+/** Le détail court d'une étape ; `details` : en vue Details, « exit 1 » au lieu d'« error » (C3). */
+export function Detail({ state, detail, details = false }: { state: ToolStep["state"]; detail: StepDetail; details?: boolean }) {
   if (state === "running") return <span className="ya-step-detail">{detail.since !== undefined && <Clock since={detail.since} />}</span>;
-  const text = detailText(detail, state);
+  const text = (details ? detailsText : detailText)(detail, state);
   if (!text) return null;
   const lines = detail.lines ? linesText(detail.lines) : "";
   if (!detail.lines || !lines || detail.error) return <span className="ya-step-detail">{text}</span>;
@@ -174,34 +175,33 @@ export function LineCounts({ added, removed }: { added?: number; removed?: numbe
   );
 }
 
+/** Un lien court d'une étape : son texte, son geste, et s'il ouvre un bloc, son état. */
+export type StepLink = { label: string; run: () => void; expanded?: boolean };
+
 /** Les liens courts, à droite ; jamais à la ligne. Un espace entre eux, pour le texte de la ligne. */
+export function LinkRow({ links }: { links: StepLink[] }) {
+  if (links.length === 0) return null;
+  return (
+    <span className="ya-step-links">
+      {links.map((link, at) => (
+        <Fragment key={at}>
+          {at > 0 && " "}
+          <button className="ya-step-link" type="button" aria-expanded={link.expanded} onClick={link.run}>
+            {link.label}
+          </button>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 function Links({ step, open, onOutput }: { step: ToolStep; open: boolean; onOutput: () => void }) {
   const { tool, detail } = step;
   const edits = tool.edits ?? [];
-  const labels = stepLinks(detail, open);
-  if (labels.length === 0) return null;
-  const action: Record<string, (() => void) | undefined> = {
+  const run: Record<string, () => void> = {
     See: () => edits.forEach((edit) => post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path })),
     Output: onOutput,
     Hide: onOutput,
   };
-  return (
-    <span className="ya-step-links">
-      {labels.map((label, at) => {
-        const run = action[label];
-        return (
-          <Fragment key={label}>
-            {at > 0 && " "}
-            {run ? (
-              <button className="ya-step-link" type="button" aria-expanded={label === "Output" || label === "Hide" ? open : undefined} onClick={run}>
-                {label}
-              </button>
-            ) : (
-              <span className="ya-step-undone">{label}</span>
-            )}
-          </Fragment>
-        );
-      })}
-    </span>
-  );
+  return <LinkRow links={stepLinks(detail, open).map((label) => ({ label, run: run[label], expanded: label === "Output" || label === "Hide" ? open : undefined }))} />;
 }

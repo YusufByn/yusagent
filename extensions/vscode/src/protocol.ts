@@ -277,14 +277,11 @@ export type FileEdit = {
 };
 
 /**
- * yusAgent (PR 3, étape 4, E6 a) : `checking` (lecture de l'après), `ready` (« Rejeter » possible ;
- * `refused` : pourquoi le dernier essai a été refusé), `blocked` (impossible, `reason`), `reverted`.
+ * yusAgent (PR 3, étape 4, E6 a) : l'avant de la cellule pour son diff : `checking` (lecture de
+ * l'après), `ready` (avant retrouvé, le diff s'ouvre), `blocked` (impossible, `reason`). Ticket 48
+ * (C3, Q-C3-3) : « Rejeter » retiré ; l'Undo se fait par fichier, sur les rangées du tour.
  */
-export type RevertStatus =
-  | { state: "checking" }
-  | { state: "ready"; refused?: string }
-  | { state: "blocked"; reason: string }
-  | { state: "reverted" };
+export type RevertStatus = { state: "checking" } | { state: "ready" } | { state: "blocked"; reason: string };
 
 /** yusAgent (PR 3) : une option d'une demande d'accord du pont (`allow-once` « Allow », `reject-once` « Reject »). */
 export type PermissionOption = { optionId: string; name: string; kind: string };
@@ -811,8 +808,6 @@ export type WebviewMessage =
   | { type: "permission"; toolCallId: string; optionId: string }
   /** yusAgent (PR 3, étape 4) : l'avant et l'après d'un fichier modifié par une cellule, dans `vscode.diff`. */
   | { type: "yaOpenDiff"; toolId: string; path: string }
-  /** yusAgent (PR 3, étape 4) : « Rejeter » la modification d'un fichier par une cellule. */
-  | { type: "yaRevert"; toolId: string; path: string }
   /** The screen now on display, for the log. */
   | { type: "screen"; screen: Screen }
   /** The panel crashed: what threw, and where. */

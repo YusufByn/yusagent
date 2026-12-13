@@ -147,9 +147,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       case "yaOpenDiff":
         void this.shown.chat.yaOpenDiff(message.toolId, message.path);
         break;
-      case "yaRevert":
-        void this.shown.chat.yaRevert(message.toolId, message.path);
-        break;
       // yusAgent (PR 3) : réponse de la boîte ; ignorée si la demande s'est fermée entre-temps.
       case "permission": {
         const answered = this.shown.agent.permissions.answer(message.toolCallId, message.optionId);

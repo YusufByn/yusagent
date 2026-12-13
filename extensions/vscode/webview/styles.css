@@ -242,43 +242,12 @@ pre {
   font-weight: 600;
 }
 
-/* yusAgent (PR 3) : cartes de cellule, lisibles en attendant le visuel. */
-.call-lines {
-  font-family: var(--ya-mono);
-  font-size: 0.9em;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.call-line.is-add,
 .add {
   color: var(--vscode-gitDecoration-addedResourceForeground);
 }
 
-.call-line.is-del,
-.del,
-.ya-run-exit.is-error {
+.del {
   color: var(--vscode-gitDecoration-deletedResourceForeground);
-}
-
-.ya-run-head {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  padding: 2px 0;
-  border: none;
-  background: none;
-  text-align: left;
-}
-
-button.ya-run-head {
-  cursor: pointer;
-}
-
-.ya-run-command {
-  font-family: var(--ya-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /* yusAgent (PR 3, C2) : boîte de permission au-dessus de la saisie, provisoire. */
@@ -338,52 +307,6 @@ button.ya-run-head {
 .button:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-/* yusAgent (PR 3, étape 4) : diffs des cellules, provisoire. */
-.ya-edit .call-diff-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ya-edit-file {
-  border: none;
-  padding: 0;
-  background: none;
-  color: var(--vscode-textLink-foreground);
-  cursor: pointer;
-}
-
-.ya-revert {
-  padding: 1px 8px;
-}
-
-.ya-revert-note.is-warning {
-  color: var(--vscode-editorWarning-foreground);
-}
-
-/*
- * yusAgent (PR 3, contrôle de Yusuf) : un repli fermé est masqué, comme chez Unharnessed
- * (`styles.css:3912-4047` à 157dcdc1d, `grid-template-rows: 0fr`). Le code repris rend le contenu
- * d'un repli fermé `inert` : affiché sans ces règles, il ignorait les clics (cartes impossibles à
- * déplier). Sans animation : visuel provisoire.
- */
-.call-fold,
-.work-fold {
-  display: none;
-}
-
-.call.is-open > .call-fold,
-.call-group.is-open > .call-fold,
-.work-group.is-open > .work-fold {
-  display: block;
-}
-
-.call-group.is-flat > .call-head-wrap,
-.work-group.is-flat > .work-head-wrap {
-  display: none;
 }
 
 /* yusAgent (ticket 28) : historique, une ligne par conversation, la corbeille à droite. */
@@ -455,75 +378,6 @@ button.ya-run-head {
   position: relative;
 }
 
-/*
- * Ticket 48 (PR A) : en-têtes du travail d'un tour, d'un groupe de cellules et d'une carte. Verbe,
- * cible et détails côte à côte, espacés (ticket 24 : « Workedfor », « Ranls », « Ran2 Python cells »).
- */
-.work-head,
-.call-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: 3px 0;
-  border: none;
-  color: inherit;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.work-head-wrap > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.work-rule {
-  flex: 1;
-  height: 1px;
-  background: var(--ya-hair);
-}
-
-.work-head {
-  width: auto;
-  flex: none;
-  color: var(--ya-muted);
-}
-
-.call-lead {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-}
-
-.call-icon,
-.work-chevron,
-.call-chevron {
-  color: var(--ya-muted);
-}
-
-.call-verb,
-.work-verb {
-  font-weight: 500;
-}
-
-.call-target {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.call-target.is-mono {
-  font-family: var(--ya-mono);
-  font-size: 0.92em;
-}
-
 .call-meta {
   flex: none;
   color: var(--ya-muted);
@@ -533,26 +387,6 @@ button.ya-run-head {
 /* Le séparateur porte ses espaces (` · `, `SEP` de `ya-cells.tsx`) : pas de marge en plus. */
 .sep {
   color: var(--ya-faint);
-}
-
-.call-chevron {
-  margin-left: auto;
-}
-
-.work-chevron,
-.call-chevron {
-  transition: rotate 200ms var(--ya-soft);
-}
-
-.work-group.is-open .work-chevron,
-.call-group.is-open > .call-head-wrap .call-chevron,
-.call.is-open > .call-head .call-chevron {
-  rotate: 90deg;
-}
-
-.call-list,
-.work-list {
-  padding-left: 8px;
 }
 
 /*

@@ -1037,25 +1037,16 @@ export class Chat {
     if (tool.status === "failed" && isDeclined(tool.output)) tool.declined = true;
   }
 
-  /** yusAgent (PR 3, étape 4) : l'après et l'avant de chaque fichier de la cellule, pour « Rejeter ». */
+  /** yusAgent (PR 3, étape 4) : l'après et l'avant de chaque fichier de la cellule, pour son diff (« See »). */
   private async yaRecordReverts(tool: Tool, all: Fragment[]): Promise<void> {
     const edits = tool.edits ?? [];
     for (const edit of edits) edit.revert = { state: "checking" };
     await this.yaReverts.record(tool.id, this.session.sessionId, edits, all);
     for (const edit of edits) {
       const status = this.yaReverts.status(tool.id, edit.path);
-      if (status?.state === "blocked") this.log.info(`chat: revert of ${edit.shown} unavailable: ${status.reason}`);
+      if (status?.state === "blocked") this.log.info(`chat: diff of ${edit.shown} unavailable: ${status.reason}`);
     }
     this.yaRefreshTool(tool);
-  }
-
-  /** yusAgent (PR 3, étape 4) : « Rejeter » la modification de `path` par la cellule `toolId`. */
-  async yaRevert(toolId: string, path: string): Promise<void> {
-    const status = await this.yaReverts.revert(toolId, path, { busy: this.busy, session: this.session.sessionId });
-    const why = status?.state === "ready" ? status.refused : status?.state === "blocked" ? status.reason : undefined;
-    this.log.info(`chat: revert ${path} (${toolId}): ${status?.state ?? "unknown"}${why ? `: ${why}` : ""}`);
-    const tool = this.yaFindTool(toolId);
-    if (tool) this.yaRefreshTool(tool);
   }
 
   /** yusAgent (PR 3, étape 4) : l'avant et l'après de la cellule dans `vscode.diff` (C9, C10). */

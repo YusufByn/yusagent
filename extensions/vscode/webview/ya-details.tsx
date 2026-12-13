@@ -1,0 +1,177 @@
+// yusAgent (YA-10, ticket 48, PR C3) : la vue Details d'un tour, dans le style de la « variante A »
+// (§13). Le gabarit de la vue Simple (une ligne de 28 px par étape, icône de 13 px, filet de 1 px,
+// point qui pulse), avec le contenu des maquettes MixedWorkingDetails et MixedDoneDetails :
+// - le code de l'étape pour titre, en mono (« $ pytest -q », « edit src/parser.py », sa première
+//   ligne utile sinon) ;
+// - à droite : la durée, « exit 1 », « +2 −1 » ; les liens « Code », « Diff », « See », « Output » ;
+// - sous la ligne, le code entier, le diff en ligne et la sortie : ouverts pendant le tour pour une
+//   erreur, une modification et la commande en cours ; fermés une fois le tour fini ;
+// - la réflexion, repliée (« Thought for 6 s ») ; la ligne de bilan du tour fini ;
+// - pas de repli (propre à Simple), et pas d'Undo sur les étapes (sur les rangées de fichier).
+// Le modèle est dans `src/ya/steps.ts`.
+import { useState, type ReactNode } from "react";
+import type { ChatEntry, DiffLine, TurnItem } from "../src/protocol";
+import { codeTitle, shortTime, turnSteps, turnSummary, type ToolStep } from "../src/ya/steps";
+import { IconExternal } from "./icons";
+import { FileRows } from "./ya-files";
+import { Clock, Detail, LinkRow, outputText, StepSymbol, type StepLink } from "./ya-steps";
+import { post } from "./vscode";
+
+type Turn = Extract<ChatEntry, { kind: "turn" }>;
+type Thought = Extract<TurnItem, { kind: "thought" }>;
+
+/**
+ * La vue Details d'un tour : la ligne des étapes, la ligne de bilan, la réponse, puis les rangées de
+ * fichier (celles de Simple, Q-C3-4). `renderItem` : un texte de l'agent, rendu par `Chat.tsx`.
+ */
+export function DetailsWork({ turn, running, renderItem }: { turn: Turn; running: boolean; renderItem: (at: number) => ReactNode }) {
+  const { steps, answer } = turnSteps(turn, { thoughts: true });
+  const summary = turnSummary(turn);
+  return (
+    <>
+      {steps.length > 0 && (
+        <ol className="ya-steps is-details">
+          {steps.map((step, index) => {
+            const seg = index < steps.length - 1 && <span className="ya-step-seg" aria-hidden="true" />;
+            if (step.kind === "tool") {
+              return <DetailsStep key={`${step.tool.id || `tool ${step.at}`}${step.part ? ` ${step.part}` : ""}`} step={step} seg={seg} live={running} />;
+            }
+            const item = turn.items[step.at];
+            if (item.kind === "thought") return <ThoughtStep key={`item ${step.at}`} thought={item} live={running && item.ms === undefined} seg={seg} />;
+            return (
+              <li key={`item ${step.at}`} className="ya-step is-text">
+                {seg}
+                {renderItem(step.at)}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {summary && (
+        <p className="ya-summary">
+          <span>{summary}</span>
+        </p>
+      )}
+      {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" ? renderItem(at) : null))}
+      {!running && <FileRows turn={turn} />}
+    </>
+  );
+}
+
+/** Le diff en ligne d'une étape : les vrais diffs du pont, fichier après fichier ; sinon celui deviné du code. */
+function diffLines(step: ToolStep): DiffLine[] {
+  const { tool, detail } = step;
+  if (detail.noChange) return [];
+  if (tool.edits?.length) return tool.edits.flatMap((edit, at): DiffLine[] => (at > 0 ? [["…", ""], ...edit.lines] : edit.lines));
+  return tool.status === "done" ? (tool.cell?.diff?.lines ?? []) : [];
+}
+
+/**
+ * Une étape en Details. Les blocs s'ouvrent seuls pendant le tour (la sortie d'une erreur ou de la
+ * commande en cours, le diff d'une modification) ; un clic sur un lien l'emporte, le tour fini compris.
+ */
+function DetailsStep({ step, seg, live }: { step: ToolStep; seg: ReactNode; live: boolean }) {
+  const { tool, state, detail } = step;
+  const [code, setCode] = useState(false);
+  const [output, setOutput] = useState<boolean>();
+  const [diff, setDiff] = useState<boolean>();
+  const out = outputText(tool.runs, tool.output);
+  const lines = diffLines(step);
+  const outputOpen = out !== "" && (output ?? (live && (state === "error" || state === "running")));
+  const diffOpen = lines.length > 0 && (diff ?? live);
+  const links: StepLink[] = [{ label: code ? "Hide code" : "Code", run: () => setCode(!code), expanded: code }];
+  if (lines.length > 0) links.push({ label: diffOpen ? "Hide diff" : "Diff", run: () => setDiff(!diffOpen), expanded: diffOpen });
+  if (detail.changes) {
+    links.push({ label: "See", run: () => (tool.edits ?? []).forEach((edit) => post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path })) });
+  }
+  if (out !== "") links.push({ label: outputOpen ? "Hide output" : "Output", run: () => setOutput(!outputOpen), expanded: outputOpen });
+  return (
+    <li className={`ya-step is-${state}`}>
+      {seg}
+      <div className="ya-step-row">
+        <span className={`ya-step-icon is-${state}`} aria-hidden="true">
+          {state === "running" ? <i className="ya-step-pulse" /> : <StepSymbol icon={step.icon} />}
+        </span>
+        {/* Contrôle de Yusuf (12/12) : les espaces sont dans le texte de la ligne, pas seulement dans sa mise en page. */}
+        <span className="ya-step-title is-code" title={tool.input}>
+          {codeTitle(tool)}
+        </span>{" "}
+        <Detail state={state} detail={detail} details />{" "}
+        <LinkRow links={links} />
+      </div>
+      {code && (
+        <div className="ya-step-code">
+          <pre>{highlight(tool.input)}</pre>
+          <OpenTab id={tool.id} part="input" />
+        </div>
+      )}
+      {diffOpen && (
+        <div className="ya-step-diff">
+          {lines.map(([sign, text], at) => (
+            <div key={at} className={sign === "+" ? "ya-diff-line is-add" : sign === "-" ? "ya-diff-line is-del" : "ya-diff-line"}>
+              <span className="ya-diff-sign">{sign === "+" ? "+" : sign === "-" ? "−" : ""}</span>
+              {sign === "…" ? "…" : text || " "}
+            </div>
+          ))}
+        </div>
+      )}
+      {outputOpen && <pre className="ya-step-output">{out}</pre>}
+    </li>
+  );
+}
+
+/** La réflexion, repliée en une ligne (Q-C3-2) : « Thinking 0:03 » pendant, « Thought for 6 s » après ; un clic l'ouvre. */
+function ThoughtStep({ thought, live, seg }: { thought: Thought; live: boolean; seg: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const text = thought.text.trim();
+  const opens = !live && text !== "";
+  return (
+    <li className="ya-step is-thought">
+      {seg}
+      <button className="ya-thought-head" type="button" aria-expanded={opens ? open : undefined} disabled={!opens} onClick={() => setOpen(!open)}>
+        {live ? (
+          <>
+            Thinking <Clock since={thought.started} />
+          </>
+        ) : thought.ms !== undefined ? (
+          `Thought for ${shortTime(thought.ms)}`
+        ) : (
+          "Thought"
+        )}
+      </button>
+      {open && opens && <div className="ya-step-thought">{text}</div>}
+    </li>
+  );
+}
+
+/** Ouvre le code d'une cellule, ou tout ce qu'elle a imprimé, dans un onglet de l'éditeur. */
+function OpenTab({ id, part }: { id: string; part: "input" | "output" }) {
+  const tip = part === "input" ? "Open the code" : "Open the output";
+  return (
+    <button className="icon-button ya-step-tab" type="button" aria-label={tip} data-tip={tip} data-tip-side="left" onClick={() => post({ type: "openCell", id, part })}>
+      <IconExternal />
+    </button>
+  );
+}
+
+/** Les chaînes, commentaires et mots-clés de Python. */
+const PY =
+  /([rRbBfFuU]{0,2}(?:'''[\s\S]*?(?:'''|$)|"""[\s\S]*?(?:"""|$)|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?))|(#[^\n]*)|\b(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b/g;
+
+/** Le code d'une cellule, coloré sans bruit : mots-clés, chaînes un ton en retrait, commentaires pâles. */
+function highlight(code: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const match of code.matchAll(PY)) {
+    const kind = match[1] !== undefined ? "py-s" : match[2] !== undefined ? "py-c" : "py-k";
+    out.push(
+      code.slice(last, match.index),
+      <span key={match.index} className={kind}>
+        {match[0]}
+      </span>,
+    );
+    last = match.index + match[0].length;
+  }
+  out.push(code.slice(last));
+  return out;
+}

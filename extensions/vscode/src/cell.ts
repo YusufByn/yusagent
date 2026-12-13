@@ -375,7 +375,9 @@ function lineDiff(a: string[], b: string[]): DiffLine[] {
 /** `name = <a string, a path>` lines, in order: a later one wins. */
 function assignments(cell: Skeleton): Map<string, string> {
   const names = new Map<string, string>();
-  for (const line of cell.code.split("\n")) {
+  // yusAgent (ticket 48, C3, Q-C3-0) : une instruction par ligne ou séparée par `;` (`p='a.py'; read(p)`) ;
+  // les chaînes sont déjà masquées (`skeleton`), un `;` dans une chaîne ne coupe pas.
+  for (const line of cell.code.split(/[\n;]/)) {
     const assign = /^\s*(\w+)\s*=(?!=)\s*(.+?)\s*$/.exec(line);
     if (!assign) continue;
     const value = literal(cell, names, assign[2]);
