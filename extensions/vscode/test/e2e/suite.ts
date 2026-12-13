@@ -1590,6 +1590,16 @@ const tests: [string, () => Promise<void>][] = [
           assert.equal(code.style["border-top-width"], "1px", `${theme} : bordure fine`);
           assert.match(code.style["font-family"], /^"?JetBrains Mono"?(,|$)/, `${theme} : code en mono`);
           await assertScaled(code.style["font-size"], 12, `${theme} : code en ligne (12 px de la maquette)`);
+          // Contrôle de Yusuf (.vsix 49096990107) : les pastilles d'une ligne touchaient celles de la suivante.
+          // Interligne des réponses à 1,6, pastille sans marge verticale (padding 0 4px).
+          const pills = await look({ selector: ".turn .md :not(pre) > code", style: ["padding-top", "padding-bottom", "padding-left", "padding-right"] });
+          assert.equal(pills.length, 2, `${theme} : deux pastilles, une par ligne`);
+          assert.deepEqual([pills[0].style["padding-top"], pills[0].style["padding-bottom"], pills[0].style["padding-left"], pills[0].style["padding-right"]], ["0px", "0px", "4px", "4px"], `${theme} : padding 0 4px`);
+          const [answer] = await look({ selector: ".turn .md", text: "test_parse_empty", style: ["line-height", "font-size"] });
+          assert.ok(Math.abs(parseFloat(answer.style["line-height"]) - 1.6 * parseFloat(answer.style["font-size"])) <= 0.1, `${theme} : interligne de 1,6 (${answer.style["line-height"]} pour ${answer.style["font-size"]})`);
+          assert.ok(pills[1].rect.top - pills[0].rect.top > 1, `${theme} : les deux pastilles sur deux lignes`);
+          assert.ok(pills[0].rect.bottom <= pills[1].rect.top, `${theme} : la pastille de la ligne 1 ne déborde pas sur la ligne 2 (bas ${pills[0].rect.bottom.toFixed(1)}, haut de la suivante ${pills[1].rect.top.toFixed(1)})`);
+          assert.ok(pills[0].rect.height <= parseFloat(answer.style["line-height"]), `${theme} : pastille de ${pills[0].rect.height.toFixed(1)} px dans une ligne de ${answer.style["line-height"]}`);
           const [bubble] = await look({ selector: ".user-message", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background", "--ya-tint"] });
           const [box] = await look({ selector: ".composer", style: ["background-color", "background-image", "border-top-width"], colors: ["--vscode-input-background"] });
           if (theme === "light") {
