@@ -712,10 +712,12 @@ kbd {
   backdrop-filter: blur(16px);
 }
 
-/* Ticket 48 (PR C, C1) : la ligne des étapes, vue Simple (MixedWorking : `.stop`, `.seg`, `.node`,
-   `.dm`, `.tt`, `.mt`, `.lk`). Jetons : `--line` → `--ya-line-strong`, `--border` → `--ya-line`,
-   `--red-ring` → `--ya-error`, `--red` → `--ya-error-text`, `--green` → `--ya-done-text`, couleur
-   d'état → `--ya-st` (§11.7). */
+/* Ticket 48 (PR C, C1) : la ligne des étapes, vue Simple, « variante A » validée par Yusuf le 13/12
+   (référence `docs/design/etapes-variantes-*.html`, panneau du milieu, non suivie ; écart à
+   MixedWorking, §11.12) : une ligne par étape de 28 px de la maquette (icône, titre, détail, liens à
+   droite), un filet de 1 px d'une icône à l'autre. Jetons : `--ink2` → `--ya-text-2`, `--faint` →
+   `--ya-faint`, `--hair` → `--ya-hair`, `--red-ring` → `--ya-error`, `--red` → `--ya-error-text`,
+   `--green` → `--ya-done-text`, couleur d'état → `--ya-st`. */
 .ya-steps {
   margin: 20px 0;
   padding: 0;
@@ -724,157 +726,101 @@ kbd {
 
 .ya-step {
   position: relative;
-  padding: 0 0 20px calc(var(--ya-u) * 34);
 }
 
-.ya-step:last-child {
-  padding-bottom: 0;
-}
-
-/* Centré sous le symbole (18 px de la maquette, à l'échelle du texte) : son milieu moins 1 px. */
+/* Le filet : du milieu de l'icône de l'étape (14 px de la maquette sous le haut de sa ligne) au milieu
+   de la suivante, la hauteur de l'étape ; centré sous l'icône de 13 px. */
 .ya-step-seg {
   position: absolute;
-  top: calc(2px + var(--ya-u) * 18);
-  bottom: 0;
-  left: calc(var(--ya-u) * 9 - 1px);
-  width: 2px;
-  border-radius: 1px;
-  background: var(--ya-line-strong);
+  top: calc(var(--ya-u) * 14);
+  left: calc(var(--ya-u) * 6.5 - 0.5px);
+  width: 1px;
+  height: 100%;
+  background: var(--ya-hair);
 }
 
-/* Vers l'étape en cours : des pointillés de 5 px à la couleur d'état, qui descendent. */
-.ya-step-seg.is-live {
-  background: repeating-linear-gradient(to bottom, var(--ya-st) 0 5px, transparent 5px 10px);
-  background-size: 2px 10px;
-  animation: ya-step-flow 0.6s linear infinite;
-}
-
-@keyframes ya-step-flow {
-  to {
-    background-position: 0 10px;
-  }
-}
-
-.ya-step-node {
-  position: absolute;
-  top: 2px;
-  left: 0;
+.ya-step-row {
   display: flex;
   align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: calc(var(--ya-u) * 28);
+  font-size: calc(var(--ya-u) * 13);
+  line-height: 1.35;
+}
+
+/* L'icône seule, sans rond ni fond plein ; le fond du panneau autour d'elle coupe le filet. */
+.ya-step-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
   justify-content: center;
-  box-sizing: border-box;
-  width: calc(var(--ya-u) * 18);
-  height: calc(var(--ya-u) * 18);
-  border: 1px solid var(--ya-line-strong);
-  border-radius: 50%;
-  color: var(--ya-muted);
+  width: calc(var(--ya-u) * 13);
+  height: calc(var(--ya-u) * 13);
+  color: var(--ya-faint);
   background: var(--ya-bg);
+  box-shadow: 0 0 0 3px var(--ya-bg);
 }
 
-.ya-step-node svg {
-  width: calc(var(--ya-u) * 11);
-  height: calc(var(--ya-u) * 11);
+.ya-step-icon svg {
+  width: calc(var(--ya-u) * 13);
+  height: calc(var(--ya-u) * 13);
 }
 
-.ya-step-node.is-done {
-  border-color: var(--ya-ink);
-  color: var(--ya-on-ink);
-  background: var(--ya-ink);
+.ya-step-icon.is-error {
+  color: var(--ya-error);
 }
 
-.ya-step-node.is-error {
-  border: 2px solid var(--ya-error);
-  color: var(--ya-error-text);
+.ya-step-icon.is-waiting {
+  color: var(--ya-wait-text);
 }
 
-.ya-step-node.is-waiting {
-  border-color: var(--ya-st);
-  color: var(--ya-st-text);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--ya-st) 14%, transparent),
-    0 0 16px color-mix(in srgb, var(--ya-st) 35%, transparent);
-}
-
-/* Le carré de 26 px de la maquette, centré sur le symbole de 18 px, à l'échelle du texte. */
-.ya-step-node.is-running {
-  top: calc(2px - var(--ya-u) * 4);
-  left: calc(var(--ya-u) * -4);
-  width: calc(var(--ya-u) * 26);
-  height: calc(var(--ya-u) * 26);
-  border: 1px solid var(--ya-st);
-  border-radius: 8px;
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--ya-st) 12%, transparent),
-    0 0 18px color-mix(in srgb, var(--ya-st) 35%, transparent);
-}
-
-/* La matrice de 3 × 3 points de l'étape en cours : un point s'allume après l'autre, en tournant. */
-.ya-step-matrix {
-  display: grid;
-  grid-template-columns: repeat(3, 3px);
-  gap: 2px;
-}
-
-.ya-step-matrix i {
-  width: 3px;
-  height: 3px;
+/* L'étape en cours : un point de 7 px à la couleur d'état, son halo qui pulse. */
+.ya-step-pulse {
+  display: block;
+  width: calc(var(--ya-u) * 7);
+  height: calc(var(--ya-u) * 7);
   border-radius: 50%;
   background: var(--ya-st);
-  opacity: 0.18;
-  animation: ya-step-dot 1.2s linear infinite;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ya-st) 18%, transparent);
+  animation: ya-step-pulse 1.2s ease-in-out infinite;
 }
 
-.ya-step-matrix i:nth-child(1) { animation-delay: 0s; }
-.ya-step-matrix i:nth-child(2) { animation-delay: 0.15s; }
-.ya-step-matrix i:nth-child(3) { animation-delay: 0.3s; }
-.ya-step-matrix i:nth-child(6) { animation-delay: 0.45s; }
-.ya-step-matrix i:nth-child(9) { animation-delay: 0.6s; }
-.ya-step-matrix i:nth-child(8) { animation-delay: 0.75s; }
-.ya-step-matrix i:nth-child(7) { animation-delay: 0.9s; }
-.ya-step-matrix i:nth-child(4) { animation-delay: 1.05s; }
-
-.ya-step-matrix i:nth-child(5) {
-  opacity: 0.12;
-  animation: none;
-}
-
-@keyframes ya-step-dot {
-  0% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-  35%,
-  100% {
-    opacity: 0.18;
-    transform: scale(1);
+@keyframes ya-step-pulse {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ya-st) 6%, transparent);
   }
 }
 
+/* Le titre se coupe d'une ellipse avant le détail quand la place manque. */
 .ya-step-title {
-  font-size: calc(var(--ya-u) * 14.5);
-  font-weight: 500;
-  line-height: 1.35;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ya-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ya-step.is-running .ya-step-title {
   color: var(--ya-text);
-  overflow-wrap: anywhere;
 }
 
 .ya-step-detail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 8px;
-  margin-top: 2px;
-  font-size: calc(var(--ya-u) * 12.5);
-  line-height: 1.4;
-  color: var(--ya-muted);
+  flex: none;
+  color: var(--ya-faint);
+  font-size: calc(var(--ya-u) * 12);
+  white-space: nowrap;
 }
 
-.ya-step-detail:empty {
-  display: none;
+.ya-step.is-error .ya-step-detail {
+  color: var(--ya-error-text);
+  font-weight: 500;
 }
 
-.ya-step-detail.is-waiting {
-  color: var(--ya-st-text);
+.ya-step.is-waiting .ya-step-detail {
+  color: var(--ya-wait-text);
 }
 
 .ya-step-detail .add {
@@ -882,25 +828,37 @@ kbd {
   font-weight: 600;
 }
 
-.ya-step-detail .del,
-.ya-step-error {
+.ya-step-detail .del {
   color: var(--ya-error-text);
   font-weight: 600;
 }
 
-.ya-step-bar {
-  color: var(--ya-line-strong);
+/* Les liens, à droite, jamais à la ligne. */
+.ya-step-links {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.ya-step-link,
+.ya-step-undone {
+  padding: 0;
+  border: 0;
+  color: var(--ya-faint);
+  background: transparent;
+  font: inherit;
+  font-size: calc(var(--ya-u) * 12);
+  font-weight: 500;
 }
 
 .ya-step-link {
-  padding: 0;
-  border: 0;
-  color: var(--ya-st-text);
-  background: transparent;
-  font: inherit;
-  font-size: calc(var(--ya-u) * 12.5);
-  font-weight: 500;
   cursor: pointer;
+}
+
+.ya-step.is-running .ya-step-link {
+  color: var(--ya-st-text);
 }
 
 .ya-step-link:hover {
@@ -912,9 +870,10 @@ kbd {
   outline-offset: 2px;
 }
 
+/* La sortie, sous la ligne, alignée sur le titre. */
 .ya-step-output {
   max-height: 240px;
-  margin: 7px 0 0;
+  margin: 2px 0 8px calc(var(--ya-u) * 13 + 8px);
   padding: 7px 10px;
   overflow: auto;
   border: 1px solid var(--ya-line);
@@ -928,14 +887,18 @@ kbd {
   overflow-wrap: anywhere;
 }
 
-/* Contrôle de Yusuf (.vsix 49096990107) : l'interligne des réponses, 1,6 comme dans la maquette
-   (MixedDone) ; avec l'interligne par défaut (≈ 18 px), les pastilles de code en ligne d'une ligne
-   touchaient celles de la suivante. */
+/* Contrôle de Yusuf (.vsix 49096990107) : l'interligne des réponses, 1,65 comme dans MixedDone ;
+   avec l'interligne par défaut (≈ 18 px), les pastilles de code en ligne d'une ligne touchaient
+   celles de la suivante. */
 .md {
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
-/* Un texte de l'agent entre deux étapes, sans symbole (Q-C1). */
+/* Un texte de l'agent entre deux étapes, sans icône (Q-C1), aligné sur les titres. */
+.ya-step.is-text {
+  padding: 5px 0 5px calc(var(--ya-u) * 13 + 8px);
+}
+
 .ya-step.is-text .md {
   font-size: calc(var(--ya-u) * 13.5);
   line-height: 1.5;
@@ -951,8 +914,7 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ya-step-seg.is-live,
-  .ya-step-matrix i {
+  .ya-step-pulse {
     animation: none;
   }
 }

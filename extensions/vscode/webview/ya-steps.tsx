@@ -1,17 +1,17 @@
-// yusAgent (YA-10, ticket 48, PR C, C1) : la ligne des étapes de la vue Simple (maquettes
-// MixedWorking, MixedPermission : `.stop`, `.seg`, `.node`). Une étape par cellule, reliées par un
-// segment plein entre étapes finies, en pointillés jusqu'à l'étape en cours ; un texte de l'agent
-// entre deux cellules est une étape sans symbole (Q-C1). Le modèle est dans `src/ya/steps.ts`.
+// yusAgent (YA-10, ticket 48, PR C, C1) : la ligne des étapes de la vue Simple, « variante A »
+// validée par Yusuf le 13/12 (écart à MixedWorking, §11.12) : une ligne par étape (icône, titre,
+// détail, liens à droite), reliées par un filet de 1 px ; l'étape en cours a un point qui pulse. Un
+// texte de l'agent entre deux cellules est une étape sans icône (Q-C1). Le modèle est dans
+// `src/ya/steps.ts`.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { BashRun } from "../src/protocol";
-import { shortTime, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
+import { detailText, stepLinks, type Step, type StepDetail, type StepIcon, type ToolStep } from "../src/ya/steps";
 import { clock } from "../src/ya/turn-state";
-import { SEP } from "./ya-cells";
 import { post } from "./vscode";
 
-/** Les symboles de 11 px des maquettes (œil, terminal, crayon, accolades) ; les autres, dérivés (Q7). */
+/** Les icônes de 13 px (variante A ; tracés des maquettes (œil, terminal, crayon, accolades) ; les autres, dérivés (Q7). */
 function StepSymbol({ icon }: { icon: StepIcon }) {
-  const props = { width: 11, height: 11, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  const props = { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (icon) {
     case "read":
       return (
@@ -66,38 +66,22 @@ function StepSymbol({ icon }: { icon: StepIcon }) {
   }
 }
 
-/** L'étape en cours : une matrice de 3 × 3 points qui tourne (`.dm` des maquettes). */
-function Matrix() {
-  return (
-    <span className="ya-step-matrix" aria-hidden="true">
-      {Array.from({ length: 9 }, (_, at) => (
-        <i key={at} />
-      ))}
-    </span>
-  );
-}
-
-/** « 0:14 so far », qui avance chaque seconde. */
-function SoFar({ since }: { since: number }) {
+/** La durée de l'étape en cours (« 0:14 »), qui avance chaque seconde. */
+function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  return <>{clock(now - since)} so far</>;
-}
-
-/** Une étape en cours ou en attente vient après ce segment : il passe en pointillés. */
-function current(step: Step | undefined): boolean {
-  return step?.kind === "tool" && (step.state === "running" || step.state === "waiting");
+  return <>{clock(now - since)}</>;
 }
 
 export function StepLine({ steps, renderItem }: { steps: Step[]; renderItem: (at: number) => ReactNode }) {
   return (
     <ol className="ya-steps">
       {steps.map((step, index) => {
-        const last = index === steps.length - 1;
-        const seg = !last && <span className={current(steps[index + 1]) ? "ya-step-seg is-live" : "ya-step-seg"} aria-hidden="true" />;
+        // Le filet, d'une icône à la suivante : aucun sous la dernière étape.
+        const seg = index < steps.length - 1 && <span className="ya-step-seg" aria-hidden="true" />;
         if (step.kind === "item") {
           return (
             <li key={`item ${step.at}`} className="ya-step is-text">
@@ -118,11 +102,14 @@ function ToolStepView({ step, seg }: { step: ToolStep; seg: ReactNode }) {
   return (
     <li className={`ya-step is-${state}`}>
       {seg}
-      <span className={`ya-step-node is-${state}`} aria-hidden="true">
-        {state === "running" ? <Matrix /> : <StepSymbol icon={step.icon} />}
-      </span>
-      <div className="ya-step-title">{step.title}</div>
-      <Detail step={step} detail={detail} open={open} onOutput={() => setOpen(!open)} />
+      <div className="ya-step-row">
+        <span className={`ya-step-icon is-${state}`} aria-hidden="true">
+          {state === "running" ? <i className="ya-step-pulse" /> : <StepSymbol icon={step.icon} />}
+        </span>
+        <span className="ya-step-title">{step.title}</span>
+        <Detail state={state} detail={detail} />
+        <Links step={step} open={open} onOutput={() => setOpen(!open)} />
+      </div>
       {open && detail.output && <pre className="ya-step-output">{outputText(tool.runs, tool.output)}</pre>}
     </li>
   );
@@ -135,81 +122,58 @@ function outputText(runs: BashRun[] | undefined, output: string | undefined): st
   return parts.join("\n\n");
 }
 
-function Detail({ step, detail, open, onOutput }: { step: ToolStep; detail: StepDetail; open: boolean; onOutput: () => void }) {
-  const { state, tool } = step;
-  if (state === "running") return <div className="ya-step-detail">{detail.since !== undefined && <SoFar since={detail.since} />}</div>;
-  if (state === "waiting") return <div className="ya-step-detail is-waiting">Waiting for you</div>;
-  if (state === "declined" || state === "unrun" || state === "stopped") {
-    return <div className="ya-step-detail">{state === "declined" ? "Declined" : state === "unrun" ? "Not run" : "Stopped"}</div>;
-  }
-  const head: ReactNode[] = [];
-  if (detail.range) head.push(`Lines ${detail.range[0]} to ${detail.range[1]}`);
-  if (detail.error) head.push(<span className="ya-step-error">Ended with an error</span>);
-  if (detail.lines) {
-    head.push(
-      <span>
-        <span className="add">+{detail.lines.added}</span>
-        {!detail.lines.created && (
-          <>
-            {" "}
-            <span className="del">−{detail.lines.removed}</span>
-          </>
-        )}{" "}
-        lines
-      </span>,
-    );
-  }
-  if (detail.ms !== undefined) head.push(shortTime(detail.ms));
-  const edits = tool.edits ?? [];
-  const links: ReactNode[] = [];
-  if (detail.changes) {
-    links.push(
-      <button className="ya-step-link" type="button" onClick={() => edits.forEach((edit) => post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path }))}>
-        See changes
-      </button>,
-    );
-  }
-  if (detail.undo) {
-    links.push(
-      <button className="ya-step-link" type="button" onClick={() => edits.forEach((edit) => post({ type: "yaRevert", toolId: tool.id, path: edit.path }))}>
-        Undo
-      </button>,
-    );
-  }
-  if (detail.undone) links.push(<span className="ya-step-undone">Undone</span>);
-  if (detail.output) {
-    links.push(
-      <button className="ya-step-link" type="button" aria-expanded={open} onClick={onOutput}>
-        {open ? "Hide output" : "Show output"}
-      </button>,
-    );
-  }
+function Detail({ state, detail }: { state: ToolStep["state"]; detail: StepDetail }) {
+  if (state === "running") return <span className="ya-step-detail">{detail.since !== undefined && <Clock since={detail.since} />}</span>;
+  const text = detailText(detail, state);
+  if (!text) return null;
+  if (!detail.lines || detail.error) return <span className="ya-step-detail">{text}</span>;
+  // « +2 −1 » : l'ajout en vert, le retrait en rouge (couleurs de C1), les autres parties autour.
+  const lines = `+${detail.lines.added}${detail.lines.created ? "" : ` −${detail.lines.removed}`}`;
+  const [before, after] = text.split(lines);
   return (
-    <div className="ya-step-detail">
-      {head.length > 0 && (
-        <span className="ya-step-head">
-          {head.map((part, at) => (
-            <Fragment key={at}>
-              {at > 0 && <span className="sep">{SEP}</span>}
-              {part}
-            </Fragment>
-          ))}
-        </span>
-      )}
-      {head.length > 0 && links.length > 0 && (
+    <span className="ya-step-detail">
+      {before}
+      <span className="add">+{detail.lines.added}</span>
+      {!detail.lines.created && (
         <>
           {" "}
-          <span className="ya-step-bar" aria-hidden="true">
-            |
-          </span>{" "}
+          <span className="del">−{detail.lines.removed}</span>
         </>
       )}
-      {links.map((link, at) => (
-        <Fragment key={at}>
-          {at > 0 && " "}
-          {link}
-        </Fragment>
-      ))}
-    </div>
+      {after}
+    </span>
+  );
+}
+
+/** Les liens courts, à droite ; jamais à la ligne. Un espace entre eux, pour le texte de la ligne. */
+function Links({ step, open, onOutput }: { step: ToolStep; open: boolean; onOutput: () => void }) {
+  const { tool, detail } = step;
+  const edits = tool.edits ?? [];
+  const labels = stepLinks(detail, open);
+  if (labels.length === 0) return null;
+  const action: Record<string, (() => void) | undefined> = {
+    See: () => edits.forEach((edit) => post({ type: "yaOpenDiff", toolId: tool.id, path: edit.path })),
+    Undo: () => edits.forEach((edit) => post({ type: "yaRevert", toolId: tool.id, path: edit.path })),
+    Output: onOutput,
+    Hide: onOutput,
+  };
+  return (
+    <span className="ya-step-links">
+      {labels.map((label, at) => {
+        const run = action[label];
+        return (
+          <Fragment key={label}>
+            {at > 0 && " "}
+            {run ? (
+              <button className="ya-step-link" type="button" aria-expanded={label === "Output" || label === "Hide" ? open : undefined} onClick={run}>
+                {label}
+              </button>
+            ) : (
+              <span className="ya-step-undone">{label}</span>
+            )}
+          </Fragment>
+        );
+      })}
+    </span>
   );
 }

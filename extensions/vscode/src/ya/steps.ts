@@ -208,21 +208,31 @@ export function turnSteps(turn: Turn): { steps: Step[]; answer: number } {
   return { steps, answer: last + 1 };
 }
 
-/** Variante A (13/12) : les liens courts d'une étape (rouge d'abord : pas encore codé). */
-export function stepLinks(detail: StepDetail, open = false): string[] {
-  void detail;
-  void open;
-  return [];
+/**
+ * Variante A (13/12) : le détail d'une étape, court et en minuscules, juste après le titre :
+ * « lines 30 to 60 », « error · 2 s », « +2 −1 », « 2 s » ; « waiting for you », « declined »,
+ * « not run », « stopped ». L'étape en cours écrit sa durée, qui change chaque seconde (la ligne).
+ */
+export function detailText(detail: StepDetail, state: StepState = "done"): string {
+  if (state === "running") return "";
+  if (state === "waiting") return "waiting for you";
+  if (state === "declined") return "declined";
+  if (state === "unrun") return "not run";
+  if (state === "stopped") return "stopped";
+  const head: string[] = [];
+  if (detail.range) head.push(`lines ${detail.range[0]} to ${detail.range[1]}`);
+  if (detail.error) head.push("error");
+  if (detail.lines) head.push(`+${detail.lines.added}${detail.lines.created ? "" : ` −${detail.lines.removed}`}`);
+  if (detail.ms !== undefined) head.push(shortTime(detail.ms));
+  return head.join(" · ");
 }
 
-/** Le texte brut d'un détail, tel que la ligne l'écrit (sans « 0:14 so far », qui change chaque seconde). */
-export function detailText(detail: StepDetail, state: StepState = "done"): string {
-  void state;
-  const head: string[] = [];
-  if (detail.range) head.push(`Lines ${detail.range[0]} to ${detail.range[1]}`);
-  if (detail.error) head.push("Ended with an error");
-  if (detail.lines) head.push(`+${detail.lines.added}${detail.lines.created ? "" : ` −${detail.lines.removed}`} lines`);
-  if (detail.ms !== undefined) head.push(shortTime(detail.ms));
-  const links = [detail.changes && "See changes", detail.undo && "Undo", detail.undone && "Undone", detail.output && "Show output"].filter(Boolean);
-  return [head.join(" · "), links.join(" ")].filter(Boolean).join(" | ");
+/** Variante A (13/12) : les liens courts d'une étape, à droite : « See », « Undo » puis « Undone », « Output » ou « Hide ». */
+export function stepLinks(detail: StepDetail, open = false): string[] {
+  const links: string[] = [];
+  if (detail.changes) links.push("See");
+  if (detail.undone) links.push("Undone");
+  else if (detail.undo) links.push("Undo");
+  if (detail.output) links.push(open ? "Hide" : "Output");
+  return links;
 }

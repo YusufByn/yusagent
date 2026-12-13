@@ -38,6 +38,8 @@ body {
   --ya-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
   --ya-text: var(--vscode-foreground);
   --ya-muted: var(--vscode-descriptionForeground, color-mix(in srgb, var(--ya-text) 62%, transparent));
+  /* Ticket 48 (PR C1, variante A) : le `--ink2` des maquettes, le texte un peu adouci (titres d'étape). */
+  --ya-text-2: color-mix(in srgb, var(--ya-text) 86%, transparent);
   --ya-faint: color-mix(in srgb, var(--ya-text) 46%, transparent);
   --ya-focus: var(--vscode-focusBorder);
   /* Dérivés : voiles du texte sur le fond. */
