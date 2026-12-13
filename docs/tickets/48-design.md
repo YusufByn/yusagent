@@ -1379,3 +1379,49 @@ PR logo, PR E (rejeu d'un tour arrêté), PR D (`_meta.usage`), réflexion visib
 - `webview/ya-logo.tsx` : `Logo({ size })` reconstruit le dégradé dans `<defs>` et préfixe son id par `useId`.
 - En-tête (`webview/Status.tsx`) : `.ya-brand` (logo puis nom, écart `calc(var(--ya-u) * 8)`) à la place de `HeadOrb`.
 - Icônes : un petit jour sépare l'anneau de l'orbe (l'anneau est masqué par un disque de rayon 33 autour de l'orbe de rayon 27). Rendu comparé dans Chrome, à la façon de VS Code (masque pour le conteneur, image pour la commande) : sans ce jour, l'orbe et l'anneau se confondent à 16 px. Trait de l'anneau : 6,5 unités du logo, soit 1,5 px à 24 px et 1 px à 16 px.
+
+### 17.5 Contrôle de Yusuf (13/12)
+
+En-tête, logo fixe, panneau étroit et icônes : conformes en sombre et en clair (.vsix du run 49139770364). Les 17 checks requis sont verts sur `83eebde3f`.
+
+### 17.6 Note pour la PR « finitions »
+
+- **« 0 steps »** dans le bloc d'état, pour un tour sans étape (relance automatique après une commande d'arrière-plan) : ne rien afficher dans ce cas. La ligne vient de `stepsLine` (`extensions/vscode/src/ya/turn-state.ts:76-80`), reprise par Done, Stopped et Failed (`:100-106`).
+
+## 18. PR logo, ajout : logo animé selon l'état (demande de Yusuf du 13/12)
+
+Référence : `docs/design/logo/animations.html`, le prototype de Yusuf (mêmes formes et couleurs que `logo.svg`), commité avec la PR. Les animations CSS sont reprises de ce prototype et affinées.
+
+### 18.1 Constat
+
+- **Ligne « Working »** (`extensions/vscode/webview/Chat.tsx:281-287`) : elle s'affiche en fin de tour, seulement pendant une pause (`working = running && !busy`, `:240-251`). Une pause, c'est le modèle qui écrit une cellule, sans réflexion, sans cellule en cours ni texte qui arrive. Son orbe `Orb` (`:369-385`) dessine le bouche-trou `ThinkingOrb` (`webview/ya-orb.tsx`), un `span.orb` vide. Après le tour, rien ne reste : la ligne disparaît.
+- **États connus de l'extension**, par tour (`src/protocol.ts:367`) : `running`, `done`, `cancelled`, `failed`. Pendant le tour, le dernier élément dit ce qui se passe :
+  - réflexion en cours : un `thought` sans durée (`ms === undefined`). La réflexion est donc distinguée d'une étape, **seulement si le fournisseur envoie du texte de réflexion** ;
+  - étape : une cellule `running` (ou `pending`, en attente d'accord) ;
+  - réponse en cours : un `text` qui grandit ; compaction en cours ;
+  - pause : rien de tout cela.
+- **Conversation vide** : `Transcript` (`Chat.tsx:111-185`) n'affiche rien quand `chat.entries` est vide ; seule l'invite de la saisie parle.
+- **Animation réduite** : la webview suit le réglage du système (`prefers-reduced-motion`), que la CI ne peut pas basculer pendant les tests e2e.
+
+### 18.2 Plan
+
+- `Logo({ size, state })` : sans `state`, logo fixe (en-tête, inchangé). Avec `state`, les formes sont regroupées comme dans le prototype : le corps (anneau, orbe, reflet, yeux, joues, lune verte), la lune bleue, les étoiles. Ces groupes portent des classes d'animation. Les formes et couleurs restent celles de `ya-logo.json`. Seule la goutte (Oups) vient du prototype.
+- **Dans le fil** : le logo ouvre la réponse de l'agent, dans une rangée à lui, juste sous le message de l'utilisateur, à 18 px de la maquette (`--ya-u`), donc en logo simple (README : sous 20 px). Il reste après le tour, à côté de la réponse. La ligne « Working » garde son texte et perd son orbe ; `ya-orb.tsx` est retiré.
+- **États** (classe `is-<état>` sur le logo) :
+  - `is-think` : réflexion en cours (dernier élément : `thought` sans durée) ;
+  - `is-work` : tout le reste du tour en cours (étape, attente d'accord, pause, réponse qui s'écrit, compaction) ;
+  - `is-wink` : tour fini (`done`) vu en direct, une fois (0,9 s), puis `is-still` ;
+  - `is-oops` : tour en échec vu en direct, une fois (1,6 s), puis `is-still` ;
+  - `is-stopped` : tour arrêté, yeux fermés, fixe ;
+  - `is-still` : immobile, yeux ouverts (tour fini chargé de l'historique, ou après le clin d'œil ou l'oups).
+- **Une seule lecture** : clin d'œil et oups ne jouent qu'au passage de `running` à `done` ou `failed` sous les yeux de l'utilisateur. Un minuteur de la durée de l'animation fait ensuite passer le logo à `is-still`, y compris quand l'animation est coupée. Un tour rechargé, ou une bascule Simple / Details, ne les rejoue pas.
+- **Conversation vide** : le logo complet au centre du chat, à 72 px de la maquette. `is-hello` à l'apparition (1,3 s : il se penche, la lune verte fait signe), puis `is-idle` (clignement de temps en temps, étoiles lentes). Pas de texte. Il disparaît au premier message.
+- **Animation réduite** : aucune animation (`animation: none` sur tout le logo). Logo fixe, yeux ouverts ; yeux fermés pour Arrêté (une transformation fixe, pas une animation).
+- **Réflexion à 18 px** : la bulle « … » du prototype ferait environ 5 × 3 px, avec des points de 0,6 px : illisible. **Variante proposée** : les yeux montent dans le logo, et trois points animés suivent le logo, en texte, à la couleur discrète du fil. La bulle reste dans le dessin pour les grandes tailles.
+- **Tests rouges** :
+  - e2e (agent factice), une classe d'état par situation : `travaille` (étape), un nouveau scénario `réfléchit` (réflexion qui dure), `bonjour` (clin d'œil puis immobile), `échoue` (oups puis immobile), Stop (arrêté) ;
+  - une seule lecture : `animation-iteration-count` à 1 ; le logo est immobile après coup, et le reste après une bascule Simple / Details et un second tour ;
+  - conversation vide : logo de 72 px au centre, salut puis attente, et disparition au premier message ;
+  - en-tête : toujours fixe ;
+  - animation réduite : test unitaire sur la feuille de style (bloc `prefers-reduced-motion` : `animation: none` sur le logo ; yeux fermés d'Arrêté hors animation), faute de pouvoir basculer le réglage en e2e.
+- Préfixe de prompt : aucun impact.
