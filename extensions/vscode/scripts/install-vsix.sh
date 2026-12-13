@@ -29,7 +29,7 @@ echo "sha256 : $(shasum -a 256 "$VSIX" | cut -d' ' -f1)"
 FILES=$(unzip -Z1 "$VSIX" | sort)
 echo "contenu :"
 echo "$FILES" | sed 's/^/  /'
-UNEXPECTED=$(echo "$FILES" | grep -v -x -E '\[Content_Types\]\.xml|extension\.vsixmanifest|extension/package\.json|extension/readme\.md|extension/README\.md|extension/LICENSE(\.txt)?|extension/dist/extension\.js|extension/dist/webview/main\.js|extension/dist/webview/main\.css|extension/media/icon\.svg|extension/dist/webview/(inter|geist|jetbrains-mono)-latin-wght\.woff2|extension/media/fonts/(Inter|Geist|JetBrainsMono)-OFL\.txt' || true)
+UNEXPECTED=$(echo "$FILES" | grep -v -x -E '\[Content_Types\]\.xml|extension\.vsixmanifest|extension/package\.json|extension/readme\.md|extension/README\.md|extension/LICENSE(\.txt)?|extension/dist/extension\.js|extension/dist/webview/main\.js|extension/dist/webview/main\.css|extension/media/icon(-light|-dark)?\.svg|extension/dist/webview/(inter|geist|jetbrains-mono)-latin-wght\.woff2|extension/media/fonts/(Inter|Geist|JetBrainsMono)-OFL\.txt' || true)
 [ -z "$UNEXPECTED" ] || { echo "ÉCHEC : fichiers inattendus :" >&2; echo "$UNEXPECTED" >&2; exit 1; }
 CSS=$(unzip -p "$VSIX" extension/dist/webview/main.css | shasum -a 256 | cut -d' ' -f1)
 echo "sha256 de main.css dans le .vsix : $CSS"
