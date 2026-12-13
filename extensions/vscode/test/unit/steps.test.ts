@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
 import { detailText, program, readRange, shortTime, stepDetail, stepState, stepTitle, turnSteps } from "../../src/ya/steps";
+import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
 type Tool = Extract<TurnItem, { kind: "tool" }>;
@@ -21,6 +22,33 @@ test("program : le programme d'une commande, sans préfixe ni chemin", () => {
   assert.equal(program("uv run ruff check"), "ruff");
   assert.equal(program("/usr/local/bin/npm install --save-dev vitest"), "npm");
   assert.equal(program("sudo apt-get update"), "apt-get");
+});
+
+test("program : contrôle de Yusuf du 13/12, point 5 : dernier segment hors mise en place, premier programme d'un pipe, interpréteur suivi d'un fichier", () => {
+  assert.equal(program("sleep 8; python3 test_calc.py"), "test_calc.py", "la cellule de Yusuf : sleep sauté, le fichier lancé par python3");
+  assert.equal(program("cd x && pytest -q; echo done"), "pytest", "cd et echo sautés");
+  assert.equal(program("pytest | tail -5"), "pytest", "pipe : le premier programme");
+  assert.equal(program("make build\nmake test"), "make", "retour à la ligne : le dernier segment");
+  assert.equal(program("npm ci && npm test"), "npm");
+  assert.equal(program("sleep 3"), "sleep", "rien que de la mise en place : le premier segment");
+  assert.equal(program("export A=1; source env.sh"), "export", "rien que de la mise en place : le premier segment");
+  assert.equal(program("bash scripts/run.sh"), "run.sh", "interpréteur suivi d'un fichier : le fichier, sans chemin");
+  assert.equal(program("node dist/server.js --port 3000"), "server.js");
+  assert.equal(program("ruby tools/gen.rb"), "gen.rb");
+  assert.equal(program("sh ./build.sh"), "build.sh");
+  assert.equal(program("deno run main.ts"), "main.ts");
+  assert.equal(program("bun scripts/seed.ts"), "seed.ts");
+  assert.equal(program("python3 -c 'print(1)'"), "python3", "première option : l'interpréteur");
+  assert.equal(program("node -e 'console.log(1)'"), "node", "première option : l'interpréteur");
+  assert.equal(program("python -m pytest -q"), "pytest", "python -m reste le module");
+});
+
+test("stepTitle : contrôle de Yusuf du 13/12, point 5 : cat calc.py puis sleep 8; python3 test_calc.py donne « Ran test_calc.py »", () => {
+  const runs = [
+    { command: "cat calc.py", exitCode: 0, output: "def add(a, b): ...\n", durationMs: 10 },
+    { command: "sleep 8; python3 test_calc.py", exitCode: 0, output: "ok\n", durationMs: 8100 },
+  ];
+  assert.equal(stepTitle(tool({ cell: cellOfRuns({ kind: "python", files: [] }, runs), runs }), "done"), "Ran test_calc.py");
 });
 
 test("stepState : finie, erreur (levée ou code de sortie), en cours, en attente, refusée, jamais lancée, arrêtée", () => {

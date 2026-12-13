@@ -119,7 +119,19 @@ test("cellOfRuns : l'en-tête montre la commande sortie en erreur (contrôle de 
     { command: "false", exitCode: 1, output: "" },
   ];
   assert.equal(cellOfRuns({ kind: "shell", files: [] }, runs).command, "false");
-  assert.equal(cellOfRuns({ kind: "shell", files: [] }, [runs[0]]).command, "ls", "aucune en erreur : la première");
+  assert.equal(cellOfRuns({ kind: "shell", files: [] }, [runs[0]]).command, "ls", "un seul run");
+});
+
+test("cellOfRuns : contrôle de Yusuf du 13/12, point 5 : aucun run en erreur, le dernier, commande entière ; un run en erreur au milieu reste retenu", () => {
+  const ok = (command: string) => ({ command, exitCode: 0, output: "" });
+  assert.equal(cellOfRuns({ kind: "shell", files: [] }, [ok("cat calc.py"), ok("sleep 8; python3 test_calc.py")]).command, "sleep 8; python3 test_calc.py");
+  assert.equal(cellOfRuns({ kind: "shell", files: [] }, [ok("make build\nmake test")]).command, "make build\nmake test", "plusieurs lignes : la commande entière");
+  assert.equal(cellOfRuns({ kind: "shell", files: [] }, [ok("ls"), { command: "pytest", exitCode: 1, output: "" }, ok("cat log")]).command, "pytest");
+});
+
+test("readCell : contrôle de Yusuf du 13/12, point 5 : avant les runs, la dernière commande de la cellule, entière", () => {
+  assert.equal(readCell("await bash('cat calc.py')\nawait bash('sleep 8; python3 test_calc.py')").command, "sleep 8; python3 test_calc.py");
+  assert.equal(readCell("await bash('pytest -q')\nawait bash('ls')").command, "ls", "même une recherche, comme après les runs");
 });
 
 test("ticket 48 : une cellule bash() se titre « Ran <commande> », même ls, rg ou find (Q3, contrôle de Yusuf du 12/12)", () => {

@@ -1617,6 +1617,35 @@ const tests: [string, () => Promise<void>][] = [
       }
     },
   ],
+  [
+    "ticket 48 (PR C1, contrôle de Yusuf du 13/12, point 4) : saisie compacte, deux lignes, l'invite sur la première ligne de la zone, en sombre puis en clair",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        for (const [name, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [input] = await look({ selector: ".composer-input", style: ["line-height", "padding-top", "padding-bottom", "font-size", "font-family"] });
+          const [invite] = await look({ selector: ".composer-placeholder", style: ["position", "padding-top", "font-size", "font-family", "pointer-events"] });
+          assert.equal(invite.content, "Ask yusAgent", `${theme} : l'invite`);
+          assert.ok(Math.abs(invite.rect.top - input.rect.top) <= 1, `${theme} : invite en haut de la zone (${invite.rect.top.toFixed(1)} contre ${input.rect.top.toFixed(1)})`);
+          assert.ok(invite.rect.bottom <= input.rect.bottom + 0.5, `${theme} : invite dans la zone (${invite.rect.bottom.toFixed(1)} contre ${input.rect.bottom.toFixed(1)})`);
+          assert.equal(invite.style["padding-top"], input.style["padding-top"], `${theme} : même padding que la zone`);
+          assert.equal(invite.style["font-size"], input.style["font-size"], `${theme} : même taille que la zone`);
+          assert.equal(invite.style["font-family"], input.style["font-family"], `${theme} : même police que la zone`);
+          assert.equal(invite.style["pointer-events"], "none", `${theme} : l'invite laisse passer le clic`);
+          const lines = 2 * parseFloat(input.style["line-height"]) + parseFloat(input.style["padding-top"]) + parseFloat(input.style["padding-bottom"]);
+          assert.ok(Math.abs(input.rect.height - lines) <= 1, `${theme} : zone de deux lignes (${input.rect.height.toFixed(1)} px contre ${lines.toFixed(1)})`);
+        }
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+    },
+  ],
 ];
 
 export async function run(): Promise<void> {
