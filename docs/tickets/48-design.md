@@ -2022,3 +2022,86 @@ Diagnostic de l'e2e du vrai binaire (test seulement) : en cas d'échec, le messa
    - **Test rouge** (c9a7a1970) : e2e, au moins 20 px de la maquette (rapportés à la police de VS Code) entre la fin d'un tour (bulle, lune et rangées de fichier comprises) et la bulle utilisateur suivante, après un tour avec fichiers et après un tour sans, en Simple et en Details. Il était rouge avec 3,6 px (run 49323298577).
    - **Preuve de l'écart : le contrôle manuel de Yusuf** (exception à la méthode, décision du 14/12). Le test mesuré n'a pas tenu : avec le padding, les rangées de fichier du premier tour sortent de la vue (« délai dépassé : 1 « .turn .ya-files » à l'écran », run 49346491054). Le test est gardé pour ce qu'il vérifie : trois tours à la suite, le premier avec ses rangées de fichier, chacun avec sa bulle et sa lune, en Simple et en Details. Il ne mesure pas l'écart.
    - **Même run (`ci` 49346491006)** : `a_rewind_then_a_prompt_continues_from_before_the_prompt` a échoué, sans lien avec cette PR (message `[python-skills-unavailable]` dans une seule des requêtes). Le constat est au ticket 51. Le push suivant sert de relance unique, par décision de Yusuf.
+
+**Merge** (14/12) : contrôle de Yusuf conforme (réflexion après la dernière cellule à sa place, en Details et dans le repli de Simple ; espacement entre les tours, en sombre et en clair). La PR #111 est fusionnée (`7aba4d53a`), avec les 17 checks requis verts sur `d85023428`.
+
+## 22. Logos des fournisseurs : constat et plan (sans code)
+
+### 22.1 Où s'affiche le bouche-trou aujourd'hui
+
+`webview/logos.tsx:1-51` est un bouchon du ticket 24 (PR I). Les exports sont ceux du fichier d'Unharnessed, mais rien n'est dessiné : chaque composant affiche l'initiale du nom en gras (`styles.css:235`), et `McpLogo` le texte « MCP ».
+
+| Endroit | Composant | Ce qui s'affiche |
+| --- | --- | --- |
+| Pastille du modèle, sous la saisie (`Composer.tsx:1004`) | `ProviderLogo` | « A » ou « C »… avant le nom du modèle ; la pastille garde 72 px au moins avec son logo (`ya-screen.css:451`) |
+| Settings, modèle par défaut (`Settings.tsx:573`) | `ProviderLogo` | l'initiale avant le nom du modèle |
+| Menu des modèles (`models.tsx:93`) | `ProviderAvatar` (`model-badge`) | l'initiale du fournisseur sur chaque ligne |
+| Providers, serveur local (`Providers.tsx:259`) et fournisseurs (`:346`) | `ProviderAvatar` (`badge`, rond de 28 px, `ya-settings.css:208-218`) | l'initiale, avec le point vert « connecté » (`is-on`) |
+| Settings, MCP : services (`SettingsMcp.tsx:249`), serveurs (`:487`), en-tête (`:423`) | `ServiceAvatar`, `McpLogo` | l'initiale, ou « MCP » |
+
+Des styles attendent déjà une marque : `.badge.is-brand .logo` (14 px × `--ya-mark`, `ya-settings.css:309-313`), `.logo.is-letter` (`:304-307`) et `--ya-mark: 1` (`ya-tokens.css:81-82`).
+
+**Écart avec la maquette** : dans `docs/design/design-mixed/MixedDone.dc.html`, la pastille du modèle montre un point d'état de 6 px puis le nom (« gpt-6-luna »), sans marque de fournisseur.
+
+**Défaut du bouche-trou** : l'initiale trompe. « ChatGPT Plus/Pro (Codex Subscription) » donne « C », comme Claude le ferait, et « Anthropic (Claude Pro/Max) » donne « A ».
+
+### 22.2 Les fournisseurs du catalogue
+
+La liste du panneau vient de `crates/pa-cli/src/provider_login.rs` :
+- **4 connexions par abonnement** (`:18-23`) : anthropic (Claude Pro/Max), github-copilot, openai-codex (ChatGPT Plus/Pro), xai.
+- **31 fournisseurs par clé** (`:26-63`) : anthropic, amazon-bedrock, azure-openai-responses, cerebras, cloudflare-ai-gateway, cloudflare-workers-ai, deepseek, fireworks, google, google-vertex, groq, huggingface, kimi-coding, mistral, minimax (et -cn), moonshotai (et -cn), opencode, opencode-go, openai, openrouter, prime-agent-traces, prime-inference, vercel-ai-gateway, xai, zai, xiaomi et ses trois plans.
+- **Autres lignes** : les serveurs locaux (Ollama et autres) et les services MCP.
+
+### 22.3 Règles des marques (pages officielles lues le 14/12, rien téléchargé)
+
+| Fournisseur | Source officielle | Usage par un tiers dans une interface | Recoloration en une couleur (`currentColor`) |
+| --- | --- | --- | --- |
+| OpenAI | [openai.com/brand](https://openai.com/brand/) ; fichiers par un lien « Download logos » ; demandes à partnercomms@openai.com | « Use the logo only when it directly relates to OpenAI services », mais « Use the logo without permission » figure dans les interdits : il faut une permission. Interdit aussi de laisser croire à un partenariat, et la marque ne doit pas dominer celle de l'app. | « Use the logo exactly as provided », « DON'T add any colors to the Blossom ». La version monochrome n'est pas traitée explicitement : seuls les fichiers fournis sont sûrs. |
+| Anthropic | [anthropic.com/legal/trademark-guidelines](https://www.anthropic.com/legal/trademark-guidelines) ; l'image est fournie par Anthropic sur demande | « only in materials we approve beforehand » : approbation préalable obligatoire. Pas de relation sous-entendue. | **Interdite** : « No alterations of our trademarks (changes to color, font, proportion, or otherwise) ». |
+| GitHub (Copilot) | [brand.github.com](https://brand.github.com/foundations/logo) | « without GitHub's prior written permission », avec un cas « Show integration » mal délimité | noir, blanc (parfois gris ou vert) seulement, et « Do not modify… changing the color » ; le logo Copilot seul est déprécié |
+| Mistral | [mistral.ai/brand](https://mistral.ai/brand) ; kit `Mistral_Brandkit_2026.zip` (non téléchargé) | « Partners and collaborators are welcome to use our brand » ; aucune approbation demandée, mais l'usage dans un logiciel n'est pas cité | variantes noire et blanche officielles ; « Do not recolor », « Do not use a frame » (le rond des badges pourrait compter comme cadre) |
+| Google (Gemini) | page de marque derrière une inscription ([partnermarketinghub.withgoogle.com](https://partnermarketinghub.withgoogle.com/brands/google/overview/)) | règles non lisibles sans compte | non lisible |
+| xAI | x.ai refuse la lecture automatique (403) | non vérifié | non vérifié |
+| DeepSeek, OpenRouter | aucune page de marque trouvée (deepseek.com, son organisation GitHub, openrouter.ai) | rien d'écrit | rien d'écrit |
+| Autres (Groq, Cerebras, Fireworks, Moonshot, MiniMax, Z.ai, Xiaomi, passerelles…) | non cherchés à ce stade | à faire fournisseur par fournisseur | idem |
+
+**Simple Icons** (SVG sous CC0) ne règle pas la question. CC0 couvre le dessin, pas la marque, et son avertissement le dit : « We ask that our users seek the correct permissions to use the icons relevant to their project » ([DISCLAIMER.md](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md)). La présence des icônes de ces marques n'a pas pu être vérifiée (le site se rend en JavaScript, et le fichier de données a répondu 404).
+
+**Conclusion** : aucune page ne permet clairement à une extension tierce, non affiliée, d'afficher ces logos. Un rendu en `currentColor` est interdit chez Anthropic, et contraire à « exactly as provided » chez OpenAI et à « Do not recolor » chez Mistral et GitHub.
+
+### 22.4 Plan proposé
+
+1. **Pas de marque tierce dans cette PR.** Des icônes neutres dessinées à la main remplacent l'initiale, selon les règles de `webview/icons.tsx:1-3` : grille 24, trait 1,25, bouts ronds, sans remplissage, `currentColor`, et pas de clichés d'IA. Elles suivent le type de ligne, pas la marque :
+   - fournisseur hébergé : un glyphe neutre, à dessiner ;
+   - serveur local : `IconComputer` (existe) ;
+   - service ou serveur MCP : `IconPlug` (existe) ;
+   - le nom du fournisseur reste écrit en texte partout où il l'est déjà, ce qui est l'usage nominatif.
+2. **Rendu** :
+   - monochrome en `currentColor`, en `--ya-text-2` dans la pastille et le menu, en `--ya-text` dans les ronds de 28 px ;
+   - 13u dans la pastille du modèle, à côté du nom : la taille des icônes d'étape de la variante A, pour une pastille de 26 px au texte de 12u ;
+   - 14 px × `--ya-mark` dans les ronds de Providers et Settings (le style existe) ;
+   - sombre et clair suivent la couleur du texte, sans fichier par thème.
+3. **Plus tard, pour les marques** : seulement avec une permission écrite, que Yusuf demande (OpenAI : partnercomms@openai.com ; Anthropic : marketing@anthropic.com), et avec les fichiers officiels tels quels (noir en clair, blanc en sombre), jamais recolorés.
+4. **Tests** (rouges d'abord) :
+   - unitaires : le glyphe de chaque type de ligne, et aucune initiale ;
+   - e2e factice : la pastille du modèle, le menu, Providers et MCP montrent un SVG en `currentColor`, aux tailles ci-dessus, en sombre et en clair, sans initiale.
+
+### 22.5 Préfixe
+
+Aucun impact. Seule la webview change (`logos.tsx`, styles). Rien ne change dans le pont, le prompt système, les définitions de tools ou les requêtes au modèle.
+
+### 22.6 Note pour la publication (YA-16)
+
+Avant de distribuer l'extension, il faudra revérifier :
+- **les pages de marque** du §22.3, qui changent (dates de lecture à refaire) ;
+- **les permissions écrites** de chaque marque si des logos tiers ont été ajoutés entre-temps ;
+- **une notice** dans le README et la page du Marketplace : « Les noms de fournisseurs et de modèles sont des marques de leurs propriétaires ; yusAgent n'est ni affilié ni approuvé par eux » ;
+- **les règles de nommage** : ni « GPT » ni nom de modèle dans le nom de l'extension, de l'éditeur ou des captures du Marketplace (règle d'OpenAI) ; pas de « Claude » dans le nom ;
+- **les captures d'écran** du Marketplace : aucune marque tierce mise en avant ;
+- **la provenance** des icônes livrées dans le .vsix : toutes dessinées à la main (`icons.tsx`) ; si une icône vient un jour d'un paquet, sa licence et sa notice vont dans le .vsix.
+
+### 22.7 Questions
+
+- **Q-L1** : neutre pour tous dans cette PR (je le propose), les marques plus tard avec permission ? Ou les fichiers officiels d'OpenAI et de Mistral dès maintenant, tels quels, un par thème ? Dans ce cas, OpenAI demande quand même une permission.
+- **Q-L2** : les glyphes par type de ligne (hébergé, local, MCP) ? Ou un glyphe distinct par famille d'accès (abonnement, clé, passerelle) ?
+- **Q-L3** : la pastille du modèle : un glyphe neutre de 13u avant le nom, comme tu le demandes ? Ou le point d'état de 6 px de la maquette ?
