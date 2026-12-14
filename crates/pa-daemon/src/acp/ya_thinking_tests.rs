@@ -41,6 +41,21 @@ fn a_reasoning_block_gives_its_start_and_its_end_with_or_without_text() {
 }
 
 #[test]
+fn a_delta_without_text_stands_for_the_start_the_coalescer_replaced() {
+    // `thinking_start` parked, then the empty delta of an empty block in the same tick: kind
+    // switch, the delta wins whole (`crate::streaming`). Without this, only the end reaches the
+    // editor.
+    for delta in [None, Some("")] {
+        assert_eq!(
+            states(updates(&update("thinking_delta", delta), false)),
+            vec![json!("start")],
+            "{delta:?}"
+        );
+    }
+    assert!(updates(&update("thinking_delta", Some("")), true).is_empty());
+}
+
+#[test]
 fn nothing_else_marks_an_edge() {
     for (kind, delta) in [
         ("thinking_delta", Some("je lance")),

@@ -681,8 +681,10 @@ fn thinking_edge(frame: &Value) -> Option<String> {
 }
 
 /// What a turn's frames say of its reasoning, in order: `start`/`end` edges and thought chunks.
+/// A repeated start is one: a start the coalescer flushed, then the empty delta that stands for
+/// it (`ya_thinking`); the editor ignores a start while a block is open.
 fn reasoning(frames: &[Value]) -> Vec<String> {
-    frames
+    let mut said: Vec<String> = frames
         .iter()
         .filter(|frame| frame["method"] == "session/update")
         .filter_map(|frame| {
@@ -693,7 +695,9 @@ fn reasoning(frames: &[Value]) -> Vec<String> {
             (update["sessionUpdate"] == "agent_thought_chunk")
                 .then(|| format!("thought:{}", update["content"]["text"].as_str().unwrap()))
         })
-        .collect()
+        .collect();
+    said.dedup_by(|next, before| next == "start" && before == "start");
+    said
 }
 
 /// h. The edges of a reasoning block, live, with and without text; none replayed.

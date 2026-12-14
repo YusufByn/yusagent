@@ -5,8 +5,10 @@
 //!   provider, with or without text (`openai-codex` with `reasoningSummary` off streams none: these
 //!   edges are then all the editor gets);
 //! - `thinking_end` travels direct; `thinking_start` waits in the coalescer for its tick
-//!   (`crate::streaming`), and a delta of the same block in that tick replaces it: the editor then
-//!   opens the block on its first words (`agent_thought_chunk`), as before;
+//!   (`crate::streaming`), and a delta of the same block in that tick replaces it. A delta with
+//!   text opens the block on its first words (`agent_thought_chunk`), as before; a delta without
+//!   text (the faux provider streams one for an empty block, `faux/mod.rs:442-444`) stands for the
+//!   lost start, and gives `start` too. The editor ignores a start while a block is open;
 //! - none while the turn is being cancelled (the upstream cancel contract: no frame after the
 //!   cancel), like the tokens of `super::ya_usage`;
 //! - none at replay: the transcript keeps no timing (`super::ya_history`).
@@ -33,12 +35,17 @@ pub(crate) fn updates(event: &Value, cancelling: bool) -> Vec<AcpSessionUpdate> 
     if role != Some("assistant") {
         return Vec::new();
     }
-    let state = match event
-        .get("assistantMessageEvent")
+    let stream = event.get("assistantMessageEvent");
+    let silent = stream
+        .and_then(|stream| stream.get("delta"))
+        .and_then(Value::as_str)
+        .is_none_or(str::is_empty);
+    let state = match stream
         .and_then(|stream| stream.get("type"))
         .and_then(Value::as_str)
     {
         Some("thinking_start") => "start",
+        Some("thinking_delta") if silent => "start",
         Some("thinking_end") => "end",
         _ => return Vec::new(),
     };
