@@ -2222,3 +2222,61 @@ Avant de distribuer l'extension, il faudra revérifier :
 - **Q-F1** : les favoris dans un réglage VS Code (`yusagent.favoriteModels`, sans binaire), ou dans les réglages de l'agent (pont et binaire) ?
 - **Q-F2** : la liste des favoris par défaut ci-dessus, à corriger ou à valider ?
 - **Q-F3** : Settings (`auxiliaryModel`) : le même sélecteur à favoris ? Ou tout le catalogue, comme aujourd'hui ?
+
+### 22.11 Décisions du 14/12 (suite) et code
+
+**Réponses de Yusuf au §22.10** :
+- **Q-L4** : un repli à part, mais pas un satellite, qu'on confondrait avec Uydu : une étoile simple en encre, dans le style de la planche. Elle est ajoutée à la planche et sera validée au contrôle.
+- **Q-L5** : en thème clair, chaque couleur reçoit 25 % d'encre, avec au moins 3:1 sur blanc.
+- **Q-F1** : réglage VS Code `yusagent.favoriteModels`, sans binaire. Il ne garde que les ajouts et les retraits par rapport aux défauts, pour que les nouveaux défauts d'une version suivante arrivent quand même.
+- **Q-F2** : le principe est validé.
+- **Q-F3** : le même sélecteur à favoris pour `auxiliaryModel`.
+
+**Couleurs claires (Q-L5)** :
+- Elles sont figées en hexadécimal, calculées avec l'encre de la planche (`#0E0E10`). Contraste sur blanc, avec la formule de luminance WCAG ; commande Python, et le test `test/unit/glyphs.test.ts`, qui refait le calcul :
+
+  | Glyphe | Sombre | Clair | Contraste sur blanc |
+  | --- | --- | --- | --- |
+  | Anthropic | `#E0896B` | `#AC6A54` | 4,25 |
+  | Mistral | `#F2A93B` | `#B98230` | 3,33 |
+  | Google | `#7AA7F5` | `#5F81BC` | 3,93 |
+  | DeepSeek | `#6F86FF` | `#5768C3` | 5,03 |
+  | Kimi | `#4FBDE3` | `#3F91AE` | 3,57 |
+
+- **Écart signalé** : un `color-mix` avec l'encre du thème aurait suivi le thème, mais avec l'encre de Light Modern (`#3B3B3B`), Mistral tombe à 2,89. D'où les valeurs figées.
+- Le fond du panneau de VS Code en clair n'est pas forcément blanc (Light Modern : `#F8F8F8` pour la barre latérale) ; la mesure demandée est sur blanc.
+
+**Favoris par défaut, liste finale (Q-F2)** (`src/ya/favorites.ts`, catalogue du 14/12) :
+
+| Fournisseur | Favoris |
+| --- | --- |
+| `anthropic` | `claude-haiku-5-5`, `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` |
+| `openai-codex` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna` |
+| `openai` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna` |
+| `github-copilot` | `claude-opus-5.5`, `claude-sonnet-5.5`, `claude-haiku-5.5`, `claude-fable-5.2`, `gpt-6.2-sol`, `gpt-6.2-astra` |
+| `google` | `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash` |
+| `mistral` | `mistral-large-4`, `mistral-medium-3.5`, `devstral-2512` |
+| `deepseek` | `deepseek-v4-pro`, `deepseek-v4-flash` |
+| `moonshotai` | `kimi-k3.1-pro`, `kimi-k3` |
+| `kimi-coding` | `k3.1-pro`, `kimi-for-coding` |
+| `xai` | `grok-4.7`, `grok-build-0.1` |
+| `zai` | `glm-5.3`, `glm-5.3-flash` |
+| `openrouter` | `~anthropic/claude-opus-latest`, `~anthropic/claude-sonnet-latest`, `~openai/gpt-latest`, `~google/gemini-pro-latest` |
+
+**Tests rouges** (commit `18eb8595d`, run `ya-extension` 49370268727) :
+- **Unitaires** : les 11 nouveaux tests en échec sur leurs assertions (`not ok 82` à `92`). Le test Q-L5, qui passait à vide avec le bouchon, a été rendu exigeant avant le commit : il doit trouver les cinq couleurs.
+- **e2e** : les 3 nouveaux tests en échec. Glyphes : `'A' !== ''` (initiale dans la pastille). Favoris : les 6 modèles avec leur suffixe au lieu des 4 favoris. Settings : même constat.
+- **Un quatrième échec, collatéral** : `authentification (ticket 40, X5, test 12)`. Ce test réutilise la conversation laissée par le test précédent ; avec le scénario `catalogue`, le fournisseur est Anthropic et non Capture. Les trois nouveaux tests remettent maintenant le scénario par défaut en sortant (`defaultScenario`).
+
+**Code** :
+- `src/ya/glyphs.ts`, généré depuis la planche ; `webview/logos.tsx` (le glyphe, en `currentColor`) ; `webview/ya-models.css` (couleurs, tailles, menu).
+- `src/ya/favorites.ts` (défauts, changements, groupes, nom sans suffixe) ; `src/ya/favorite-settings.ts` (réglage, écritures en file) ; `webview/ya-favorites.ts` (état de la page) ; `webview/models.tsx` (le sélecteur).
+- `src/protocol.ts` et `src/view.ts` : messages `yaFavorites` et `yaFavorite`. `package.json` : le réglage, en portée `application`.
+- Webview `icons.tsx` : `IconStar`, l'étoile des lignes, dessinée à la main.
+
+**Écarts au plan, signalés** :
+- **Glyphe des lignes.** Dans la vue des favoris, le glyphe est dans l'en-tête du fournisseur et n'est plus répété sur chaque ligne, pas plus que le nom du fournisseur. Les deux restent sur les lignes de « All models… » et de la recherche. Le test e2e des glyphes, écrit au commit rouge, a été ajusté en conséquence : il vérifie les en-têtes, puis les badges de « All models… ».
+- **Nom sans suffixe.** Le nom sans ` (fournisseur)` s'applique aussi à la pastille du modèle et à la ligne du réglage dans Settings, pas seulement au menu.
+- **Recherche.** La recherche dans tout le catalogue n'a pas de test e2e (la sonde ne tape que dans la zone de message). Elle réutilise la recherche existante (`matching`).
+
+Préfixe : aucun impact, confirmé. Pas de changement du pont, ni du prompt système, ni des définitions de tools ; aucun fichier upstream.
