@@ -610,6 +610,34 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
+    "ticket 48 (contrôle du 14/12) : le glyphe sur chaque ligne des favoris ; les modalités en icônes grises, écartées du nom, « Input: … » en infobulle et pour les lecteurs d'écran seulement",
+    async () => {
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Claude Opus 4.5");
+      try {
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Opus 4.5", "GPT-6.2 Sol"], "vue des favoris");
+        await look({ selector: ".menu .model-row .model-badge .logo svg" }, 4);
+        assert.deepEqual(await lookNow({ selector: ".menu .model-row .spec-label" }), [], "pas de libellé « Input » à l'écran");
+        const [inputs] = await look({ selector: ".menu .model-row .spec-inputs", attrs: ["title"], style: ["color"], colors: ["--ya-faint"] });
+        assert.equal(inputs.attrs.title, "Input: text", "infobulle des modalités");
+        assert.equal(inputs.style.color, inputs.colors["--ya-faint"], "modalités en gris (--ya-faint)");
+        const [hidden] = await lookAll({ selector: ".menu .model-row .spec-inputs .ya-sr-only" });
+        assert.equal(hidden.content, "Input: text", "texte pour les lecteurs d'écran");
+        assert.ok(hidden.rect.width <= 1 && hidden.rect.height <= 1, `texte masqué à l'écran : ${JSON.stringify(hidden.rect)}`);
+        const [main] = await look({ selector: ".menu .model-row .menu-row-main" });
+        const [title, specs] = main.children;
+        assert.ok(title && specs, `nom et modalités : ${JSON.stringify(main.children)}`);
+        const gap = specs.left - title.right;
+        assert.ok(gap >= 6, `modalités écartées du nom de ${gap.toFixed(1)} px (6 au moins)`);
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        await defaultScenario();
+      }
+    },
+  ],
+  [
     "ticket 48 (favoris, Q-F3) : le modèle de résumé (auxiliaryModel) prend le même sélecteur à favoris et « All models… »",
     async () => {
       setScenario(control, { models: "catalogue" });
