@@ -1959,6 +1959,26 @@ Aucun fichier upstream. Préfixe de prompt inchangé.
 
 **Limite** : en direct, une mise à jour de cellule arrivée après la fin du tour n'est pas marquée « stopped ». C'est le ticket 49, point 3.
 
+## Jetons et cache par tour, PR D (YA-10, ticket 48)
+
+Constat, plan et réponses : `docs/tickets/48-design.md` §20. Le pont envoie les chiffres du fournisseur pour chaque réponse du modèle : une trame `session_info_update` dont `_meta["_yus/usage"]` vaut `{ input, output, cacheRead, cacheWrite, stopReason, cache, window }`. L'extension les somme par tour (bilan de Details) et lit la dernière requête (ligne sous la saisie). Rien n'est estimé. Rien ne va au modèle.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-daemon/src/acp/mod.rs` | modif. (fichier upstream, 2 lignes ajoutées, après `:23`) | `mod ya_usage;` et son commentaire, comme les autres modules `ya_*`. | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/daemon.rs` | modif. (fichier upstream, 3 lignes ajoutées : `:411-412`, `:1407`) | Accroche du direct après celle des annonces : `updates.extend(super::ya_usage::updates(&event, &current.config).await);` et son commentaire. L'appel du rejeu (lignes du fork, ticket 28) reçoit `&hosted.config`, pour la fenêtre des modèles. | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/ya_usage.rs`, `ya_usage_tests.rs` | nouveau (fork) | La trame d'une réponse d'assistant. `window` vient des modèles de la session (`HostedConfig.models`), 0 si le modèle n'y est pas. `cache: false` pour `NO_CACHE_PROVIDERS` (`mistral`, dont la couche met le cache à 0, `mistral/stream.rs:520-523`). | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/ya_history.rs`, `ya_history_tests.rs` | modif. (fork) | `replay_turns_in` : chaque réponse rejouée porte son `_yus/usage`, à la place de l'accroche du direct (après `message_end`, avant les appels d'outils). | YA-10 (ticket 48) |
+| `extensions/vscode/src/ya/usage.ts`, `webview/ya-context.tsx` | nouveau (fork) | Lecture, somme du tour (Q-D1), rien pour une réponse arrêtée ou en erreur (Q-D2), cache arrondi vers le bas, formats, infobulles ; la ligne sous la saisie (barre, contexte, « Cache N% »). | YA-10 (ticket 48) |
+| `extensions/vscode/src/chat.ts`, `src/protocol.ts`, `webview/Chat.tsx`, `webview/Composer.tsx` | modif. (code repris d'Unharnessed, adaptations marquées « yusAgent ») | `Turn.requests`, `ChatState.lastRequest` ; le `usage` de session d'Unharnessed (`Usage`, `meta.usage`, `usageText`) est retiré, ainsi que l'anneau (Q-D3) ; `count` passe dans `Chat.tsx`. | YA-10 (ticket 48) |
+| `extensions/vscode/webview/Usage.tsx` | supprimé (code repris d'Unharnessed) | L'anneau `UsageRing`, remplacé par la barre de la maquette (Q-D3). | YA-10 (ticket 48) |
+| `extensions/vscode/src/ya/steps.ts`, `webview/ya-details.tsx`, `webview/ya-screen.css` | modif. (fork) | `turnTally` : les jetons après le bilan, avec l'infobulle « sent over N requests » ; styles de la ligne sous la saisie. | YA-10 (ticket 48) |
+| `extensions/vscode/webview/ya-probe.ts`, `test/…` | modif., nouveau (tests du fork) | Sonde : `attrs` (infobulles). Agent factice : `jetons`, `jetons sans cache`, `jetons miss`. Unitaires, e2e factice et e2e vrai binaire (serveur `anthropic-messages` local à `usage` connu, en direct puis au rejeu). | YA-10 (ticket 48) |
+
+**Préfixe** : inchangé. **Coût en direct** : une trame de plus par réponse du modèle, de 320 à 338 octets d'après la forme proposée (§20.3).
+
+**Limite** (décision de Yusuf du 14/12) : `NO_CACHE_PROVIDERS` ne contient que `mistral`, le seul cas prouvé par le code. Chez un compatible OpenAI (`openai-completions`) qui n'enverrait jamais `cached_tokens` (ni `prompt_cache_hit_tokens`), « cache 0% » serait un faux miss. La première fois qu'on utilise un de ces fournisseurs, on le vérifie sur une capture de sa réponse ou dans sa documentation, et on l'ajoute à la liste si besoin.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

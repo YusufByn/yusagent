@@ -51,7 +51,7 @@ import { KernelTray } from "./Kernel";
 import { isLocal, ModelList, providerName } from "./models";
 import { PickMenu } from "./PickMenu";
 import { Popover } from "./Popover";
-import { UsageRing } from "./Usage";
+import { ContextLine } from "./ya-context"; // yusAgent (ticket 48, PR D) : contexte et cache de la dernière requête, à la place de l'anneau
 import { onHostMessage, post } from "./vscode";
 
 const PLACEHOLDER = "Ask yusAgent"; // yusAgent (PR 3, défaut 1)
@@ -86,7 +86,7 @@ const OFFERED = ["compact", "goal"];
  * stays), the model's (its mark stays), the goal's time (its pause stays), then a control at a time, down to the
  * model and send.
  */
-const BAR_STEPS = ["effort-label", "model-name", "goal-time", "usage", "fast", "effort", "attach"];
+const BAR_STEPS = ["effort-label", "model-name", "goal-time", "fast", "effort", "attach"];
 
 /** What is written after a command or a skill, in words: the agent's own hints are syntax (`[instructions]`). */
 const ARGUMENT = "instructions";
@@ -524,7 +524,6 @@ export function Composer({
             )}
             {pickers && pickers.fast !== null && <FastToggle on={pickers.fast} />}
             <span className="composer-spacer" />
-            {config && chat.usage && <UsageRing usage={chat.usage} empty={chat.entries.length === 0} />}
             {chat.goal && phase && <GoalPill goal={chat.goal} phase={phase} lit={lit} />}
             {/* While the goal runs, its pause stops the turn. */}
             {chat.busy && phase !== "running" && (
@@ -561,15 +560,18 @@ export function Composer({
           </div>
         </div>
         {/* yusAgent (ticket 48, PR B) : la ligne de 10,5 px sous la saisie : le mode de permissions
-            et son menu (ticket 31, C5, C6) ; contexte et cache avec `_meta.usage` (PR D). */}
-        {config?.permissions && (
+            et son menu (ticket 31, C5, C6) ; PR D : à droite, contexte et cache de la dernière requête. */}
+        {(config?.permissions || chat.lastRequest) && (
           <div className="ya-under">
-            <PermissionsMenu
-              permissions={config.permissions}
-              open={menu === "permissions"}
-              onToggle={() => toggle("permissions")}
-              onClose={close}
-            />
+            {config?.permissions && (
+              <PermissionsMenu
+                permissions={config.permissions}
+                open={menu === "permissions"}
+                onToggle={() => toggle("permissions")}
+                onClose={close}
+              />
+            )}
+            {chat.lastRequest && <ContextLine last={chat.lastRequest} />}
           </div>
         )}
       </div>

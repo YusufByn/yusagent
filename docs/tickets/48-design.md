@@ -1770,3 +1770,32 @@ Un tour peut faire plusieurs requêtes au modèle (une par cellule et une pour l
 - e2e vrai binaire : le serveur `anthropic-messages` local renvoie un `usage` connu (une cellule, puis la réponse).
   - On attend « 8.1k↑ 70↓ · cache 46% » (sent over 2 requests), « 2% · 4.1k/200k » et « Cache 92% », en direct puis après Restart.
   - Chaque requête est comparée champ par champ aux chiffres du fournisseur.
+
+### 20.8 Décisions de Yusuf (14/12), limite, code
+
+- **5 lignes upstream** (fenêtre lue par le pont) : accordé.
+- **Liste sans cache** : Mistral seul.
+- **Limite** : chez un compatible OpenAI (`openai-completions`) qui n'enverrait jamais `cached_tokens` (ni `prompt_cache_hit_tokens`), « cache 0% » serait un faux miss. La première fois qu'on utilise un de ces fournisseurs, on le vérifie sur une capture de sa réponse ou dans sa documentation, et on l'ajoute à `NO_CACHE_PROVIDERS` si besoin. La limite est aussi notée dans `docs/fork-changes.md` (section PR D).
+
+**Run rouge** (`09e393e35`, `ya-extension` 49287735603) :
+- unitaires : 8 en échec sur 157 ;
+- e2e factice : 76/78. Les deux tests des jetons échouent ; « un tour sans trame » passe déjà, et c'est normal ;
+- vrai binaire : 23/24, avec `en direct : les chiffres du fournisseur, requête par requête : undefined`.
+
+**Code** :
+- Pont :
+  - `ya_usage.rs` : `updates` (direct, avec les modèles de la session), `of_event` et `of_message` ;
+  - `ya_history.rs` : `replay_turns_in` ; la trame se place après `message_end`, avant les appels d'outils, comme en direct ;
+  - lignes upstream, relevées sur le diff : `acp/mod.rs` +2 (après `:23`) et `acp/daemon.rs` +3 (`:411-412`, `:1407`), soit **5 lignes ajoutées, aucune modifiée**.
+- Extension :
+  - `src/ya/usage.ts` ;
+  - `turnTally` (`src/ya/steps.ts`), rendu dans `ya-details.tsx` avec l'infobulle ;
+  - `webview/ya-context.tsx`, qui remplit la ligne sous la saisie ;
+  - `src/chat.ts` : `turn.requests` et `lastRequest` ;
+  - retirés : `Usage`, `meta.usage`, `usageText`, l'anneau (`webview/Usage.tsx`) et l'étape `usage` de `BAR_STEPS` ;
+  - `count` passe dans `Chat.tsx`.
+
+**Run rouge, côté Rust** (`ci.yml` 49287735447, shard 3/8) : 1281 tests réussis, 2 en échec, ceux attendus :
+- `each_replayed_reply_carries_its_tokens_and_the_window_of_its_model` (`ya_history_tests.rs:808`) ;
+- `an_assistant_reply_gives_its_counts_the_window_of_its_model_and_whether_the_cache_is_known` (`ya_usage_tests.rs:47`).
+- Les tests négatifs (aucune trame hors réponse d'assistant, Mistral dans la liste) passent déjà, et c'est normal. Clippy est vert sur les squelettes.

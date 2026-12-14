@@ -11,7 +11,7 @@
 // Le modèle est dans `src/ya/steps.ts`.
 import { Fragment, useState, type ReactNode } from "react";
 import type { ChatEntry, TurnItem } from "../src/protocol";
-import { cellPrint, codeTitle, diffBlocks, lineParts, shortTime, stepOutput, turnSteps, turnSummary, type DiffBlock, type ToolStep } from "../src/ya/steps";
+import { cellPrint, codeTitle, diffBlocks, lineParts, shortTime, stepOutput, turnSteps, turnSummary, turnTally, type DiffBlock, type ToolStep } from "../src/ya/steps";
 import { IconExternal } from "./icons";
 import { AgentReply, answerTexts } from "./ya-agent";
 import type { LogoState } from "./ya-logo";
@@ -29,6 +29,8 @@ type Thought = Extract<TurnItem, { kind: "thought" }>;
 export function DetailsWork({ turn, running, logo, renderItem }: { turn: Turn; running: boolean; logo: LogoState; renderItem: (at: number) => ReactNode }) {
   const { steps, answer } = turnSteps(turn, { thoughts: true });
   const summary = turnSummary(turn);
+  // PR D (§20, Q-D1) : les jetons du tour, sommés sur ses requêtes ; l'infobulle le dit.
+  const tally = turnTally(turn);
   const texts = answerTexts(turn, answer);
   return (
     <>
@@ -52,7 +54,17 @@ export function DetailsWork({ turn, running, logo, renderItem }: { turn: Turn; r
       )}
       {summary && (
         <p className="ya-summary">
-          <span>{summary}</span>
+          <span>
+            {summary}
+            {tally && (
+              <>
+                {" · "}
+                <span className="ya-summary-tokens" title={tally.tip}>
+                  {tally.text}
+                </span>
+              </>
+            )}
+          </span>
         </p>
       )}
       {/* La réflexion d'un tour encore sans cellule (ou qui n'en a pas eu) reste visible, repliée (Q-C3-2). */}

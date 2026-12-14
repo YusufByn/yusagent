@@ -11,14 +11,12 @@
 //!
 //! The editor sums a turn's replies and reads the last one; nothing here is estimated. ACP frames
 //! only: nothing reaches the model's requests.
-//!
-//! SKELETON (red tests): nothing is produced yet.
-#![allow(dead_code)]
 
 use pa_types::ai::Model;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::types::AcpSessionUpdate;
+use super::wire_config::HostedConfig;
 
 /// The `_meta` key of a reply's tokens.
 pub(crate) const META_KEY: &str = "_yus/usage";
@@ -27,15 +25,61 @@ pub(crate) const META_KEY: &str = "_yus/usage";
 /// whatever happened (`crates/pa-ai/src/providers/mistral/stream.rs:520-523`).
 pub(crate) const NO_CACHE_PROVIDERS: &[&str] = &["mistral"];
 
+/// The live hook: the update of an assistant `message_end` event, with the session's models.
+pub(crate) async fn updates(event: &Value, config: &HostedConfig) -> Vec<AcpSessionUpdate> {
+    if !is_assistant_end(event) {
+        return Vec::new();
+    }
+    let models = config.models.lock().await;
+    of_event(event, &models).into_iter().collect()
+}
+
+fn is_assistant_end(event: &Value) -> bool {
+    event.get("type").and_then(Value::as_str) == Some("message_end")
+        && event
+            .get("message")
+            .and_then(|message| message.get("role"))
+            .and_then(Value::as_str)
+            == Some("assistant")
+}
+
 /// The update of an assistant `message_end` event, or `None`.
-pub(crate) fn of_event(_event: &Value, _models: &[Model]) -> Option<AcpSessionUpdate> {
-    None
+pub(crate) fn of_event(event: &Value, models: &[Model]) -> Option<AcpSessionUpdate> {
+    if !is_assistant_end(event) {
+        return None;
+    }
+    of_message(event.get("message")?, models)
 }
 
 /// The update of an assistant message (a live event's, or a transcript row), or `None` without
 /// `usage`.
-pub(crate) fn of_message(_message: &Value, _models: &[Model]) -> Option<AcpSessionUpdate> {
-    None
+pub(crate) fn of_message(message: &Value, models: &[Model]) -> Option<AcpSessionUpdate> {
+    let usage = message.get("usage")?.as_object()?;
+    let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let provider = message
+        .get("provider")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let model = message
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let window = models
+        .iter()
+        .find(|candidate| candidate.provider == provider && candidate.id == model)
+        .map_or(0, |candidate| candidate.context_window);
+    let payload = json!({
+        "input": count("input"),
+        "output": count("output"),
+        "cacheRead": count("cacheRead"),
+        "cacheWrite": count("cacheWrite"),
+        "stopReason": message.get("stopReason").cloned().unwrap_or(Value::Null),
+        "cache": !NO_CACHE_PROVIDERS.contains(&provider),
+        "window": window,
+    });
+    Some(AcpSessionUpdate::SessionInfoUpdate {
+        meta: json!({ META_KEY: payload }),
+    })
 }
 
 #[cfg(test)]

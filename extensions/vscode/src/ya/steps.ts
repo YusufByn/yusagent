@@ -12,6 +12,7 @@
 //   changées, liens.
 import type { BashRun, Cell, DiffLine, TurnItem } from "../protocol";
 import type { Turn } from "./turn-state";
+import { tallyText, tallyTip, turnTokens } from "./usage";
 
 type Tool = Extract<TurnItem, { kind: "tool" }>;
 
@@ -378,8 +379,8 @@ export function detailsText(detail: StepDetail, state: StepState = "done"): stri
 
 /**
  * C3 (§13.4, Q-C3-1) : la ligne de bilan d'un tour fini en Details : ses cellules, ses modifications
- * (une par fichier et par cellule, sans celles à l'identique) et sa durée. Ni jetons ni cache : pas de
- * chiffre par tour avant la PR D, et un chiffre de session ne se donne pas pour celui du tour.
+ * (une par fichier et par cellule, sans celles à l'identique) et sa durée. Les jetons du tour suivent
+ * (`turnTally`, PR D) ; un chiffre de session ne se donne jamais pour celui du tour.
  */
 export function turnSummary(turn: Turn): string {
   if (turn.state === "running") return "";
@@ -395,10 +396,11 @@ export function turnSummary(turn: Turn): string {
 /**
  * PR D (§20, Q-D1) : la part jetons du bilan d'un tour fini, et son infobulle (« sent over N requests ») ;
  * undefined sans bilan, sans requête connue, ou pour un tour avec une réponse arrêtée ou en erreur.
- * SQUELETTE (tests rouges).
  */
-export function turnTally(_turn: Turn): { text: string; tip: string } | undefined {
-  return undefined;
+export function turnTally(turn: Turn): { text: string; tip: string } | undefined {
+  if (turnSummary(turn) === "") return undefined;
+  const tokens = turnTokens(turn.requests);
+  return tokens && { text: tallyText(tokens), tip: tallyTip(tokens) };
 }
 
 /** Le texte du repli : « See the 4 steps », « Hide the 4 steps » ; au singulier, « See 1 step » (retour 4 du contrôle de C2). */

@@ -476,31 +476,6 @@ export type HistoryState = {
 export type QueuedMessage = { id: number; text: string; images: Thumb[]; state: "waiting" | "held" | "steering" };
 
 /**
- * What the conversation has used, as the agent reports it after each
- * message (`usage` in the bridge's `_meta`): its context against the model's
- * window and the automatic compaction's threshold, and what it cost.
- */
-export type Usage = {
-  /** The context's tokens; absent until a reply measures it, and again right after a compaction. */
-  tokens?: number;
-  /** The model's context window; 0 when unknown. */
-  window: number;
-  /** Past this, a compaction runs on its own; absent when that is off. */
-  compactAt?: number;
-  /** Dollars so far: the replies and the compaction summaries. */
-  cost: number;
-  /** The provider billed `cost` (OpenRouter); otherwise it is an estimate at the catalog's prices. */
-  billed: boolean;
-  /** Prompt tokens each reply could reuse from the provider's cache (the request before it), and those it did. */
-  cacheReusable: number;
-  cacheReused: number;
-  /** Dollars the cache reads saved, at each reply's own prices. */
-  cacheSaved: number;
-  /** A compaction runs. */
-  compacting: boolean;
-};
-
-/**
  * The conversation's goal (`/goal`), as the agent reports it: what it is
  * after, where it stands, and when it was set and last changed (Unix ms),
  * for its timer. A goal reached or failed stays until the next message.
@@ -570,8 +545,8 @@ export type ChatState = {
   /** Stopped: the waiting messages go once the queue plays again. */
   paused: boolean;
   commands: ChatCommand[];
-  /** `null` until the agent has reported it. */
-  usage: Usage | null;
+  /** yusAgent (ticket 48, PR D) : la dernière requête au modèle de la conversation, `null` avant la première. */
+  lastRequest: RequestUsage | null;
   goal: Goal | null;
 };
 
@@ -583,7 +558,7 @@ export type ChatPatch = {
   queue: QueuedMessage[];
   paused: boolean;
   commands?: ChatCommand[];
-  usage?: Usage | null;
+  lastRequest?: RequestUsage | null;
   goal?: Goal | null;
 };
 
