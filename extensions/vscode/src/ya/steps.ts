@@ -264,7 +264,8 @@ export function shortTime(ms: number): string {
  */
 /**
  * `thoughts` (§21, Q-R2) : `true` en Details, chaque bloc de réflexion une étape ; `"text"` en Simple, tour fini :
- * les blocs avec texte seulement, y compris après la dernière cellule (la réponse commence toujours après elle).
+ * les blocs avec texte seulement. Dans les deux cas, y compris après la dernière cellule, au-dessus du bilan
+ * (contrôle du 14/12) ; la réponse commence toujours après elle.
  */
 export function turnSteps(turn: Turn, options: { thoughts?: boolean | "text" } = {}): { steps: Step[]; answer: number } {
   const running = turn.state === "running";
@@ -286,9 +287,9 @@ export function turnSteps(turn: Turn, options: { thoughts?: boolean | "text" } =
       steps.push({ kind: "tool", at, tool, state, icon: tool.cell?.kind ?? "python", title: stepTitle(tool, state), detail: stepDetail(tool, state, running), ...(part && { part }) });
     }
   });
-  if (options.thoughts === "text") {
+  if (options.thoughts) {
     turn.items.forEach((item, at) => {
-      if (at > last && item.kind === "thought" && hasText(item)) steps.push({ kind: "item", at });
+      if (at > last && item.kind === "thought" && (options.thoughts === true || hasText(item))) steps.push({ kind: "item", at });
     });
   }
   return { steps, answer: last + 1 };

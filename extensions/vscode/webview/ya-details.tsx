@@ -67,9 +67,10 @@ export function DetailsWork({ turn, running, logo, renderItem }: { turn: Turn; r
           </span>
         </p>
       )}
-      {/* La réflexion d'un tour encore sans cellule (ou qui n'en a pas eu) reste visible, repliée (Q-C3-2). */}
+      {/* La réflexion d'un tour encore sans cellule (ou qui n'en a pas eu) reste visible, repliée (Q-C3-2) ; celle d'un
+          tour avec cellules est dans la liste, au-dessus du bilan (contrôle du 14/12). */}
       {turn.items.map((entry, at) =>
-        at < answer || texts.includes(at) ? null : entry.kind === "thought" ? (
+        at < answer || texts.includes(at) || (entry.kind === "thought" && answer > 0) ? null : entry.kind === "thought" ? (
           <ol key={`thought ${at}`} className="ya-steps is-details">
             <ThoughtStep thought={entry} live={running && entry.ms === undefined} seg={false} />
           </ol>
