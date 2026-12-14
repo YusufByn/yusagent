@@ -2094,14 +2094,131 @@ Aucun impact. Seule la webview change (`logos.tsx`, styles). Rien ne change dans
 
 Avant de distribuer l'extension, il faudra revérifier :
 - **les pages de marque** du §22.3, qui changent (dates de lecture à refaire) ;
-- **les permissions écrites** de chaque marque si des logos tiers ont été ajoutés entre-temps ;
+- **les glyphes** (décision du 14/12, §22.8) : pictogrammes originaux, aucun logo ni dérivé. Avant publication, revérifier qu'aucun ne ressemble à un logo existant (celui du fournisseur ou un autre), et que les couleurs, choisies proches des marques, ne sont pas des couleurs déposées ; sinon, les écarter ;
+- **les permissions écrites** de chaque marque si des logos tiers ont été ajoutés entre-temps (aucun à ce jour) ;
 - **une notice** dans le README et la page du Marketplace : « Les noms de fournisseurs et de modèles sont des marques de leurs propriétaires ; yusAgent n'est ni affilié ni approuvé par eux » ;
 - **les règles de nommage** : ni « GPT » ni nom de modèle dans le nom de l'extension, de l'éditeur ou des captures du Marketplace (règle d'OpenAI) ; pas de « Claude » dans le nom ;
 - **les captures d'écran** du Marketplace : aucune marque tierce mise en avant ;
-- **la provenance** des icônes livrées dans le .vsix : toutes dessinées à la main (`icons.tsx`) ; si une icône vient un jour d'un paquet, sa licence et sa notice vont dans le .vsix.
+- **la provenance** des icônes livrées dans le .vsix : toutes dessinées à la main (`icons.tsx`, et les glyphes de `docs/design/fournisseurs/glyphes.html`) ; si une icône vient un jour d'un paquet, sa licence et sa notice vont dans le .vsix.
 
 ### 22.7 Questions
 
 - **Q-L1** : neutre pour tous dans cette PR (je le propose), les marques plus tard avec permission ? Ou les fichiers officiels d'OpenAI et de Mistral dès maintenant, tels quels, un par thème ? Dans ce cas, OpenAI demande quand même une permission.
 - **Q-L2** : les glyphes par type de ligne (hébergé, local, MCP) ? Ou un glyphe distinct par famille d'accès (abonnement, clé, passerelle) ?
 - **Q-L3** : la pastille du modèle : un glyphe neutre de 13u avant le nom, comme tu le demandes ? Ou le point d'état de 6 px de la maquette ?
+
+### 22.8 Décisions de Yusuf (14/12)
+
+- **Q-L1** : pas de logos de marque. Chaque fournisseur a son propre glyphe, original, dans l'univers d'Uydu. La planche validée fait référence : `docs/design/fournisseurs/glyphes.html`, commitée avec la PR, qui donne le SVG et la couleur de chaque glyphe.
+  - Le trait : contour 1,6, remplissage léger, grille de 24.
+  - Une seule couleur par fournisseur, adoucie, proche de la marque ; « encre » désigne la couleur du texte du thème.
+  - Les glyphes : Anthropic (Terre), OpenAI et openai-codex (Lune pleine), Mistral (comète), Google (étoile binaire), DeepSeek (galaxie), Kimi et Moonshot (fusée et Lune), xAI (trou noir), GitHub Copilot (vaisseaux en formation), OpenRouter (station relais), serveurs locaux (planète au drapeau), MCP (constellation).
+  - Un fournisseur sans glyphe prend la station relais, en encre.
+- **Q-L2** : remplacée par Q-L1 (un glyphe par fournisseur, plus les deux génériques, local et MCP).
+- **Q-L3** : dans la pastille du modèle, le glyphe du fournisseur à 13u avant le nom, à la place de l'initiale.
+- Le §22.4 (icônes neutres par type de ligne) est donc remplacé par ce qui suit.
+
+**Correspondance entre identifiants et glyphes** (identifiants de `crates/pa-cli/src/provider_login.rs:18-63`) :
+
+| Glyphe | Identifiants | Couleur (planche) |
+| --- | --- | --- |
+| Terre | `anthropic` | `#E0896B` |
+| Lune pleine | `openai`, `openai-codex` | encre |
+| Comète | `mistral` | `#F2A93B` |
+| Étoile binaire | `google`, `google-vertex` | `#7AA7F5` |
+| Galaxie | `deepseek` | `#6F86FF` |
+| Fusée et Lune | `moonshotai`, `moonshotai-cn`, `kimi-coding` | `#4FBDE3` |
+| Trou noir | `xai` | encre |
+| Vaisseaux | `github-copilot` | encre |
+| Station relais | `openrouter` | encre |
+| Planète au drapeau | tout serveur local (`Provider.local`) | encre |
+| Constellation | les services et serveurs MCP, et l'en-tête MCP | encre |
+| Repli | tous les autres (`azure-openai-responses`, `amazon-bedrock`, `groq`, `cerebras`, `fireworks`, `zai`, `minimax`, `xiaomi*`, passerelles, `prime-inference`…) | encre |
+
+**Points relevés sur la planche** (à trancher, Q-L4 et Q-L5) :
+- **Le repli est identique à OpenRouter.** La station relais en encre est aussi le glyphe d'OpenRouter : un fournisseur inconnu se lirait « OpenRouter ». Proposition : un repli à part, dans le même trait, par exemple un satellite simple (un corps et deux panneaux ; *uydu* veut dire satellite), en encre. Je le dessine sur la planche pour validation avant de le coder.
+- **Contraste en thème clair.** Mesuré avec la formule de luminance WCAG (commande Python, couleur contre fond, `#1f1f1f` sombre, `#ffffff` clair) :
+
+  | Glyphe | Sombre | Clair |
+  | --- | --- | --- |
+  | Anthropic | 6,25 | 2,64 |
+  | Mistral | 8,25 | 2,00 |
+  | Google | 6,81 | 2,42 |
+  | DeepSeek | 5,13 | 3,22 |
+  | Kimi | 7,63 | 2,16 |
+
+  En clair, quatre des cinq couleurs sont sous 3:1. Le nom du fournisseur est toujours écrit à côté, et le glyphe est décoratif (`aria-hidden`), donc le critère WCAG 1.4.11 ne s'applique pas strictement. Mais la comète de Mistral, à 2:1 sur blanc, pâlit. Proposition : en thème clair, la même teinte assombrie (`color-mix` avec l'encre, par exemple 25 %). Sans validation, je garde les couleurs de la planche telles quelles dans les deux thèmes.
+
+**Tailles** :
+- 13u dans la pastille du modèle (Q-L3) ;
+- 16 px dans le menu des modèles ;
+- 17 px dans les ronds de 28 px de Providers et MCP, comme sur la planche. Le style `is-brand` (14 px × `--ya-mark`, `ya-settings.css:309-313`) passe à 17 px.
+
+### 22.9 Favoris : constat (sans code)
+
+**D'où vient la liste du sélecteur**
+- **Le pont** construit l'option ACP `model` à partir de tous les modèles « disponibles » (`crates/pa-daemon/src/acp/config_options.rs:94-136`), sans aucun filtre de pertinence. Le modèle courant est toujours ajouté (`:116-120`), et le nom envoyé est `"{nom} ({fournisseur})"` (`:133`).
+- **« Disponibles »** veut dire tous les modèles du registre dont le fournisseur a une authentification (`crates/pa-core/src/models/registry.rs:214-226`, appelé par `crates/pa-daemon/src/state_getters.rs:270-285`).
+- **Le registre** lit le catalogue vivant de Prime : `MODEL_CATALOG_URL`, `crates/pa-models/src/fetch.rs:9-10`, mis en cache dans `~/.yusagent/models/provider-model-catalog.v1.json`.
+- **Le cache local** (récupéré le 14/12 à 19:04 UTC) compte 1 369 modèles. Exemples : openai-codex 20 (de `gpt-5.1` à `gpt-6.2-sol`), openai 48 (jusqu'à `gpt-4`, `o1`), anthropic 18, github-copilot 43, openrouter 326. Commande : lecture du cache en Python, aucun accès réseau.
+- **L'extension** lit l'option telle quelle (`src/session.ts:154-185`, `choice()` `:178-182`). Elle passe ensuite par un seul composant, `ModelList` (`webview/models.tsx:12-127`), qui affiche tous les choix triés par fournisseur, celui du modèle courant en premier (`:163-182`), avec une recherche.
+
+**Ce que ça touche**
+- **Composer** : `ModelMenu` (`webview/Composer.tsx:1031-1054`), le sélecteur de la pastille.
+- **Settings** : `ModelRow` (`webview/Settings.tsx:531-600`), le réglage `auxiliaryModel`, qui utilise le même `ModelList`.
+- **Le pont : rien.** La liste complète reste envoyée, et le filtrage se fait dans la webview. Pas de nouveau binaire.
+- **Upstream** : aucun fichier touché (webview, `package.json` et tests de l'extension sont du fork).
+- **Préfixe : aucun impact.** La liste du sélecteur n'entre ni dans le prompt système ni dans les définitions de tools. Choisir un modèle passe toujours par le même `session/set_config_option`.
+
+**À ne pas réutiliser : `enabledModels`** (réglage upstream, `crates/pa-core/src/settings/types.rs:366`). C'est le « scope » des modèles : il est résolu à la création de la session (`crates/pa-daemon/src/worker/create.rs:398-424`), puis passé à `configure_startup_scope`, et il change donc le comportement de l'agent. Les favoris doivent rester un réglage d'interface, séparé.
+
+**Proposition**
+1. **Le sélecteur affiche les favoris disponibles**, groupés par fournisseur.
+   - Un en-tête par groupe : glyphe et nom du fournisseur. Le groupe du modèle courant vient en premier.
+   - Sous les groupes, une ligne « All models… ».
+   - Le modèle courant est toujours là, même s'il n'est pas favori, dans le groupe de son fournisseur.
+   - Le nom affiché perd le suffixe ` (fournisseur)`, devenu redondant sous l'en-tête. C'est un changement d'affichage seulement : la valeur envoyée ne change pas.
+2. **« All models… »** ouvre, dans le même menu, tout le catalogue avec la recherche actuelle et une étoile par ligne.
+   - Cliquer l'étoile ajoute ou retire le favori sans fermer le menu ; cliquer la ligne choisit le modèle.
+   - Un retour (← ou Échap) revient aux favoris.
+   - Une recherche tapée dans la vue des favoris cherche dans tout le catalogue, sinon un non-favori serait introuvable sans passer par « All models… ».
+3. **Serveurs locaux** : leurs modèles sont toujours affichés. L'utilisateur les a ajoutés lui-même, et ils sont peu nombreux.
+4. **Settings** (`auxiliaryModel`) : même composant, donc même comportement (favoris, puis « All models… »).
+5. **Stockage (Q-F1)** : je propose un réglage VS Code `yusagent.favoriteModels`, une liste de `fournisseur/id` (la même clé que `Settings.tsx:556`), en portée utilisateur.
+   - Absent, il vaut la liste par défaut. Dès la première étoile, la liste entière est écrite.
+   - Inconvénient : un utilisateur qui a modifié ses favoris ne reçoit plus les nouveaux défauts d'une version future.
+   - Autre choix : une clé dans les réglages globaux de l'agent, avec la liste du pont (`crates/pa-daemon/src/acp/ya_resources/settings.rs:53-71`). Il faudrait alors un nouveau type et un binaire, pour un réglage que l'agent n'utilise pas.
+6. **Favoris par défaut (Q-F2)** : une liste explicite dans le fork (`src/ya/favorites.ts`), avec les identifiants du catalogue du 14/12.
+
+| Fournisseur | Favoris par défaut |
+| --- | --- |
+| `anthropic` | `claude-haiku-5-5`, `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` (ta liste) |
+| `openai-codex` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna` (le dernier de chaque famille) |
+| `openai` | les mêmes quatre |
+| `github-copilot` | `claude-opus-5.5`, `claude-sonnet-5.5`, `claude-haiku-5.5`, `claude-fable-5.2`, `gpt-6.2-sol`, `gpt-6.2-astra` |
+| `google` | `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash` |
+| `mistral` | `mistral-large-4`, `mistral-medium-3.5`, `devstral-2512` |
+| `deepseek` | `deepseek-v4-pro`, `deepseek-v4-flash` |
+| `moonshotai` | `kimi-k3.1-pro`, `kimi-k3` |
+| `kimi-coding` | `k3.1-pro`, `kimi-for-coding` |
+| `xai` | `grok-4.7`, `grok-build-0.1` |
+| `zai` | `glm-5.3`, `glm-5.3-flash` |
+| `openrouter` | les alias qui suivent les sorties : `~anthropic/claude-opus-latest`, `~anthropic/claude-sonnet-latest`, `~openai/gpt-latest`, `~google/gemini-pro-latest` |
+| autres | aucun : leurs modèles passent par « All models… » |
+
+   Un favori absent du catalogue (modèle retiré, fournisseur non connecté) ne s'affiche pas et reste dans la liste.
+
+**Tests rouges prévus** (après validation)
+- **Unitaires** : les favoris par défaut ; le filtrage, avec le modèle courant non favori gardé ; le groupement par fournisseur ; la recherche sur tout le catalogue ; l'étoile qui écrit `yusagent.favoriteModels` ; un favori inconnu ignoré.
+- **e2e factice** : le sélecteur ne montre que les favoris et « All models… » ; l'étoile ajoute un favori, qui apparaît au retour ; le modèle courant non favori reste visible.
+- **Glyphes** :
+  - unitaires : la correspondance du tableau du §22.8, le repli, aucune initiale ;
+  - e2e : un SVG dans la pastille (13u), le menu et Providers, sans initiale, avec la couleur de la planche ou l'encre, en sombre et en clair.
+
+### 22.10 Questions
+
+- **Q-L4** : le repli à part, un satellite en encre dessiné sur la planche avant le code ? Ou la station relais, identique à OpenRouter ?
+- **Q-L5** : en thème clair, assombrir les cinq couleurs (`color-mix` avec l'encre, 25 %) ? Ou les garder telles quelles ?
+- **Q-F1** : les favoris dans un réglage VS Code (`yusagent.favoriteModels`, sans binaire), ou dans les réglages de l'agent (pont et binaire) ?
+- **Q-F2** : la liste des favoris par défaut ci-dessus, à corriger ou à valider ?
+- **Q-F3** : Settings (`auxiliaryModel`) : le même sélecteur à favoris ? Ou tout le catalogue, comme aujourd'hui ?
