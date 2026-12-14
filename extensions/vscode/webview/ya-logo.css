@@ -265,9 +265,10 @@
 }
 
 /* Contrôle du 14/12 : de l'air entre la fin d'un tour (bulle de l'agent, sa lune qui dépasse de 4u, rangées de
-   fichier) et le message suivant ; 22u, la hauteur de la ligne du nom. */
+   fichier) et le message suivant ; 22u, la hauteur de la ligne du nom. Un padding, pas une marge : la marge basse
+   de la réponse (4u) se fondrait dans une marge haute au lieu de s'y ajouter, et la lune n'aurait que 18u. */
 .turn + .turn {
-  margin-top: calc(var(--ya-u) * 22);
+  padding-top: calc(var(--ya-u) * 22);
 }
 
 .ya-reply > .ya-logo {
