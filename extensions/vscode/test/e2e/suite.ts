@@ -1593,6 +1593,13 @@ const tests: [string, () => Promise<void>][] = [
         (await lookAll({ selector, attrs: ["class"] })).map((step) => (/\bis-thought\b/.test(step.attrs.class ?? "") ? "thought" : "cell"));
       await inDetails(async () => {
         assert.deepEqual(await kinds(".turn .ya-steps.is-details .ya-step"), ["thought", "cell", "thought", "cell", "thought"], "Details : une ligne par bloc, vide compris, à sa place");
+        // Contrôle de Yusuf (14/12) : la réflexion faite après la dernière cellule reste dans la liste, au-dessus du bilan.
+        assert.equal((await lookNow({ selector: ".turn ol.ya-steps.is-details" })).length, 1, "Details : une seule liste d'étapes");
+        const [list] = await look({ selector: ".turn ol.ya-steps.is-details" });
+        const [summary] = await look({ selector: ".turn .ya-summary" });
+        const [lastThought] = (await lookAll({ selector: ".turn .ya-steps.is-details .ya-step.is-thought" })).slice(-1);
+        assert.ok(lastThought.rect.bottom <= summary.rect.top + 0.5, `Details : la dernière réflexion au-dessus du bilan (${lastThought.rect.bottom} contre ${summary.rect.top})`);
+        assert.ok(list.rect.bottom <= summary.rect.top + 0.5, "Details : le bilan suit la liste");
         const heads = await look({ selector: ".turn .ya-step.is-thought .ya-thought-head", attrs: ["disabled"] }, 3);
         for (const head of heads) assert.match(head.content, /^Thought for (<1|\d+) s$/, `Details : « ${head.content} »`);
         assert.equal(heads[0].attrs.disabled, null, "bloc avec texte : dépliable");
@@ -1605,11 +1612,42 @@ const tests: [string, () => Promise<void>][] = [
       await look({ selector: ".turn .ya-fold" });
       await userClicks("See the 2 steps");
       assert.deepEqual(await kinds(".turn .ya-steps:not(.is-details) .ya-step"), ["thought", "cell", "cell", "thought"], "Simple : les blocs avec texte dans le repli, à leur place ; pas le bloc vide");
+      assert.equal((await lookNow({ selector: ".turn ol.ya-steps:not(.is-details)" })).length, 1, "Simple : une seule liste d'étapes");
+      const [simpleLast] = (await lookAll({ selector: ".turn .ya-steps:not(.is-details) .ya-step.is-thought" })).slice(-1);
+      const [reply] = await look({ selector: ".turn .ya-reply" });
+      assert.ok(simpleLast.rect.bottom <= reply.rect.top + 0.5, "Simple : la dernière réflexion dans le repli, au-dessus de la bulle de l'agent");
       const heads = await look({ selector: ".turn .ya-steps:not(.is-details) .ya-thought-head" }, 2);
       for (const head of heads) assert.match(head.content, /^Thought for (<1|\d+) s$/, `Simple : « ${head.content} »`);
       assert.equal((await probeInput({ userClick: heads[1].content, within: ".turn .ya-steps:not(.is-details) > .ya-step.is-thought:last-child" }))?.clicked, "clicked");
       await look({ selector: ".turn .ya-steps:not(.is-details) .ya-step-thought", text: "je conclus" });
       assert.equal((await lookNow({ selector: ".ya-thought-live" })).length, 0, "rien ne défile après le tour");
+    },
+  ],
+  [
+    "ticket 48 (réflexion visible, contrôle du 14/12) : de l'air entre la fin d'un tour (bulle de l'agent et sa lune, rangées de fichier) et le message suivant : au moins 20 px de la maquette, en Simple et en Details",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      // Un tour avec rangées de fichier, un tour sans, puis un troisième message.
+      for (const text of ["métro fini", "réflexion", "réflexion"]) {
+        await post({ type: "send", text, images: [] });
+        await idle();
+      }
+      const gaps = async (view: string) => {
+        const replies = await lookAll({ selector: ".turn .ya-reply" }, 3);
+        const moons = await lookAll({ selector: ".turn .ya-answer-moon" }, 3);
+        const users = await lookAll({ selector: ".turn .user-message" }, 3);
+        await look({ selector: ".turn .ya-files" });
+        const min = await scaled(20);
+        for (const at of [0, 1]) {
+          const end = Math.max(replies[at].rect.bottom, moons[at].rect.bottom);
+          const gap = users[at + 1].rect.top - end;
+          assert.ok(gap >= min - 0.5, `${view}, après le tour ${at + 1} : ${gap.toFixed(1)} px entre la fin du tour et le message suivant (au moins ${min.toFixed(1)} px)`);
+        }
+      };
+      await gaps("Simple");
+      await inDetails(() => gaps("Details"));
     },
   ],
   [

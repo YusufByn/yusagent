@@ -47,12 +47,14 @@ test("réflexion (Q-R2, Q-R3) : en Simple, chaque bloc avec texte est une étape
     ["thought 0", "cell a", "cell b", "thought 4"],
   );
   assert.equal(simple.answer, 4, "la réponse commence toujours après la dernière cellule");
-  // Details : une ligne par bloc, vide compris ; le bloc après la dernière cellule suit le bilan (inchangé).
+  // Details : une ligne par bloc, vide compris ; le bloc après la dernière cellule reste dans la liste, au-dessus du
+  // bilan (contrôle de Yusuf du 14/12).
   const details = turnSteps(turn({ state: "done", items }), { thoughts: true });
   assert.deepEqual(
     details.steps.map((step) => (step.kind === "tool" ? `cell ${step.tool.id}` : `${items[step.at].kind} ${step.at}`)),
-    ["thought 0", "cell a", "thought 2", "cell b"],
+    ["thought 0", "cell a", "thought 2", "cell b", "thought 4"],
   );
+  assert.equal(details.answer, 4, "la réponse commence toujours après la dernière cellule");
   // Sans l'option, comme avant : pas de réflexion.
   assert.deepEqual(
     turnSteps(turn({ state: "done", items })).steps.map((step) => step.kind),

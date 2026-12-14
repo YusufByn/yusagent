@@ -1823,7 +1823,7 @@ Un tour peut faire plusieurs requêtes au modèle (une par cellule et une pour l
 - **Merge** : PR #110, commit `1da3ee99b`, après 17 checks requis verts sur `485737885`.
 - **Build macOS de `main`** : run 49299412421.
 - **Règle de méthode** : aucun commit de doc sur la branche d'une PR prête à merger, comme `485737885`. Les notes restent en local et vont dans le premier commit de doc suivant, ici celui-ci.
-- **Note pour la PR « finitions »** : l'espace entre la bulle de l'agent (lune verte) et la bulle utilisateur qui suit est trop serré. Il faut de l'air entre la fin d'un tour et le message suivant.
+- ~~Note pour la PR « finitions »~~ : l'espacement entre deux tours est traité dans la PR « réflexion visible » (§21.10).
 - **Ticket à part** : `docs/tickets/50-cache-miss-direct.md` (constat). Les misses de cache chez OpenAI se voient en direct depuis la PR D.
 
 ## 21. Réflexion visible (constat et plan, 14/12, sans code)
@@ -1997,3 +1997,25 @@ Run `ci` 49307671118 et `ya-extension` 49307671812. Tests unitaires et e2e de l'
 3. **Rouge du pont** : les 8 shards de tests du run rouge (49306463091, 435210ddb) avaient été annulés par le push du code. Ils ont été relancés une fois, sans push, après la fin du `ci` de b14bcd8ca. La relance est notée sur la PR #111.
 
 Diagnostic de l'e2e du vrai binaire (test seulement) : en cas d'échec, le message donne les lignes affichées et les éléments du tour.
+
+### 21.10 Contrôle de Yusuf (14/12) et deux corrections
+
+**Conformes** :
+- le texte qui défile pendant le tour (Opus) ;
+- « Thought for N s », dépliable sur le texte brut ;
+- les lignes sans texte chez Luna, entre les étapes ;
+- Stop pendant une réflexion ;
+- le rejeu ;
+- le correctif de la PR D.
+
+**Corrections**, avec un test rouge chacune :
+
+1. **Réflexion faite après la dernière cellule** :
+   - **Constat** : en Details, elle s'affichait sous la ligne de bilan, entre le bilan et la bulle, parce que `turnSteps(…, { thoughts: true })` s'arrêtait à la dernière cellule. Elle reste maintenant dans la liste des étapes, au-dessus du bilan, comme les autres.
+   - **Simple** : elle était déjà dans le repli, en dernière étape. Le test le vérifie, au-dessus de la bulle de l'agent.
+   - **Tour sans cellule** : rien ne change. Il n'a ni liste ni bilan, et sa réflexion reste visible à part.
+   - **Tests** : unitaire `test/unit/thinking.test.ts` ; e2e « tour fini » (une seule liste, dernière réflexion au-dessus du bilan, puis au-dessus de la bulle en Simple).
+2. **Espacement**, sorti de la note « finitions » du §20.10 :
+   - **Constat** : la lune de la bulle de l'agent dépasse de 4u sous la bulle (`ya-screen.css`, `.ya-answer-moon`, `bottom: -4u`), et la réponse n'a que 4u de marge basse (`ya-logo.css`, `.ya-reply`). La bulle utilisateur suivante touchait donc presque la lune.
+   - **Correctif** : un tour qui suit un autre tour prend 22u de marge haute. C'est la hauteur de la ligne du nom de l'agent, déjà dans le design. Il reste 22u sous la lune et 26u sous la bulle ou les rangées de fichier.
+   - **Test** : e2e, au moins 20 px de la maquette (rapportés à la police de VS Code) entre la fin d'un tour (bulle, lune et rangées de fichier comprises) et la bulle utilisateur suivante, après un tour avec fichiers et après un tour sans, en Simple et en Details.
