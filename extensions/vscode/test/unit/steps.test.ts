@@ -339,4 +339,7 @@ test("PR D turnTally (Q-D1, Q-D2) : jetons du tour après le bilan, infobulle «
   assert.equal(turnTally(turn({ state: "running", items, requests })), undefined, "pendant le tour : rien");
   assert.equal(turnTally(turn({ state: "done", items: [{ kind: "text", text: "x" }], requests })), undefined, "sans cellule, pas de bilan");
   assert.equal(turnTally(turn({ state: "cancelled", items, requests: [requests[0], request(10, 0, 0, 1, "aborted")] })), undefined, "réponse arrêtée : rien");
+  // Après un Stop, le pont n'envoie plus de trame (contrat d'annulation) : la réponse arrêtée peut manquer.
+  assert.equal(turnTally(turn({ state: "cancelled", items, requests: [requests[0]] })), undefined, "tour arrêté, sa dernière réponse sans trame : rien");
+  assert.equal(turnTally(turn({ state: "failed", items, requests })), undefined, "tour en échec : rien");
 });

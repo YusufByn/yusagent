@@ -395,10 +395,11 @@ export function turnSummary(turn: Turn): string {
 
 /**
  * PR D (§20, Q-D1) : la part jetons du bilan d'un tour fini, et son infobulle (« sent over N requests ») ;
- * undefined sans bilan, sans requête connue, ou pour un tour avec une réponse arrêtée ou en erreur.
+ * undefined sans bilan, sans requête connue, ou pour un tour arrêté, en échec ou avec une réponse arrêtée ou
+ * en erreur (Q-D2) : après un Stop, le pont n'envoie plus de trame, la somme serait partielle.
  */
 export function turnTally(turn: Turn): { text: string; tip: string } | undefined {
-  if (turnSummary(turn) === "") return undefined;
+  if (turn.state !== "done" || turnSummary(turn) === "") return undefined;
   const tokens = turnTokens(turn.requests);
   return tokens && { text: tallyText(tokens), tip: tallyTip(tokens) };
 }

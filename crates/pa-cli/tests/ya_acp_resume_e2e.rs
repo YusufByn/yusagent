@@ -337,6 +337,12 @@ fn a_resumed_session_replays_its_turns_then_takes_a_prompt() {
                 format!("start:{}", start["origin"].as_str().unwrap())
             } else if let Some(end) = ours.get("turnEnd") {
                 format!("end:{}", end["state"].as_str().unwrap())
+            } else if frame["params"]["update"]["_meta"]
+                .get("_yus/usage")
+                .is_some()
+            {
+                // Ticket 48 (PR D): each replayed reply carries its tokens.
+                "usage".to_string()
             } else {
                 frame["params"]["update"]["sessionUpdate"]
                     .as_str()
@@ -350,9 +356,11 @@ fn a_resumed_session_replays_its_turns_then_takes_a_prompt() {
         vec![
             "start:prompt",
             "user_message_chunk",
+            "usage",
             "tool_call",
             "tool_call_update",
             "agent_message_chunk",
+            "usage",
             "end:done",
         ],
         "{replay:?}"
@@ -362,7 +370,7 @@ fn a_resumed_session_replays_its_turns_then_takes_a_prompt() {
         json!({ "type": "text", "text": "compute" })
     );
     assert_eq!(
-        replay[2]["params"]["update"]["rawInput"],
+        replay[3]["params"]["update"]["rawInput"],
         json!({ "code": "x = 41\nprint(x + 1)" })
     );
     let turns: Vec<u64> = replay

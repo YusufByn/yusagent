@@ -1799,3 +1799,14 @@ Un tour peut faire plusieurs requêtes au modèle (une par cellule et une pour l
 - `each_replayed_reply_carries_its_tokens_and_the_window_of_its_model` (`ya_history_tests.rs:808`) ;
 - `an_assistant_reply_gives_its_counts_the_window_of_its_model_and_whether_the_cache_is_known` (`ya_usage_tests.rs:47`).
 - Les tests négatifs (aucune trame hors réponse d'assistant, Mistral dans la liste) passent déjà, et c'est normal. Clippy est vert sur les squelettes.
+
+### 20.9 Premier run du code (`717da98f2`), deux correctifs
+
+- **ya-extension** 49290203716 : vert (unitaires 157/157, e2e factice 78/78, vrai binaire 24/24 ; `jetons : [{"input":1000,…,"stopReason":"toolUse"},{"input":200,…,"stopReason":"stop"}]`). **ya-build-macos-arm64** 49290193701 : vert.
+- **ci** 49290203720 : deux échecs.
+  1. `check + clippy (workspace)` : `error: function replay_turns is never used` (`ya_history.rs:293`). Le pont n'appelle plus que `replay_turns_in` ; `replay_turns` (sans modèles) passe sous `#[cfg(test)]`.
+  2. `test shard 3/8` : le test upstream `acp_daemon_attached_cancels_mid_turn` (`crates/pa-cli/tests/acp_mode_e2e.rs:911`) exige qu'aucune trame ne parte après un `session/cancel`, hors le `turnStart`. Le `message_end` publié pendant l'annulation donnait une trame `_yus/usage` (`{"input":120,"output":8,…,"stopReason":null,"window":0}`, le moteur scripté). Correctif, sans toucher au test upstream : l'accroche du direct ne publie pas la trame pendant l'annulation (`current.cancelling`).
+- **Conséquence pour l'extension (Q-D2)** : la réponse arrêtée d'un tour peut n'avoir pas de trame. Il ne reste alors que les premières réponses, et leur somme serait partielle. `turnTally` exige donc un tour `done`, et un tour arrêté ou en échec n'a pas de jetons au bilan. Test unitaire ajouté : rouge sans le correctif (156/157), vert avec (157/157). La ligne sous la saisie garde la dernière requête reçue avant l'arrêt.
+- **Lignes upstream** : `daemon.rs` +4 (`:411-413`, `:1408`), `mod.rs` +2, soit **6 lignes ajoutées**, aucune modifiée. C'est une de plus que les 5 accordées au §20.8, et c'est signalé à Yusuf.
+- **Troisième échec du même run** : `test shard 2/8`, `a_resumed_session_replays_its_turns_then_takes_a_prompt` (`crates/pa-cli/tests/ya_acp_resume_e2e.rs:348`, test du fork, ticket 28). Il comparait la liste exacte des trames du rejeu, et le rejeu porte maintenant la trame des jetons de chaque réponse : `left: [… "user_message_chunk", "session_info_update", "tool_call", …, "agent_message_chunk", "session_info_update", "end:done"]`. C'est le comportement voulu. La liste attendue nomme ces trames `usage` (deux), et l'index du `tool_call` passe de 2 à 3.
+- `windows cross-check + clippy` : même erreur `replay_turns is never used`.

@@ -290,6 +290,8 @@ pub(crate) fn replay_turns_in(
     .run(messages, running)
 }
 
+/// The same without models (tests): no window is known.
+#[cfg(test)]
 pub(crate) fn replay_turns(messages: &[Value], running: bool) -> Vec<ReplayTurn> {
     Replay::default().run(messages, running)
 }
