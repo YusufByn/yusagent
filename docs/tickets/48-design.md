@@ -1816,3 +1816,138 @@ Un tour peut faire plusieurs requêtes au modèle (une par cellule et une pour l
   - `ya-extension` 49293379765 : vert (unitaires 157/157, e2e factice 78/78, vrai binaire 24/24) ;
   - `ya-build-macos-arm64` 49293367555 : vert ;
   - 17 checks requis en succès (`gh pr checks 110 --required`).
+
+### 20.10 Contrôle de Yusuf et merge (14/12)
+
+- **Contrôle conforme** : étapes 1 à 9, en sombre et en clair. Les chiffres sont recoupés : le cache du tour 2 correspond à celui de la dernière requête.
+- **Merge** : PR #110, commit `1da3ee99b`, après 17 checks requis verts sur `485737885`.
+- **Build macOS de `main`** : run 49299412421.
+- **Règle de méthode** : aucun commit de doc sur la branche d'une PR prête à merger, comme `485737885`. Les notes restent en local et vont dans le premier commit de doc suivant, ici celui-ci.
+- **Note pour la PR « finitions »** : l'espace entre la bulle de l'agent (lune verte) et la bulle utilisateur qui suit est trop serré. Il faut de l'air entre la fin d'un tour et le message suivant.
+- **Ticket à part** : `docs/tickets/50-cache-miss-direct.md` (constat). Les misses de cache chez OpenAI se voient en direct depuis la PR D.
+
+## 21. Réflexion visible (constat et plan, 14/12, sans code)
+
+L'intention de Yusuf est notée au §17.
+- **Pendant le tour**, en Simple comme en Details, le texte de réflexion reçu défile en gris sous la dernière étape.
+- **À la fin du tour**, il se replie en « Thought for N s », dépliable.
+- **On n'affiche que ce qu'on reçoit.** Sans texte, rien en Simple, et « Thought for N s » en Details.
+
+### 21.1 Ce que le pont reçoit, par fournisseur
+
+Chaque fournisseur range sa réflexion dans un bloc `thinking`. Le moteur transmet trois événements au pont, dans `message_update` / `assistantMessageEvent` (`crates/pa-daemon/src/agent_engine/turn/run_once.rs:496-500`) :
+- `thinking_start` ;
+- `thinking_delta`, qui porte le texte ;
+- `thinking_end`.
+
+Le pont n'en traduit qu'un : `thinking_delta` devient `agent_thought_chunk` (`crates/pa-daemon/src/acp/wire_events.rs:108-111`). Un événement sans texte ne donne rien (`:100-102`). Aucun fournisseur ne renvoie de durée de réflexion. On ne reçoit que le nombre de jetons de raisonnement dans l'usage (Anthropic `stream.rs:707-717`).
+
+**openai-codex (`gpt-6-luna`, le réglage de Yusuf)**
+- Le provider demande `reasoning: {effort, summary: "auto"}` (`crates/pa-ai/src/providers/openai_codex_responses/mod.rs:700-711`, `:97-103`). Il demande aussi le raisonnement chiffré (`"include": ["reasoning.encrypted_content"]`, `:667`).
+- Notre réglage `reasoningSummary` retire ce `summary` du corps (`crates/pa-core/src/session_engine/ya_request.rs:4-15`, `:579-595`, `:619-625`). Il vaut « off » par défaut depuis la décision du CDC du 15/11 (journal, lignes 64-65), sur le verdict de l'A/B YA-09.
+- **Aujourd'hui, on ne reçoit donc aucun texte.** Les items `reasoning` arrivent avec un résumé vide (`openai_responses_stream.rs:556-606`). Le bloc garde l'item chiffré comme signature, pour le renvoyer au modèle.
+- En direct, le pont reçoit `thinking_start` et `thinking_end` sans `thinking_delta`, et n'envoie rien.
+- Le texte brut (`response.reasoning_text.delta`, `:340-361`) est lu par la couche. Rien ne montre que `gpt-6-luna` l'envoie : dans le bras « auto » du run du 15/11 (mesure plus bas), aucun bloc n'a de texte hors résumé.
+
+**Anthropic (`anthropic-messages`)**
+- Dès que l'effort n'est pas « off », la réflexion est activée (`crates/pa-ai/src/providers/anthropic/mod.rs:477-491`).
+- La couche demande **toujours** `display: "summarized"`, par défaut (`params.rs:106-129`, `AnthropicThinkingDisplay::Summarized` à `:109-111`). Elle ne prend donc pas le défaut des modèles récents, qui est `"omitted"`.
+- **Le texte arrive** par `thinking_delta` (`stream.rs:474-486`). Le pont l'envoie déjà en `agent_thought_chunk`.
+- D'après la référence de l'API (compétence `claude-api`, « Thinking display »), `display` ne change que la visibilité. Le raisonnement a lieu et est facturé de la même façon quel que soit le réglage, et la chaîne de pensée brute n'est jamais exposée.
+- Un bloc `redacted_thinking` ne produit aucun delta en direct. Il est pourtant gardé dans le transcript avec le texte « [Reasoning redacted] » (`stream.rs:380-395`).
+- **À vérifier sur une capture** (un appel réel demande ton accord) : sur Opus 5.5 et Sonnet 5.5, le texte entre deux appels d'outils revient en blocs `thinking` de suivi, vides par défaut d'après la référence. On ne sait pas encore s'ils arrivent résumés quand `display` vaut « summarized ».
+
+**Autres familles** : non regardées en détail. Elles passent par le même `thinking_delta` quand elles ont du texte. Par exemple, les Responses d'OpenAI et d'Azure suivent le même réglage `reasoningSummary` (`ya_request.rs:87`, `RESPONSES_APIS`).
+
+### 21.2 Le résumé d'openai-codex : ce qu'il donne et ce qu'il coûte
+
+**Effet sur la requête : déjà mesuré**, par l'A/B YA-09 du 15/11 (`bench/smoke/ab/ya09-summary-20261115.md`, `gpt-6-luna`, effort high, 60 bras). Pour « auto » contre « off » :
+- latence fixe par appel avec raisonnement : **+2,92 s** [+2,24 ; +3,81] ;
+- phase agent : **+35 %** (−26,1 % pour « off ») ;
+- coût à cache théorique : non distinguable ;
+- résolution : non distinguable ;
+- taux de cache : 92,4 % contre 92,8 % ;
+- préfixe : le prompt système et les tools sont identiques dans les deux bras (`crates/pa-core/tests/prefix_stability.rs:1051`, `:1069`). Seul change le champ `reasoning.summary` du corps de la requête.
+
+**Ce que le résumé donne : mesuré aujourd'hui**, sans appel au modèle, sur les sessions du même run (bras A en « auto », bras B en « off »).
+
+Commande :
+```
+python3 -I bench/smoke/ab/ya48-reflexion-mesures.py bench/smoke/runs/ab-20261115T153500Z
+```
+Sortie :
+```
+bras A (30 lancements) :
+  réponses d'assistant 654, dont avec un bloc de réflexion 514
+  blocs de réflexion 532, dont avec texte 500
+  caractères du texte, blocs avec texte : médiane 29, p90 57, max 114
+  parties de résumé par bloc (item chiffré) : médiane 1, p90 2, max 3
+  exemple : "**J’inspecte le code.**"
+  exemple : "**Inspecting function beginning**"
+  exemple : "**Gathering output handle**"
+  exemple : "**Awaiting lint notification**"
+  exemple : "**Analyzing extracted data**"
+  exemple : "**Checking edge dedupe/resolve functions**"
+bras B (30 lancements) :
+  réponses d'assistant 720, dont avec un bloc de réflexion 555
+  blocs de réflexion 576, dont avec texte 0
+  caractères du texte, blocs avec texte : —
+  parties de résumé par bloc (item chiffré) : médiane 0, p90 0, max 0
+```
+- Recoupement : les 514 réponses du bras A qui ont un bloc de réflexion correspondent aux 514 réponses du rapport de l'A/B avec `reasoning_tokens` > 0.
+- **Avec `gpt-6-luna`, « auto » ne donne qu'un titre court en gras par bloc** : 29 caractères en médiane, 114 au plus. Ce n'est pas le texte qui défile des apps Claude (« l'utilisateur demande… »). En échange, chaque appel avec raisonnement est 2,9 s plus lent.
+- Portée : `gpt-6-luna` seulement, sur les 10 tâches du banc du 15/11. Le constat ne vaut pas forcément pour un autre modèle Codex.
+
+**Anthropic** : rien à demander ni à mesurer, le résumé est déjà demandé (§21.1). Son effet sur la latence n'est pas mesuré ici, puisqu'on ne le change pas.
+
+### 21.3 Au rejeu
+
+- **Le texte est dans le transcript.** Chaque bloc `thinking` est gardé avec son texte (résumé Anthropic, ou titre Codex en « auto ») et sa signature. Le rejeu le renvoie en `agent_thought_chunk` (`crates/pa-daemon/src/acp/ya_history.rs:493-496`).
+- En « off » chez Codex, le texte est vide : le rejeu n'envoie rien, comme en direct.
+- **La durée n'est pas dans le transcript.** Aucun champ ne la porte : le message n'a qu'un `timestamp`, et estimer la durée à partir de lui violerait la règle « rien d'estimé ». Au rejeu, un bloc ne peut donc pas avoir de « Thought for N s ».
+- Écart entre direct et rejeu : un bloc `redacted_thinking` ressort « [Reasoning redacted] » au rejeu (`ya_history.rs:493-496` lit son texte), alors qu'il ne montre rien en direct.
+
+### 21.4 L'extension aujourd'hui
+
+- `src/chat.ts:937-972` :
+  - `agent_thought_chunk` devient un élément `thought`. Son horloge part au premier morceau de texte ;
+  - `settle()` fixe sa durée (`ms`) quand vient l'élément suivant (`:684`, `:902`, `:977`).
+- **Pour la réflexion sans texte**, le code repris d'Unharnessed sait ouvrir un bloc avant ses mots (`think()`, « A reasoning block opens: it shows at once, before its words ») et le fermer. Il est appelé sur `meta.thinking {state: "start" | "end", messageId}` (`src/chat.ts:74`, `:1350-1351`), mais notre pont n'envoie jamais cette méta. Ce chemin ne sert donc pas.
+- **Details** : `ThoughtStep` (`webview/ya-details.tsx:158-179`) affiche « Thinking 0:03 » pendant la réflexion et « Thought for 6 s » après. La ligne est repliée et s'ouvre au clic, s'il y a du texte. Le texte ne défile pas pendant le tour.
+- **Simple** : la réflexion est masquée (`src/ya/steps.ts:274`, `thoughts` absent).
+
+### 21.5 Plan proposé
+
+1. **Pont, début et fin de réflexion** (`_yus/thinking`, module `ya_thinking`, nouveau) :
+   - une trame `session_info_update` avec `_meta["_yus/thinking"] = {state: "start" | "end", messageId}` au premier événement de réflexion d'un bloc, puis à `thinking_end` ;
+   - le pont en est la source pour tous les fournisseurs, avec ou sans texte ;
+   - `thinking_end` part sans attente (`crates/pa-daemon/src/worker/turn.rs:744-747`) ;
+   - `thinking_start` est mis en attente par le coalesceur, puis émis au tick (50 ms, `crates/pa-daemon/src/streaming.rs:17`). Si un delta suit dans le même tick, il le remplace (`streaming.rs:71-104`). Le premier événement reçu, start ou delta, marque donc le début, à 50 ms près ;
+   - **test rouge d'abord** : avec le provider factice, prouver que `thinking_start` sans delta arrive bien au pont.
+2. **Pont, rejeu** : pas de trame start/end, faute de durée. On saute le texte des blocs `redacted` (`ya_history.rs`, fichier du fork), pour que le rejeu montre la même chose que le direct.
+3. **Extension, pendant le tour** (Simple et Details) :
+   - sous la dernière étape, le texte reçu défile en gris, dans une zone de quelques lignes qui suit la fin du texte ;
+   - sans texte : en Details, « Thinking 0:03 » sur `_yus/thinking` start ; en Simple, rien.
+   - L'horloge part sur la trame start, et non plus au premier morceau de texte. La durée s'arrête sur la trame end.
+4. **Extension, à la fin** : « Thought for N s », dépliable s'il y a du texte. Au rejeu, sans durée, la ligne dit « Thought », et un bloc sans texte n'affiche rien (Q-R4).
+5. **Pas de changement de défaut chez openai-codex** sans ta décision (Q-R1). Avec « off », Codex donnera « Thinking 0:03 », puis « Thought for N s » en Details, sans texte.
+
+### 21.6 Lignes upstream, préfixe, coût en direct
+
+- **Lignes upstream, estimation : 4.**
+  - `crates/pa-daemon/src/acp/daemon.rs` : +2, un commentaire et l'appel `ya_thinking`, dans le bloc des accroches `ya_*` (`:411-413`), avec la même garde d'annulation que les jetons ;
+  - `crates/pa-daemon/src/acp/mod.rs` : +2, la déclaration du module ;
+  - aucune dans la couche providers ;
+  - si tu choisis « auto » à la Q-R1 : aucune ligne upstream en plus. Le défaut est dans `ya_request.rs`, un fichier du fork.
+- **Préfixe : inchangé.** Les trames vont du pont au client seulement. Anthropic demande déjà le résumé. Pour Codex en « off », rien ne change. Avec « auto », seul change le champ `reasoning.summary` du corps de la requête : le prompt et les tools restent identiques (§21.2). Ce serait un changement de requête, signalé comme tel.
+- **Coût en direct, estimation** à mesurer sur la forme finale, comme à la PR D :
+  - 2 trames par bloc de réflexion, de 250 à 300 octets chacune (comparable à la trame de la PR D, de 320 à 338 octets) ;
+  - le bras B du 15/11 compte 576 blocs pour 720 réponses, soit environ 1,6 trame par réponse.
+
+### 21.7 Questions
+
+- **Q-R1, openai-codex** : on garde « off » (pas de texte ; en Details « Thinking » puis « Thought for N s »), ou on passe à « auto » (des titres de 29 caractères en médiane, pour 2,9 s de plus par appel avec raisonnement, mesuré) ? **Je propose de garder « off.** Un interrupteur par session dans l'extension (piste du CDC du 15/11) peut aller dans la PR « finitions ».
+- **Q-R2, Simple à la fin du tour** : la réflexion qui avait du texte se replie-t-elle aussi en « Thought for N s » dans Simple, ou disparaît-elle avec les étapes repliées (« See the N steps ») ? **Je propose qu'elle disparaisse** : Simple reste une vue de résultat, et Details garde le détail.
+- **Q-R3, plusieurs blocs dans un tour** (environ un par requête avec raisonnement) : une ligne par bloc en Details, entre les cellules comme aujourd'hui, ou une seule ligne qui fait la somme ? **Je propose une ligne par bloc.** Pendant le tour, la zone qui défile ne montre que le bloc en cours.
+- **Q-R4, rejeu** : sans durée connue, un bloc avec texte se rejoue « Thought », dépliable, et un bloc sans texte n'affiche rien. D'accord ?
+- **Q-R5, mise en forme** : les titres de Codex sont en `**gras**`, et les résumés Anthropic peuvent contenir du Markdown. On affiche du texte brut sans les `**`, ou un Markdown réduit (gras et italique) ? **Je propose le texte brut sans les marques.**
