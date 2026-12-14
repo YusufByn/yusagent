@@ -20,6 +20,9 @@
 //!    deleted (defect 2 of the X1 check). A delete (c, f) leaves no file named after the session
 //!    but its usage journal: the window snapshot and the scan state go too.
 //! g. An empty conversation held by another client, or one where something was asked, stays.
+//! h. Ticket 48 (réflexion visible): a reasoning block without text still reaches the editor live,
+//!    as its start and its end (`_yus/thinking`), and nothing else; one with text streams its words
+//!    then its end. Replayed, the text comes back without any edge (no timing is kept).
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -667,5 +670,97 @@ fn an_empty_conversation_held_elsewhere_or_asked_in_stays() {
     assert!(
         live_ids(&home).contains(&asked_id),
         "asked in: the session stays"
+    );
+}
+
+/// The `_yus/thinking` state of a frame, if it carries one.
+fn thinking_edge(frame: &Value) -> Option<String> {
+    frame["params"]["update"]["_meta"]["_yus/thinking"]["state"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// What a turn's frames say of its reasoning, in order: `start`/`end` edges and thought chunks.
+fn reasoning(frames: &[Value]) -> Vec<String> {
+    frames
+        .iter()
+        .filter(|frame| frame["method"] == "session/update")
+        .filter_map(|frame| {
+            if let Some(edge) = thinking_edge(frame) {
+                return Some(edge);
+            }
+            let update = &frame["params"]["update"];
+            (update["sessionUpdate"] == "agent_thought_chunk")
+                .then(|| format!("thought:{}", update["content"]["text"].as_str().unwrap()))
+        })
+        .collect()
+}
+
+/// h. The edges of a reasoning block, live, with and without text; none replayed.
+#[test]
+fn a_reasoning_block_reaches_the_editor_live_even_without_text() {
+    let home = Home::new(&json!({ "engine": "faux", "responses": [
+        { "content": [{ "type": "thinking", "thinking": "" }, { "type": "text", "text": "un" }],
+          "stopReason": "stop" },
+        { "content": [{ "type": "thinking", "thinking": "je regarde" },
+                      { "type": "text", "text": "deux" }],
+          "stopReason": "stop" },
+    ] }));
+    let mut first = Client::spawn(&home, &[]);
+    let opened = first.open();
+    let acp_id = opened["sessionId"].as_str().unwrap().to_string();
+    let (file_id, path) = saved(&opened);
+
+    // Without text (`openai-codex` with `reasoningSummary` off): the start and the end, nothing else.
+    let from = first.seen.len();
+    let answered = first.prompt(&acp_id, "sans texte");
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
+    assert_eq!(
+        reasoning(&first.seen[from..]),
+        vec!["start", "end"],
+        "{:?}",
+        &first.seen[from..]
+    );
+
+    // With text: its words, then its end (its start may be folded into the first words by the
+    // coalescer's tick, `crate::streaming`).
+    let from = first.seen.len();
+    let answered = first.prompt(&acp_id, "avec texte");
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
+    let live: Vec<String> = reasoning(&first.seen[from..])
+        .into_iter()
+        .filter(|what| what != "start")
+        .collect();
+    let words: String = live
+        .iter()
+        .filter_map(|what| what.strip_prefix("thought:"))
+        .collect();
+    assert_eq!(words, "je regarde", "{live:?}");
+    assert_eq!(live.last().map(String::as_str), Some("end"), "{live:?}");
+    assert_eq!(
+        live.iter().filter(|what| *what == "end").count(),
+        1,
+        "{live:?}"
+    );
+    first.close();
+
+    // Replayed: the text only, no edge.
+    let mut second = Client::spawn(&home, &["--resume", path.to_str().unwrap()]);
+    second.initialize();
+    let from = second.seen.len();
+    let loaded = second.call(
+        "session/load",
+        &json!({ "sessionId": file_id, "mcpServers": [] }),
+    );
+    assert!(loaded.get("result").is_some(), "{loaded}");
+    let replayed: Vec<String> = reasoning(&second.seen[from..]);
+    let words: String = replayed
+        .iter()
+        .filter_map(|what| what.strip_prefix("thought:"))
+        .collect();
+    assert_eq!(words, "je regarde", "{replayed:?}");
+    assert!(
+        replayed.iter().all(|what| what.starts_with("thought:")),
+        "{replayed:?}"
     );
 }

@@ -407,6 +407,44 @@ async function onPrompt(id, text) {
       chunk("Fini.");
       return finish(id);
     }
+    // Ticket 48 (réflexion visible, §21) : début et fin de chaque bloc de réflexion, comme le pont (`_yus/thinking`,
+    // `crates/pa-daemon/src/acp/ya_thinking.rs`). « réflexion » : un bloc avec texte en Markdown, une cellule, un bloc
+    // vide (openai-codex, `reasoningSummary` off) entre deux cellules, un bloc avec texte après la dernière, la
+    // réponse. « réflexion en cours » : un bloc avec texte qui dure jusqu'à « Stop » ; « réflexion vide en cours » :
+    // un bloc sans texte qui dure jusqu'à « Stop ».
+    case "réflexion":
+    case "réflexion en cours":
+    case "réflexion vide en cours": {
+      const edge = (state) => update({ sessionUpdate: "session_info_update", _meta: { "_yus/thinking": { state } } });
+      const cell = (toolCallId, code) => {
+        update({ sessionUpdate: "tool_call", toolCallId, title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+        update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: [{ type: "content", content: { type: "text", text: "ok\n" } }] });
+      };
+      if (text !== "réflexion") {
+        cell("call-rc", "print(read('notes.txt'))");
+        edge("start");
+        if (text === "réflexion en cours") {
+          chunk("je regarde le fichier notes.txt\n", "agent_thought_chunk");
+          chunk("puis je compte ses lignes", "agent_thought_chunk");
+        }
+        await new Promise((resolve) => (cancelled = resolve));
+        return respond(id, { stopReason: "cancelled" });
+      }
+      edge("start");
+      chunk("**Je lis le fichier.**", "agent_thought_chunk");
+      await later(1100);
+      edge("end");
+      cell("call-r1", "print(read('notes.txt'))");
+      edge("start");
+      await later(1100);
+      edge("end");
+      cell("call-r2", "await bash('wc -l notes.txt')");
+      edge("start");
+      chunk("je conclus", "agent_thought_chunk");
+      edge("end");
+      chunk("Trois lignes.");
+      return finish(id);
+    }
     // Ticket 48 (C3, retours 2 et 5 du contrôle) : une réponse avec du code en ligne et un bloc ```, des `==` et `!=`.
     case "bloc de code":
       chunk("Compare `a == b` :\n\n```python\nif a == b and c != d:\n    pass\n```\n\nFin.");

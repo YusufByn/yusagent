@@ -1,0 +1,34 @@
+//! yusAgent (YA-10, ticket 48, réflexion visible): the start and the end of a reasoning block, for
+//! the editor (`docs/tickets/48-design.md` §21). One `session_info_update` per edge, whose
+//! `_meta["_yus/thinking"]` is `{ "state": "start" }` or `{ "state": "end" }`:
+//! - from the engine's `message_update` stream events `thinking_start` and `thinking_end`, for every
+//!   provider, with or without text (`openai-codex` with `reasoningSummary` off streams none: these
+//!   edges are then all the editor gets);
+//! - `thinking_end` travels direct; `thinking_start` waits in the coalescer for its tick
+//!   (`crate::streaming`), and a delta of the same block in that tick replaces it: the editor then
+//!   opens the block on its first words (`agent_thought_chunk`), as before;
+//! - none while the turn is being cancelled (the upstream cancel contract: no frame after the
+//!   cancel), like the tokens of `super::ya_usage`;
+//! - none at replay: the transcript keeps no timing (`super::ya_history`).
+//!
+//! The editor times the block from them ("Thinking 0:03", then "Thought for N s"). ACP frames only:
+//! nothing reaches the model's requests.
+//!
+//! SKELETON (red tests): nothing is produced yet.
+#![allow(dead_code)]
+
+use serde_json::Value;
+
+use super::types::AcpSessionUpdate;
+
+/// The `_meta` key of a reasoning block's edge.
+pub(crate) const META_KEY: &str = "_yus/thinking";
+
+/// The live hook: the edge an event marks, unless the turn is being cancelled.
+pub(crate) fn updates(_event: &Value, _cancelling: bool) -> Vec<AcpSessionUpdate> {
+    Vec::new()
+}
+
+#[cfg(test)]
+#[path = "ya_thinking_tests.rs"]
+mod tests;

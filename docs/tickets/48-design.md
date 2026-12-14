@@ -1951,3 +1951,30 @@ bras B (30 lancements) :
 - **Q-R3, plusieurs blocs dans un tour** (environ un par requête avec raisonnement) : une ligne par bloc en Details, entre les cellules comme aujourd'hui, ou une seule ligne qui fait la somme ? **Je propose une ligne par bloc.** Pendant le tour, la zone qui défile ne montre que le bloc en cours.
 - **Q-R4, rejeu** : sans durée connue, un bloc avec texte se rejoue « Thought », dépliable, et un bloc sans texte n'affiche rien. D'accord ?
 - **Q-R5, mise en forme** : les titres de Codex sont en `**gras**`, et les résumés Anthropic peuvent contenir du Markdown. On affiche du texte brut sans les `**`, ou un Markdown réduit (gras et italique) ? **Je propose le texte brut sans les marques.**
+
+### 21.8 Réponses de Yusuf (14/12) et tests rouges
+
+- **Q-R1** : « off » est gardé chez openai-codex. La mesure du 15/11 donne +2,9 s par appel et +35 % de durée, pour des titres de 29 caractères. Un interrupteur viendra peut-être plus tard, pas dans cette PR.
+- **Q-R2** : rien ne disparaît. En Simple, à la fin du tour, chaque réflexion avec texte va dans le repli « See the N steps », à sa place parmi les étapes, en une ligne « Thought for N s » dépliable. Pendant le tour, le texte défile en gris sous la dernière étape.
+  - Le compte du repli ne change pas : il ne compte que les cellules (`webview/ya-steps.tsx:103`).
+  - Un bloc avec texte après la dernière cellule va en fin de repli.
+  - Un tour sans cellule n'a pas de repli, donc pas de ligne de réflexion en Simple.
+- **Q-R3** : une ligne par bloc en Details.
+- **Q-R4** : accordé. Au rejeu, un bloc avec texte s'affiche « Thought », dépliable, et un bloc sans texte n'affiche rien.
+- **Q-R5** : texte brut, sans les marques.
+- **Capture réelle Anthropic** : sautée, faute de clé API Anthropic. Yusuf verra les blocs au contrôle manuel, avec sa propre connexion du panneau des fournisseurs, à laquelle Claude ne touche pas. Le script `bench/tools/capture/ya48_thinking_capture.py` reste dans le dépôt pour plus tard. Il a été lancé une fois sans clé : sortie 1 et `Unknown provider "anthropic"`, sans appel réseau.
+- **Écart au §21.5** (signalé) : la trame n'a pas de `messageId`. Seul `wire_events` (fichier upstream) connaît l'identifiant des morceaux de texte. L'extension rattache donc au bloc ouvert le premier texte qui suit le début. Le module `ya_thinking` reste sans état. La garde d'annulation est passée en argument (`updates(&event, current.cancelling)`), pour que l'accroche tienne en 2 lignes.
+
+**Tests rouges** (ce commit) :
+- **Pont** (Rust) :
+  - `ya_thinking_tests.rs` : début et fin d'un bloc ; rien pour un autre événement ; rien pendant une annulation ;
+  - `ya_history_tests.rs` : au rejeu, le texte seul, sans les blocs masqués et sans trame de bord ;
+  - e2e `ya_acp_resume_e2e.rs` (h) : en direct, un bloc vide donne exactement `start` puis `end` jusqu'au client, et un bloc avec texte donne ses morceaux puis `end` ; rien au rejeu.
+- **Extension** :
+  - unitaires `test/unit/thinking.test.ts` : `thinkingEdge`, `plainThought`, `liveThought`, et `turnSteps` avec `thoughts: "text"` ;
+  - e2e de l'agent factice :
+    - pendant le tour, le texte défile en gris sous la dernière étape (Simple et Details) ; un bloc vide ne montre rien en Simple, et « Thinking 0:0N » en Details ;
+    - tour fini : une ligne par bloc en Details (le bloc vide ne s'ouvre pas, texte sans marques) ; les blocs avec texte dans le repli de Simple ;
+    - « métro fini » : la réflexion est maintenant dans le repli de Simple ;
+  - e2e du vrai binaire, provider factice, trois blocs dont un vide entre deux cellules : en direct, puis au rejeu après Restart.
+- **Lignes upstream à ce stade** : `crates/pa-daemon/src/acp/mod.rs` +2. Le code ajoutera `daemon.rs` +2, soit 4 au total.

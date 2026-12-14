@@ -1163,7 +1163,59 @@ const replayTests: [string, () => Promise<void>][] = [
     },
   ],
 ];
-tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests, ...kernelTests, ...replayTests, ...usageTests);
+// Ticket 48 (réflexion visible, §21) : le provider factice joue trois réponses : un bloc avec texte en Markdown puis
+// une cellule, un bloc sans texte (openai-codex, `reasoningSummary` off) puis une cellule, un bloc avec texte puis la
+// réponse. Le vrai moteur, le coalesceur et le pont (`_yus/thinking`) ; en direct, une ligne par bloc en Details, les
+// blocs avec texte dans le repli de Simple ; au rejeu, les blocs avec texte sans durée (« Thought »), pas le bloc vide.
+const thinkingTests: [string, () => Promise<void>][] = [
+  [
+    "réflexion visible (ticket 48) : trois blocs dont un vide entre deux cellules ; en direct « Thought for N s » par bloc (Details) et les blocs avec texte dans le repli (Simple) ; au rejeu « Thought », sans le bloc vide",
+    async () => {
+      writeFileSync(SETTINGS(), JSON.stringify({ permissions: "auto" }));
+      writeScript([
+        { content: [{ type: "thinking", thinking: "**Je lis le fichier.**" }, { type: "toolCall", id: "call-t1", name: "python_repl", arguments: { code: "print(1)" } }] },
+        { content: [{ type: "thinking", thinking: "" }, { type: "toolCall", id: "call-t2", name: "python_repl", arguments: { code: "print(2)" } }] },
+        { content: [{ type: "thinking", thinking: "je conclus" }, { type: "text", text: "réflexion finie" }], stopReason: "stop" },
+      ]);
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "RÉFLEXION", images: [] });
+      await idle();
+      await shows("réflexion finie", "réponse");
+      const steps = async (selector: string) =>
+        ((await probeInput({ look: [{ selector, attrs: ["class", "disabled"] }] }))?.looks?.[0]?.items ?? [])
+          .filter((item) => item.visible)
+          .map((item) => (/\bis-thought\b/.test(item.attrs.class ?? "") ? `thought:${item.content}` : "cell"));
+      const check = async (when: string, details: RegExp[], simple: RegExp[]) => {
+        await userClicks("Details");
+        try {
+          const shown = await waitFor(async () => {
+            const got = await steps(".turn .ya-steps.is-details .ya-step");
+            return got.length === details.length ? got : undefined;
+          }, `${when} : étapes de Details`, SLOW);
+          details.forEach((pattern, at) => assert.match(shown[at], pattern, `${when}, Details : ${JSON.stringify(shown)}`));
+        } finally {
+          await userClicks("Simple");
+        }
+        await userClicks("See the 2 steps");
+        const shown = await steps(".turn .ya-steps:not(.is-details) .ya-step");
+        simple.forEach((pattern, at) => assert.match(shown[at] ?? "", pattern, `${when}, Simple : ${JSON.stringify(shown)}`));
+        assert.equal(shown.length, simple.length, `${when}, Simple : ${JSON.stringify(shown)}`);
+        await userClicks("Hide the 2 steps");
+      };
+      const timed = /^thought:Thought for (<1|\d+) s$/;
+      await check("en direct", [timed, /^cell$/, timed, /^cell$/, timed], [timed, /^cell$/, /^cell$/, timed]);
+      await crashBridge();
+      await userClicks("Restart");
+      await loaded();
+      await check("au rejeu", [/^thought:Thought$/, /^cell$/, /^cell$/, /^thought:Thought$/], [/^thought:Thought$/, /^cell$/, /^cell$/, /^thought:Thought$/]);
+      const replayed = (await turns()).at(-1)?.items.filter((item) => item.kind === "thought").map((item) => (item.kind === "thought" ? item.text : ""));
+      assert.deepEqual(replayed, ["**Je lis le fichier.**", "je conclus"], "au rejeu : le texte des blocs, pas le bloc vide");
+      console.log(`réflexion : ${JSON.stringify(replayed)}`);
+    },
+  ],
+];
+tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests, ...kernelTests, ...replayTests, ...usageTests, ...thinkingTests);
 
 /** Après un échec : chaque cellule de la conversation (statut, sortie, fichiers), et le workspace. */
 async function diagnose(): Promise<void> {

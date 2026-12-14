@@ -23,6 +23,8 @@ mod ya_notice;
 mod ya_resources;
 // yusAgent (YA-10, ticket 48, PR D): the tokens of each model reply (`_yus/usage`).
 mod ya_usage;
+// yusAgent (YA-10, ticket 48): the edges of a reasoning block (`_yus/thinking`).
+mod ya_thinking;
 
 use std::path::{Path, PathBuf};
 

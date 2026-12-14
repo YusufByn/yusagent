@@ -261,7 +261,12 @@ export function shortTime(ms: number): string {
  * Les étapes d'un tour, et où commence sa réponse (`answer`, un index de `turn.items`) : après la
  * dernière cellule. Sans cellule, aucune étape : tout est réponse.
  */
-export function turnSteps(turn: Turn, options: { thoughts?: boolean } = {}): { steps: Step[]; answer: number } {
+/**
+ * `thoughts` (§21, Q-R2) : `true` en Details, chaque bloc de réflexion une étape ; `"text"` en Simple, tour fini :
+ * les blocs avec texte seulement, y compris après la dernière cellule. SQUELETTE (tests rouges) : `"text"` est
+ * encore traité comme l'absence d'option.
+ */
+export function turnSteps(turn: Turn, options: { thoughts?: boolean | "text" } = {}): { steps: Step[]; answer: number } {
   const running = turn.state === "running";
   let last = -1;
   turn.items.forEach((item, at) => {
@@ -271,7 +276,7 @@ export function turnSteps(turn: Turn, options: { thoughts?: boolean } = {}): { s
   const steps: Step[] = [];
   turn.items.slice(0, last + 1).forEach((item, at) => {
     // La réflexion : absente en Simple (Q-C1), une étape-texte repliée en Details (Q-C3-2).
-    if (item.kind === "thought" && !options.thoughts) return;
+    if (item.kind === "thought" && options.thoughts !== true) return;
     if (item.kind !== "tool") {
       steps.push({ kind: "item", at });
       return;
