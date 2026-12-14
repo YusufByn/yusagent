@@ -1980,6 +1980,25 @@ Constat, plan et réponses : `docs/tickets/48-design.md` §20. Le pont envoie le
 
 **Limite** (décision de Yusuf du 14/12) : `NO_CACHE_PROVIDERS` ne contient que `mistral`, le seul cas prouvé par le code. Chez un compatible OpenAI (`openai-completions`) qui n'enverrait jamais `cached_tokens` (ni `prompt_cache_hit_tokens`), « cache 0% » serait un faux miss. La première fois qu'on utilise un de ces fournisseurs, on le vérifie sur une capture de sa réponse ou dans sa documentation, et on l'ajoute à la liste si besoin.
 
+## Réflexion visible (YA-10, ticket 48)
+
+Constat, plan et réponses : `docs/tickets/48-design.md` §21. Le pont envoie le début et la fin de chaque bloc de réflexion, avec ou sans texte : une trame `session_info_update` dont `_meta["_yus/thinking"]` vaut `{ state: "start" | "end" }`. Il n'envoie rien pendant une annulation ni au rejeu. Le texte suit son chemin d'avant (`agent_thought_chunk`). L'extension ouvre le bloc dès son début, ce qui le chronomètre même sans texte (openai-codex, `reasoningSummary` off), et le ferme à sa fin. Rien ne va au modèle.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-daemon/src/acp/mod.rs` | modif. (fichier upstream, 2 lignes ajoutées, `:26-27`) | `mod ya_thinking;` et son commentaire, comme les autres modules `ya_*`. | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/daemon.rs` | modif. (fichier upstream, 2 lignes ajoutées, `:414-415`) | Accroche du direct après celle des jetons : `super::ya_thinking::updates(&event, current.cancelling)` et son commentaire. La garde d'annulation est un argument : aucune trame après le cancel. | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/ya_thinking.rs`, `ya_thinking_tests.rs` | nouveau (fork) | La trame d'un `thinking_start` / `thinking_end` d'assistant (le coalesceur les transmet, `worker/streaming.rs`). Pas de `messageId` : seul `wire_events` (upstream) le connaît. L'extension rattache au bloc ouvert le premier texte qui suit. | YA-10 (ticket 48) |
+| `crates/pa-daemon/src/acp/ya_history.rs`, `ya_history_tests.rs` | modif. (fork) | Au rejeu, un bloc masqué par le fournisseur (`redacted: true`, texte « [Reasoning redacted] », `anthropic/stream.rs:380-395`) n'est plus rejoué : il ne montrait rien en direct. | YA-10 (ticket 48) |
+| `crates/pa-cli/tests/ya_acp_resume_e2e.rs` | modif. (test du fork, ticket 28) | Nouveau test : un bloc vide arrive jusqu'au client (`start` puis `end`), un bloc avec texte donne ses morceaux puis `end`, et au rejeu le texte seul. | YA-10 (ticket 48) |
+| `extensions/vscode/src/ya/thinking.ts`, `webview/ya-thought.tsx` | nouveau (fork) | Lecture du bord, texte brut sans les marques (Q-R5), bloc en cours ; la ligne de réflexion (déplacée de `ya-details.tsx`), partagée par Details et Simple, et le texte gris qui défile. | YA-10 (ticket 48) |
+| `extensions/vscode/src/chat.ts`, `webview/Chat.tsx` | modif. (code repris d'Unharnessed, adaptations marquées « yusAgent ») | `yaThinkingEdge` : un début ouvre le bloc (`think`), une fin le ferme (`settle`) ; `stream` rattache le premier texte au bloc ouvert. `SimpleWork` : pendant le tour, le texte du bloc en cours sous la dernière étape ; tour fini, les blocs avec texte dans le repli (Q-R2). | YA-10 (ticket 48) |
+| `extensions/vscode/src/ya/steps.ts`, `webview/ya-steps.tsx`, `webview/ya-details.tsx`, `webview/ya-screen.css` | modif. (fork) | `turnSteps(…, { thoughts: "text" })` : les blocs avec texte, à leur place, y compris après la dernière cellule ; `StepLine` rend une étape de réflexion dans `li.is-thought` ; le compte du repli reste celui des cellules ; style `.ya-thought-live`. | YA-10 (ticket 48) |
+| `bench/tools/capture/ya48_thinking_capture.py` | nouveau (outil) | Capture réelle Anthropic (Sonnet 5.5 puis Opus 5.5), gardée pour plus tard : jamais lancée avec une clé. | YA-10 (ticket 48) |
+| `extensions/vscode/test/…` | modif., nouveau (tests du fork) | Agent factice : `réflexion`, `réflexion en cours`, `réflexion vide en cours`. Unitaires, e2e factice et e2e vrai binaire (trois blocs, dont un vide entre deux cellules, en direct puis au rejeu). | YA-10 (ticket 48) |
+
+**Préfixe** : inchangé. **Coût en direct** : deux trames de plus par bloc de réflexion. **Lignes upstream** : 4.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

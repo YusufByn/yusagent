@@ -13,11 +13,8 @@
 //!
 //! The editor times the block from them ("Thinking 0:03", then "Thought for N s"). ACP frames only:
 //! nothing reaches the model's requests.
-//!
-//! SKELETON (red tests): nothing is produced yet.
-#![allow(dead_code)]
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::types::AcpSessionUpdate;
 
@@ -25,8 +22,29 @@ use super::types::AcpSessionUpdate;
 pub(crate) const META_KEY: &str = "_yus/thinking";
 
 /// The live hook: the edge an event marks, unless the turn is being cancelled.
-pub(crate) fn updates(_event: &Value, _cancelling: bool) -> Vec<AcpSessionUpdate> {
-    Vec::new()
+pub(crate) fn updates(event: &Value, cancelling: bool) -> Vec<AcpSessionUpdate> {
+    if cancelling || event.get("type").and_then(Value::as_str) != Some("message_update") {
+        return Vec::new();
+    }
+    let role = event
+        .get("message")
+        .and_then(|message| message.get("role"))
+        .and_then(Value::as_str);
+    if role != Some("assistant") {
+        return Vec::new();
+    }
+    let state = match event
+        .get("assistantMessageEvent")
+        .and_then(|stream| stream.get("type"))
+        .and_then(Value::as_str)
+    {
+        Some("thinking_start") => "start",
+        Some("thinking_end") => "end",
+        _ => return Vec::new(),
+    };
+    vec![AcpSessionUpdate::SessionInfoUpdate {
+        meta: json!({ META_KEY: { "state": state } }),
+    }]
 }
 
 #[cfg(test)]

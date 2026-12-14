@@ -10,17 +10,17 @@
 // - pas de repli (propre à Simple), et pas d'Undo sur les étapes (sur les rangées de fichier).
 // Le modèle est dans `src/ya/steps.ts`.
 import { Fragment, useState, type ReactNode } from "react";
-import type { ChatEntry, TurnItem } from "../src/protocol";
-import { cellPrint, codeTitle, diffBlocks, lineParts, shortTime, stepOutput, turnSteps, turnSummary, turnTally, type DiffBlock, type ToolStep } from "../src/ya/steps";
+import type { ChatEntry } from "../src/protocol";
+import { cellPrint, codeTitle, diffBlocks, lineParts, stepOutput, turnSteps, turnSummary, turnTally, type DiffBlock, type ToolStep } from "../src/ya/steps";
+import { ThoughtStep } from "./ya-thought";
 import { IconExternal } from "./icons";
 import { AgentReply, answerTexts } from "./ya-agent";
 import type { LogoState } from "./ya-logo";
 import { FileRows } from "./ya-files";
-import { Clock, Detail, EndPre, LineCounts, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
+import { Detail, EndPre, LineCounts, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
 import { post } from "./vscode";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
-type Thought = Extract<TurnItem, { kind: "thought" }>;
 
 /**
  * La vue Details d'un tour : la ligne des étapes, la ligne de bilan, la réponse, puis les rangées de
@@ -151,30 +151,6 @@ function DetailsStep({ step, seg, live }: { step: ToolStep; seg: ReactNode; live
         </div>
       )}
       {outputOpen && <EndPre className="ya-step-output" text={out} />}
-    </li>
-  );
-}
-
-/** La réflexion, repliée en une ligne (Q-C3-2) : « Thinking 0:03 » pendant, « Thought for 6 s » après ; un clic l'ouvre. */
-function ThoughtStep({ thought, live, seg }: { thought: Thought; live: boolean; seg: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const text = thought.text.trim();
-  const opens = !live && text !== "";
-  return (
-    <li className="ya-step is-thought">
-      {seg}
-      <button className="ya-thought-head" type="button" aria-expanded={opens ? open : undefined} disabled={!opens} onClick={() => setOpen(!open)}>
-        {live ? (
-          <>
-            Thinking <Clock since={thought.started} />
-          </>
-        ) : thought.ms !== undefined ? (
-          `Thought for ${shortTime(thought.ms)}`
-        ) : (
-          "Thought"
-        )}
-      </button>
-      {open && opens && <div className="ya-step-thought">{text}</div>}
     </li>
   );
 }

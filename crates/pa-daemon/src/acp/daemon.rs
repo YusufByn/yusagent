@@ -411,6 +411,8 @@ pub async fn run_daemon_attached_acp_mode(options: DaemonAcpOptions) -> anyhow::
                             // yusAgent (YA-10, ticket 48, PR D): a reply's tokens; none once cancelled.
                             let usage = super::ya_usage::updates(&event, &current.config).await;
                             updates.extend(usage.into_iter().filter(|_| !current.cancelling));
+                            // yusAgent (YA-10, ticket 48): the edges of a reasoning block.
+                            updates.extend(super::ya_thinking::updates(&event, current.cancelling));
                             current
                                 .ya_turns
                                 .announce(&event, !updates.is_empty(), &current.producer)

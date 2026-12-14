@@ -75,7 +75,8 @@ export function Clock({ since }: { since: number }) {
   return <>{clock(now - since)}</>;
 }
 
-export function StepLine({ steps, renderItem }: { steps: Step[]; renderItem: (at: number) => ReactNode }) {
+/** `thoughtAt` (§21, Q-R2) : les étapes qui sont une réflexion, rendues par `renderItem` dans `li.is-thought`. */
+export function StepLine({ steps, renderItem, thoughtAt }: { steps: Step[]; renderItem: (at: number) => ReactNode; thoughtAt?: (at: number) => boolean }) {
   return (
     <ol className="ya-steps">
       {steps.map((step, index) => {
@@ -83,7 +84,7 @@ export function StepLine({ steps, renderItem }: { steps: Step[]; renderItem: (at
         const seg = index < steps.length - 1 && <span className="ya-step-seg" aria-hidden="true" />;
         if (step.kind === "item") {
           return (
-            <li key={`item ${step.at}`} className="ya-step is-text">
+            <li key={`item ${step.at}`} className={thoughtAt?.(step.at) ? "ya-step is-thought" : "ya-step is-text"}>
               {seg}
               {renderItem(step.at)}
             </li>

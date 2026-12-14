@@ -12,6 +12,7 @@
 //   changées, liens.
 import type { BashRun, Cell, DiffLine, TurnItem } from "../protocol";
 import type { Turn } from "./turn-state";
+import { plainThought } from "./thinking";
 import { tallyText, tallyTip, turnTokens } from "./usage";
 
 type Tool = Extract<TurnItem, { kind: "tool" }>;
@@ -263,8 +264,7 @@ export function shortTime(ms: number): string {
  */
 /**
  * `thoughts` (§21, Q-R2) : `true` en Details, chaque bloc de réflexion une étape ; `"text"` en Simple, tour fini :
- * les blocs avec texte seulement, y compris après la dernière cellule. SQUELETTE (tests rouges) : `"text"` est
- * encore traité comme l'absence d'option.
+ * les blocs avec texte seulement, y compris après la dernière cellule (la réponse commence toujours après elle).
  */
 export function turnSteps(turn: Turn, options: { thoughts?: boolean | "text" } = {}): { steps: Step[]; answer: number } {
   const running = turn.state === "running";
@@ -276,7 +276,7 @@ export function turnSteps(turn: Turn, options: { thoughts?: boolean | "text" } =
   const steps: Step[] = [];
   turn.items.slice(0, last + 1).forEach((item, at) => {
     // La réflexion : absente en Simple (Q-C1), une étape-texte repliée en Details (Q-C3-2).
-    if (item.kind === "thought" && options.thoughts !== true) return;
+    if (item.kind === "thought" && options.thoughts !== true && !(options.thoughts === "text" && hasText(item))) return;
     if (item.kind !== "tool") {
       steps.push({ kind: "item", at });
       return;
@@ -286,7 +286,17 @@ export function turnSteps(turn: Turn, options: { thoughts?: boolean | "text" } =
       steps.push({ kind: "tool", at, tool, state, icon: tool.cell?.kind ?? "python", title: stepTitle(tool, state), detail: stepDetail(tool, state, running), ...(part && { part }) });
     }
   });
+  if (options.thoughts === "text") {
+    turn.items.forEach((item, at) => {
+      if (at > last && item.kind === "thought" && hasText(item)) steps.push({ kind: "item", at });
+    });
+  }
   return { steps, answer: last + 1 };
+}
+
+/** Une réflexion qui a du texte, une fois sans ses marques (§21, Q-R2). */
+function hasText(item: TurnItem): boolean {
+  return item.kind === "thought" && plainThought(item.text).trim() !== "";
 }
 
 /**
