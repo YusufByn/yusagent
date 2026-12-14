@@ -392,6 +392,15 @@ export function turnSummary(turn: Turn): string {
   return parts.join(" · ");
 }
 
+/**
+ * PR D (§20, Q-D1) : la part jetons du bilan d'un tour fini, et son infobulle (« sent over N requests ») ;
+ * undefined sans bilan, sans requête connue, ou pour un tour avec une réponse arrêtée ou en erreur.
+ * SQUELETTE (tests rouges).
+ */
+export function turnTally(_turn: Turn): { text: string; tip: string } | undefined {
+  return undefined;
+}
+
 /** Le texte du repli : « See the 4 steps », « Hide the 4 steps » ; au singulier, « See 1 step » (retour 4 du contrôle de C2). */
 export function foldText(count: number, open: boolean): string {
   const verb = open ? "Hide" : "See";

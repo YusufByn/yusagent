@@ -2,7 +2,7 @@
 // provider factice, kernel réel. Lancé par `run-real.ts` (CI seulement).
 // - session 1 (manuel, écrit par `run-real.ts`) : cellule avec `bash()` (accord par le bouton de la boîte), `edit()` puis
 //   « Revert », refus (fichier absent, « Declined », le tour s'arrête), texte `[user-reverted]` dans
-//   le message suivant (fichier de session), Stop pendant une cellule ; rejeu d'un tour arrêté (ticket 48, PR E) ;
+//   le message suivant (fichier de session), Stop pendant une cellule ; rejeu d'un tour arrêté (ticket 48, PR E) ; jetons et cache par tour (ticket 48, PR D) ;
 // - ticket 30 : sans réglage `permissions`, la conversation s'ouvre en auto (défaut du binaire),
 //   ligne sous la saisie « Acts without asking · no sandbox » (ticket 48, Q5), cellule exécutée sans demande ;
 // - session 2 (auto) : étiquette, cellule exécutée sans demande ; tour lancé par l'agent (avis
@@ -819,6 +819,8 @@ const REWOUND =
  */
 async function modelServer(
   cell?: (prompt: string) => string | undefined,
+  // Ticket 48 (PR D) : l'`usage` de la n-ième réponse (champs Anthropic) ; sinon 10 en entrée, 2 en sortie.
+  usageOf?: (n: number) => Record<string, number>,
 ): Promise<{ port: number; bodies: { tools?: unknown[]; messages?: unknown[] }[]; close: () => Promise<void> }> {
   const bodies: { tools?: unknown[]; messages?: unknown[] }[] = [];
   const server = createServer((request, response) => {
@@ -831,7 +833,7 @@ async function modelServer(
         bodies.push({});
       }
       const n = bodies.length;
-      const usage = { input_tokens: 10, output_tokens: 2 };
+      const usage = usageOf?.(n) ?? { input_tokens: 10, output_tokens: 2 };
       const last = (bodies[n - 1].messages as { role?: string; content?: unknown }[] | undefined)?.at(-1);
       const answersTool = Array.isArray(last?.content) && last.content.some((block: { type?: string }) => block.type === "tool_result");
       const code = cell && last?.role === "user" && !answersTool ? cell(JSON.stringify(last.content)) : undefined;
@@ -1048,6 +1050,79 @@ const kernelTests: [string, () => Promise<void>][] = [
     },
   ],
 ];
+// Ticket 48 (PR D, §20) : jetons et cache par tour, du fournisseur au panneau. Le modèle est le serveur
+// `anthropic-messages` local (ticket 43), qui renvoie un `usage` connu : une cellule, puis la réponse.
+// Le bilan de Details et la ligne sous la saisie montrent ces chiffres, en direct puis au rejeu.
+const usageTests: [string, () => Promise<void>][] = [
+  [
+    "jetons par tour (ticket 48, PR D) : bilan « 8.1k↑ 70↓ · cache 46% » (sent over 2 requests), sous la saisie « 2% · 4.1k/200k » et « Cache 92% » ; les mêmes après Restart",
+    async () => {
+      const usages: Record<number, Record<string, number>> = {
+        1: { input_tokens: 1000, cache_read_input_tokens: 0, cache_creation_input_tokens: 3000, output_tokens: 50 },
+        2: { input_tokens: 200, cache_read_input_tokens: 3800, cache_creation_input_tokens: 100, output_tokens: 20 },
+      };
+      const model = await modelServer((prompt) => (prompt.includes("JETONS") ? "print('ok')" : undefined), (n) => usages[n] ?? { input_tokens: 10, output_tokens: 2 });
+      const models = join(home, ".yusagent", "models.json");
+      const settingsBefore = existsSync(SETTINGS()) ? readFileSync(SETTINGS(), "utf8") : null;
+      try {
+        writeFileSync(
+          models,
+          JSON.stringify({
+            providers: {
+              ya48: {
+                baseUrl: `http://127.0.0.1:${model.port}`,
+                apiKey: "ya48-dummy",
+                api: "anthropic-messages",
+                models: [{ id: "ya48-model", name: "ya48", reasoning: false, input: ["text"], contextWindow: 200000, maxTokens: 32000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+              },
+            },
+          }),
+        );
+        const settings = settingsBefore ? (JSON.parse(settingsBefore) as Record<string, unknown>) : {};
+        writeFileSync(SETTINGS(), JSON.stringify({ ...settings, permissions: "auto", defaultProvider: "ya48", defaultModel: "ya48-model" }));
+        rmSync(script, { force: true });
+        await post({ type: "newChat", draft: { text: "", images: [] } });
+        await ready();
+        await post({ type: "send", text: "JETONS", images: [] });
+        await idle();
+        const check = async (when: string) => {
+          const turn = (await turns()).at(-1);
+          assert.deepEqual(
+            turn?.requests?.map((request) => [request.input, request.cacheRead, request.cacheWrite, request.output, request.cache, request.window]),
+            [
+              [1000, 0, 3000, 50, true, 200000],
+              [200, 3800, 100, 20, true, 200000],
+            ],
+            `${when} : les chiffres du fournisseur, requête par requête : ${JSON.stringify(turn?.requests)}`,
+          );
+          await userClicks("Details");
+          try {
+            const tally = await waitFor(async () => (await probeInput({ look: [{ selector: ".turn .ya-summary-tokens", attrs: ["title"] }] }))?.looks?.[0]?.items[0], `${when} : jetons au bilan`, SLOW);
+            assert.equal(tally.content, "8.1k↑ 70↓ · cache 46%", `${when} : bilan`);
+            assert.equal(tally.attrs.title, "8,100 tokens sent over 2 requests, 70 received; 46% read from the cache", `${when} : infobulle`);
+            const [text] = await looks(".ya-under .ya-context-text");
+            assert.equal(text?.content, "2% · 4.1k/200k", `${when} : contexte de la dernière requête`);
+            const [cache] = await looks(".ya-under .ya-cache");
+            assert.equal(cache?.content, "Cache 92%", `${when} : cache de la dernière requête`);
+          } finally {
+            await userClicks("Simple");
+          }
+        };
+        await check("en direct");
+        await crashBridge();
+        await userClicks("Restart");
+        await loaded();
+        await check("au rejeu");
+        console.log(`jetons : ${JSON.stringify((await turns()).at(-1)?.requests)}`);
+      } finally {
+        if (settingsBefore === null) rmSync(SETTINGS(), { force: true });
+        else writeFileSync(SETTINGS(), settingsBefore);
+        rmSync(models, { force: true });
+        await model.close();
+      }
+    },
+  ],
+];
 // Ticket 48 (PR E, §19) : rejeu d'un tour arrêté pendant une commande. Le kernel finit la cellule en
 // `aborted` et la boucle s'arrête sans message `aborted` ; un tour suit. Au rejeu, le tour arrêté revient
 // « Stopped » (pas « done »), sa commande « stopped » (pas « error »), le logo yeux fermés.
@@ -1088,7 +1163,7 @@ const replayTests: [string, () => Promise<void>][] = [
     },
   ],
 ];
-tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests, ...kernelTests, ...replayTests);
+tests.push(...x3Tests, ...resumeTests, ...steerTests, ...rewindTests, ...restoreTests, ...kernelTests, ...replayTests, ...usageTests);
 
 /** Après un échec : chaque cellule de la conversation (statut, sortie, fichiers), et le workspace. */
 async function diagnose(): Promise<void> {

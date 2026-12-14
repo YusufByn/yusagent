@@ -728,3 +728,100 @@ fn a_steer_or_a_cell_aborted_in_a_run_that_went_on_stays_done() {
     );
     assert_eq!(went_on[0].end, end("done"));
 }
+
+// yusAgent (YA-10, ticket 48, PR D): each replayed assistant row carries its tokens (`_yus/usage`).
+
+fn usage_model(provider: &str, id: &str, context_window: u64) -> pa_types::ai::Model {
+    pa_types::ai::Model {
+        id: id.to_string(),
+        name: id.to_string(),
+        api: "anthropic-messages".to_string(),
+        provider: provider.to_string(),
+        base_url: "http://localhost:0".to_string(),
+        reasoning: false,
+        thinking_level_map: None,
+        input: vec![pa_types::ai::ModelInput::Text],
+        cost: pa_types::ai::ModelCost {
+            input: pa_types::JsNumber::from(0.0),
+            output: pa_types::JsNumber::from(0.0),
+            cache_read: pa_types::JsNumber::from(0.0),
+            cache_write: pa_types::JsNumber::from(0.0),
+        },
+        context_window,
+        max_tokens: 4_096,
+        max_tokens_explicit: false,
+        featured: None,
+        headers: None,
+        compat: None,
+    }
+}
+
+fn with_usage(
+    mut message: Value,
+    input: u64,
+    cache_read: u64,
+    cache_write: u64,
+    output: u64,
+) -> Value {
+    message["provider"] = json!("ya48");
+    message["model"] = json!("ya48-model");
+    message["usage"] = json!({
+        "input": input, "output": output, "cacheRead": cache_read, "cacheWrite": cache_write,
+        "totalTokens": input + output + cache_read + cache_write,
+        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
+    });
+    message
+}
+
+/// The `_yus/usage` payloads of a turn, in order.
+fn usages(turn: &ReplayTurn) -> Vec<Value> {
+    turn.updates
+        .iter()
+        .map(AcpSessionUpdate::to_bare_value)
+        .filter_map(|value| value["_meta"].get("_yus/usage").cloned())
+        .collect()
+}
+
+#[test]
+fn each_replayed_reply_carries_its_tokens_and_the_window_of_its_model() {
+    let models = [usage_model("ya48", "ya48-model", 200_000)];
+    let messages = vec![
+        user("JETONS"),
+        with_usage(
+            assistant(json!([cell("c1", "print('ok')")]), "toolUse"),
+            1000,
+            0,
+            3000,
+            50,
+        ),
+        result("c1", "ok", json!({ "status": "ok" })),
+        with_usage(
+            assistant(json!([{ "type": "text", "text": "fin" }]), "stop"),
+            200,
+            3800,
+            100,
+            20,
+        ),
+    ];
+    let turns = replay_turns_in(&messages, false, &models);
+    assert_eq!(turns.len(), 1);
+    assert_eq!(
+        usages(&turns[0]),
+        vec![
+            json!({ "input": 1000, "output": 50, "cacheRead": 0, "cacheWrite": 3000,
+                    "stopReason": "toolUse", "cache": true, "window": 200_000 }),
+            json!({ "input": 200, "output": 20, "cacheRead": 3800, "cacheWrite": 100,
+                    "stopReason": "stop", "cache": true, "window": 200_000 }),
+        ]
+    );
+    // A row without `usage` (an older file) replays without tokens.
+    let bare = replay_turns_in(
+        &[
+            user("a"),
+            assistant(json!([{ "type": "text", "text": "x" }]), "stop"),
+        ],
+        false,
+        &models,
+    );
+    assert!(usages(&bare[0]).is_empty());
+}

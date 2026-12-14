@@ -1728,3 +1728,45 @@ Un tour peut faire plusieurs requêtes au modèle (une par cellule et une pour l
   - sous la saisie, la barre, « N% · Xk/fenêtre » et « Cache N% » de la dernière requête ;
   - recharger la conversation : les mêmes chiffres reviennent.
 - Contre-contrôle : avant tout tour, rien sous la saisie à droite. Avec un fournisseur sans cache (Mistral), pas de « Cache ».
+
+### 20.7 Réponses de Yusuf (14/12), écart au constat, tests rouges
+
+**Réponses** :
+- **Q-D1** : `↑` est la somme des entrées (`input` + `cacheRead` + `cacheWrite`) de toutes les requêtes du tour. La barre sous la saisie reste la dernière requête. La part jetons du bilan a une infobulle qui le dit : « 378,100 tokens sent over 3 requests, 1,220 received; 97% read from the cache ».
+- **Q-D2** : rien pour un tour avec une réponse arrêtée ou en erreur.
+- **Q-D3** : l'anneau `UsageRing` et son code sont retirés, remplacés par la barre de la maquette.
+- **Q-D4** : « cache N% » n'est masqué que pour les fournisseurs qui ne renvoient jamais le cache. Ils sont dans une liste explicite de `ya_usage.rs` (`NO_CACHE_PROVIDERS`). Partout ailleurs, `cacheRead = 0` donne « cache 0% » : un miss, l'information qu'on surveille. Les deux cas sont testés.
+
+**Q-D4, liste d'après le constat** :
+- Le code ne prouve qu'un fournisseur qui ne renvoie jamais le cache : **Mistral** (`mistral-conversations`), dont la couche met `cacheRead` et `cacheWrite` à 0 quoi qu'il arrive (`mistral/stream.rs:520-523`). La liste contient donc `mistral`.
+- **Compatibles OpenAI** (`openai-completions`) : `cerebras`, `cloudflare-workers-ai`, `deepseek`, `groq`, `huggingface`, `moonshotai`, `moonshotai-cn`, `openrouter`, `prime-inference`, `xai`, `zai`, et une partie de `github-copilot`, `opencode` et `opencode-go`.
+  - La couche lit `prompt_tokens_details.cached_tokens`, sinon `prompt_cache_hit_tokens` (DeepSeek), puis met 0 si les deux manquent (`openai_completions/convert.rs:409-415`).
+  - Le code ne dit pas lesquels n'envoient jamais ces champs : c'est le comportement de chaque fournisseur. Je ne peux pas le vérifier sans appel réel (règle 6).
+  - Proposition : ne pas les mettre dans la liste sans preuve. Ils affichent donc « cache 0% » quand le champ manque. Pour en ajouter un, il faudra une capture de sa réponse (relevé de Yusuf) ou sa documentation.
+- Les autres familles lisent un champ de cache du fournisseur : Anthropic, OpenAI Responses et Codex, Azure, Google, Vertex, Bedrock (`bedrock/events.rs:410-418`).
+
+**Écart au constat (§20.1), signalé** : la fenêtre du modèle n'est pas connue de l'extension.
+- `ModelChoice.contextWindow` vaut toujours 0 : le pont ne donne pas les détails du modèle (`src/session.ts:178-183`, ticket 32). Le §20.1 disait le contraire, à tort.
+- Correction : le pont ajoute `window` à `_yus/usage`. C'est la fenêtre du modèle qui a répondu (`provider` et `model` du message), lue dans les modèles de la session (`HostedConfig.models`, `wire_config.rs:23-27`, remplis à l'ouverture, `daemon.rs:1317-1321`). Elle vaut 0 si le modèle n'y est pas.
+- Conséquence sur upstream : l'accroche du direct reçoit `&current.config`, et l'appel du rejeu (`daemon.rs:1399-1405`, lignes ajoutées par le fork au ticket 28) reçoit `&hosted.config`, soit une ligne de plus.
+- Estimation : **5 lignes dans 2 fichiers upstream** (2 dans `mod.rs`, 3 dans `daemon.rs`), au lieu de 4. C'est toujours dans l'estimation de 5 à 10. Le décompte exact sera relevé sur le diff du code.
+
+**Tests rouges** (push sans code, avec des squelettes qui compilent) :
+- Rust :
+  - `ya_usage_tests.rs` : les quatre chiffres, `stopReason`, `cache` (faux pour Mistral), `window` (0 pour un modèle inconnu) ; aucune trame pour un message utilisateur, un `message_start`, un résultat d'outil, ou un message sans `usage`.
+  - `ya_history_tests.rs` : chaque réponse rejouée porte son `_yus/usage` ; une ligne sans `usage` n'en porte pas.
+  - Squelettes : `ya_usage.rs` (fonctions vides, `allow(dead_code)`), `replay_turns_in`, et les 2 lignes de `mod.rs`.
+- Extension, unitaires :
+  - `usage.test.ts` : lecture ; somme du tour ; Q-D2 ; Q-D4 dans les deux cas ; `tokenCount` ; infobulle ; cache arrondi vers le bas (100 % seulement si tout est lu du cache) ; contexte avec ou sans fenêtre.
+  - `steps.test.ts` : `turnTally`.
+  - Squelettes : `src/ya/usage.ts`, `turnTally`, et le type `RequestUsage` dans `src/protocol.ts`.
+- e2e factice, avec les scénarios `jetons`, `jetons sans cache` et `jetons miss` de l'agent factice :
+  - bilan et infobulle, contexte, barre à 37 %, « Cache 99% », en sombre et en clair ;
+  - rien avant le premier tour, ni après une nouvelle conversation ; plus d'anneau ;
+  - Mistral : ni « cache » ni « Cache » ;
+  - un miss donne « cache 0% » et « Cache 0% » ;
+  - un tour sans trame : rien d'inventé.
+  - La sonde lit maintenant les attributs (`attrs`, pour les infobulles).
+- e2e vrai binaire : le serveur `anthropic-messages` local renvoie un `usage` connu (une cellule, puis la réponse).
+  - On attend « 8.1k↑ 70↓ · cache 46% » (sent over 2 requests), « 2% · 4.1k/200k » et « Cache 92% », en direct puis après Restart.
+  - Chaque requête est comparée champ par champ aux chiffres du fournisseur.

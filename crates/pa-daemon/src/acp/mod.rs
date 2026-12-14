@@ -21,6 +21,8 @@ mod ya_turns;
 mod ya_notice;
 // yusAgent (YA-10, ticket 31): `_yus/skills/*`, `_yus/mcp/*` and `_yus/settings/*`.
 mod ya_resources;
+// yusAgent (YA-10, ticket 48, PR D): the tokens of each model reply (`_yus/usage`).
+mod ya_usage;
 
 use std::path::{Path, PathBuf};
 

@@ -352,6 +352,23 @@ export type TurnItem =
   /** A command's answer, a goal's change. */
   | { kind: "notice"; tone: "info" | "warning" | "error"; text: string };
 
+/**
+ * yusAgent (ticket 48, PR D, §20) : une requête au modèle, telle que le fournisseur la renvoie (`_yus/usage`
+ * du pont) : `input` sans le cache, `cacheRead` lu du cache, `cacheWrite` écrit, `output` (raisonnement
+ * compris). `cache` : le fournisseur renvoie le cache (faux pour ceux de la liste du pont, Mistral).
+ * `window` : la fenêtre du modèle qui a répondu, 0 si inconnue. `stopReason` : `stop`, `toolUse`,
+ * `length`, `aborted`, `error`.
+ */
+export type RequestUsage = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  cache: boolean;
+  window: number;
+  stopReason?: string;
+};
+
 export type TurnHead = {
   kind: "turn";
   id: number;
@@ -378,6 +395,8 @@ export type TurnHead = {
   auth?: { provider: string | null };
   /** How long it worked, once done; absent on a turn the agent replays. */
   ms?: number;
+  /** yusAgent (ticket 48, PR D) : les requêtes au modèle du tour (`_yus/usage`), dans l'ordre (`src/ya/usage.ts`). */
+  requests?: RequestUsage[];
   /** Where the agent goes back to send the prompt again, changed; absent when it cannot (an earlier agent's turn). */
   rewindTo?: string;
   /**
@@ -752,6 +771,8 @@ export type Look = {
     children: (LookRect & { text: string })[];
     style: Record<string, string>;
     colors: Record<string, string>;
+    /** Ticket 48 (PR D) : les attributs demandés (`title` d'une infobulle) ; `null` s'il manque. */
+    attrs: Record<string, string | null>;
   }[];
 };
 
@@ -765,6 +786,8 @@ export type ProbeLook = {
   colors?: string[];
   /** Ticket 48 (PR B, contrôle de Yusuf) : les styles lus sur ce pseudo-élément (`::before`, `::after`) de l'élément. */
   pseudo?: "::before" | "::after";
+  /** Ticket 48 (PR D) : les attributs lus sur l'élément (`title`). */
+  attrs?: string[];
 };
 
 /** yusAgent (PR 3, tests e2e) : voir `probeInput`. */
