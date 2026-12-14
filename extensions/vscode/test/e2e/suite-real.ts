@@ -1189,10 +1189,14 @@ const thinkingTests: [string, () => Promise<void>][] = [
       const check = async (when: string, details: RegExp[], simple: RegExp[]) => {
         await userClicks("Details");
         try {
+          let seen: string[] = [];
           const shown = await waitFor(async () => {
-            const got = await steps(".turn .ya-steps.is-details .ya-step");
-            return got.length === details.length ? got : undefined;
-          }, `${when} : étapes de Details`, SLOW);
+            seen = await steps(".turn .ya-steps.is-details .ya-step");
+            return seen.length === details.length ? seen : undefined;
+          }, `${when} : étapes de Details`, SLOW).catch(async (error: unknown) => {
+            const items = (await turns()).at(-1)?.items.map((item) => (item.kind === "thought" ? `thought(${JSON.stringify(item.text)}, ms=${item.ms})` : item.kind));
+            throw new Error(`${String(error)} ; affiché : ${JSON.stringify(seen)} ; éléments du tour : ${JSON.stringify(items)}`);
+          });
           details.forEach((pattern, at) => assert.match(shown[at], pattern, `${when}, Details : ${JSON.stringify(shown)}`));
         } finally {
           await userClicks("Simple");
