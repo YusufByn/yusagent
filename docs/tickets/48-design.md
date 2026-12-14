@@ -2280,3 +2280,15 @@ Avant de distribuer l'extension, il faudra revérifier :
 - **Recherche.** La recherche dans tout le catalogue n'a pas de test e2e (la sonde ne tape que dans la zone de message). Elle réutilise la recherche existante (`matching`).
 
 Préfixe : aucun impact, confirmé. Pas de changement du pont, ni du prompt système, ni des définitions de tools ; aucun fichier upstream.
+
+### 22.12 Contrôle du 14/12 (.vsix 49372230479)
+
+**Conformes** : les glyphes dans la pastille et dans Providers, les groupes par fournisseur.
+
+**Corrections, avec un test rouge** (e2e, commit `6579e8cbb`) :
+1. **Glyphe sur chaque ligne.** Le glyphe revient sur chaque ligne de modèle, aussi dans la vue des favoris, en plus de l'en-tête du groupe. L'écart au plan du §22.11 est annulé.
+2. **Modalités.** Défaut corrigé : « Claude Fable 5.2Input ⊤ 🖼 », le libellé « Input » collé au nom.
+   - Les petites icônes de modalités restent, en gris (`--ya-faint`), à 8 px du nom.
+   - « Input: text, image » n'est plus à l'écran : c'est l'infobulle, l'attribut natif `title`, faute de rendu pour `data-tip` dans la page, et un texte réservé aux lecteurs d'écran (`.ya-sr-only`).
+
+**Rappel de Yusuf** : toute relance d'un job demande son accord, même pour une panne de runner (relance de `secret guard (macos-15)`, run 49372230425). Cette relance attendait encore un runner quand le push du test rouge l'a annulée.
