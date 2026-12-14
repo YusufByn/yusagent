@@ -408,6 +408,9 @@ pub async fn run_daemon_attached_acp_mode(options: DaemonAcpOptions) -> anyhow::
                             updates.extend(ya_permissions.updates(&event));
                             // yusAgent (YA-10, ticket 31): the notice of an announcement.
                             updates.extend(super::ya_notice::updates(&event));
+                            // yusAgent (YA-10, ticket 48, PR D): a reply's tokens; none once cancelled.
+                            let usage = super::ya_usage::updates(&event, &current.config).await;
+                            updates.extend(usage.into_iter().filter(|_| !current.cancelling));
                             current
                                 .ya_turns
                                 .announce(&event, !updates.is_empty(), &current.producer)
@@ -1402,6 +1405,7 @@ async fn handle_session_new(
             state_value.as_ref(),
             &hosted.producer,
             &mut hosted.ya_turns,
+            &hosted.config,
         )
         .await;
         if let Err(error) = replayed {

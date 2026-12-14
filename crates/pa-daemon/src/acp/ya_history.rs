@@ -210,9 +210,11 @@ pub(crate) async fn replay(
     state: Option<&Value>,
     producer: &UpdateProducer,
     agent_turns: &mut ya_turns::AgentTurns,
+    config: &super::wire_config::HostedConfig,
 ) -> anyhow::Result<()> {
     let messages = transcript(link, daemon_session_id).await?;
-    let turns = replay_turns(&messages, is_streaming(state));
+    let models = config.models.lock().await.clone();
+    let turns = replay_turns_in(&messages, is_streaming(state), &models);
     if let Some(turn_id) = publish(turns, producer).await {
         agent_turns.adopt(turn_id);
     }
@@ -274,6 +276,22 @@ pub(crate) struct ReplayTurn {
 /// next message is not a prompt (the notices that ride a prompt belong to it); assistant messages
 /// and tool results go through the live mapping. `running`: the worker still runs the last turn,
 /// which stays open.
+/// yusAgent (YA-10, ticket 48, PR D): the same, each assistant reply followed by its tokens
+/// (`super::ya_usage`), with the window of its model among `models`.
+pub(crate) fn replay_turns_in(
+    messages: &[Value],
+    running: bool,
+    models: &[pa_types::ai::Model],
+) -> Vec<ReplayTurn> {
+    Replay {
+        models: models.to_vec(),
+        ..Replay::default()
+    }
+    .run(messages, running)
+}
+
+/// The same without models (tests): no window is known.
+#[cfg(test)]
 pub(crate) fn replay_turns(messages: &[Value], running: bool) -> Vec<ReplayTurn> {
     Replay::default().run(messages, running)
 }
@@ -292,6 +310,8 @@ struct Replay {
     last_stop: Option<String>,
     last_error: Option<String>,
     user_messages: u64,
+    /// yusAgent (YA-10, ticket 48, PR D): the session's models, for the window of each reply.
+    models: Vec<pa_types::ai::Model>,
 }
 
 impl Replay {
@@ -492,6 +512,9 @@ impl Replay {
             &json!({ "type": "message_end", "message": role }),
             &mut self.mapping,
         ));
+        // yusAgent (YA-10, ticket 48, PR D): its tokens, where the live hook puts them (after
+        // `message_end`, before the tool calls).
+        updates.extend(super::ya_usage::of_message(message, &self.models));
         for call in calls {
             updates.extend(wire_events::wire_updates(
                 &json!({

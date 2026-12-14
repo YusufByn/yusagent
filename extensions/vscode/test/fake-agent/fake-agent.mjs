@@ -380,6 +380,33 @@ async function onPrompt(id, text) {
       chunk("retirée");
       return finish(id);
     }
+    // Ticket 48 (PR D, §20) : jetons et cache par requête, comme le pont (`_yus/usage`, une trame par réponse du
+    // modèle) : deux cellules puis la réponse. « jetons » : un fournisseur qui renvoie le cache ; « jetons sans
+    // cache » : un de la liste du pont (Mistral) ; « jetons miss » : rien lu du cache (0 %).
+    case "jetons":
+    case "jetons sans cache":
+    case "jetons miss": {
+      const cache = text !== "jetons sans cache";
+      const miss = text === "jetons miss";
+      const window = miss ? 200_000 : 1_000_000;
+      const usage = (input, cacheRead, cacheWrite, output, stopReason) =>
+        update({ sessionUpdate: "session_info_update", _meta: { "_yus/usage": { input, output, cacheRead, cacheWrite, cache, window, stopReason } } });
+      const cell = (toolCallId, code) => {
+        update({ sessionUpdate: "tool_call", toolCallId, title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code } });
+        update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: [{ type: "content", content: { type: "text", text: "ok\n" } }] });
+      };
+      if (miss) usage(4000, 0, 0, 50, "toolUse");
+      else usage(1000, 0, 3000, 50, "toolUse");
+      cell("call-j1", "print('ok')");
+      if (miss) usage(4100, 0, 0, 20, "stop");
+      else usage(200, 3800, 100, 20, "toolUse");
+      if (!miss) {
+        cell("call-j2", "print('ok')");
+        usage(2700, 366300, 1000, 1150, "stop");
+      }
+      chunk("Fini.");
+      return finish(id);
+    }
     // Ticket 48 (C3, retours 2 et 5 du contrôle) : une réponse avec du code en ligne et un bloc ```, des `==` et `!=`.
     case "bloc de code":
       chunk("Compare `a == b` :\n\n```python\nif a == b and c != d:\n    pass\n```\n\nFin.");

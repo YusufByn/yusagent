@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FileEdit, TurnItem } from "../../src/protocol";
-import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
+import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, turnTally, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -324,4 +324,22 @@ test("C3, retour 3 du contrôle de C3 : diff en ligne d'une étape à plusieurs 
   // Un seul fichier : pas d'en-tête (le titre de l'étape le nomme).
   const one = tool({ cell: { kind: "edit", files: ["a.txt"] }, edits: [edit({ shown: "a.txt", lines: [["+", "x"]] })] });
   assert.deepEqual(diffBlocks(one), [{ lines: [["+", "x"]] }]);
+});
+
+test("PR D turnTally (Q-D1, Q-D2) : jetons du tour après le bilan, infobulle « sent over N requests » ; rien sans bilan ni requête, ni pour une réponse arrêtée", () => {
+  const items: TurnItem[] = [tool({ id: "a", cell: { kind: "read", files: ["p.py"] } }), shell("pytest", { id: "b" })];
+  const request = (input: number, cacheRead: number, cacheWrite: number, output: number, stopReason = "toolUse") => ({ input, output, cacheRead, cacheWrite, cache: true, window: 200_000, stopReason });
+  const requests = [request(1000, 0, 3000, 50), request(200, 3800, 100, 20, "stop")];
+  assert.deepEqual(turnTally(turn({ state: "done", items, requests })), {
+    text: "8.1k↑ 70↓ · cache 46%",
+    tip: "8,100 tokens sent over 2 requests, 70 received; 46% read from the cache",
+  });
+  assert.equal(turnSummary(turn({ state: "done", items, requests, ms: 38_200 })), "2 cells · 38 s", "le bilan lui-même ne change pas");
+  assert.equal(turnTally(turn({ state: "done", items })), undefined, "aucune requête reçue : rien");
+  assert.equal(turnTally(turn({ state: "running", items, requests })), undefined, "pendant le tour : rien");
+  assert.equal(turnTally(turn({ state: "done", items: [{ kind: "text", text: "x" }], requests })), undefined, "sans cellule, pas de bilan");
+  assert.equal(turnTally(turn({ state: "cancelled", items, requests: [requests[0], request(10, 0, 0, 1, "aborted")] })), undefined, "réponse arrêtée : rien");
+  // Après un Stop, le pont n'envoie plus de trame (contrat d'annulation) : la réponse arrêtée peut manquer.
+  assert.equal(turnTally(turn({ state: "cancelled", items, requests: [requests[0]] })), undefined, "tour arrêté, sa dernière réponse sans trame : rien");
+  assert.equal(turnTally(turn({ state: "failed", items, requests })), undefined, "tour en échec : rien");
 });

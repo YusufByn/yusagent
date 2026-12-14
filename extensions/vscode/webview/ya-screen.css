@@ -543,6 +543,37 @@
   min-width: 0;
 }
 
+/* PR D (§20) : à droite, le contexte de la dernière requête (barre de 40 × 3 px de la maquette, « 37% ·
+   370k/1M ») et « Cache N% » ; les chiffres du fournisseur, l'infobulle les détaille. */
+.ya-context {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.ya-context-bar {
+  display: inline-block;
+  width: calc(var(--ya-u) * 40);
+  height: calc(var(--ya-u) * 3);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ya-hair);
+}
+
+.ya-context-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ya-work);
+}
+
+.ya-cache {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
 .ya-permissions-label {
   display: inline-flex;
   align-items: center;

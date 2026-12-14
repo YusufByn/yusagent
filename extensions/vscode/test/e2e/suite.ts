@@ -1442,6 +1442,100 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
+    "ticket 48 (PR D) : jetons par tour : bilan de Details « 378k↑ 1.2k↓ · cache 97% », infobulle « sent over 3 requests » ; sous la saisie « 37% · 370k/1M », barre à 37 %, « Cache 99% » de la dernière requête (sombre et clair) ; rien avant le premier tour ; plus d'anneau",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await look({ selector: ".ya-under" });
+      assert.equal((await lookNow({ selector: ".ya-context" })).length, 0, "avant tout tour : pas de contexte");
+      assert.equal((await lookNow({ selector: ".ya-cache" })).length, 0, "avant tout tour : pas de cache");
+      assert.equal((await lookNow({ selector: ".usage-ring, .usage" })).length, 0, "l'anneau d'Unharnessed est retiré (Q-D3)");
+      await post({ type: "send", text: "jetons", images: [] });
+      await idle();
+      try {
+        for (const [themeName, bodyClass] of [
+          ["Default Dark Modern", "vscode-dark"],
+          ["Default Light Modern", "vscode-light"],
+        ] as const) {
+          await colorTheme(themeName, bodyClass);
+          await userClicks("Details");
+          const [tally] = await look({ selector: ".turn .ya-summary-tokens", attrs: ["title"] });
+          assert.equal(tally.content, "378k↑ 1.2k↓ · cache 97%", `${bodyClass} : jetons du tour`);
+          assert.equal(tally.attrs.title, "378,100 tokens sent over 3 requests, 1,220 received; 97% read from the cache", `${bodyClass} : infobulle`);
+          const [summary] = await look({ selector: ".turn .ya-summary" });
+          assert.ok(summary.content.startsWith("2 cells") && summary.content.endsWith("378k↑ 1.2k↓ · cache 97%"), `${bodyClass} : après le bilan (${summary.content})`);
+          const [context] = await look({ selector: ".ya-under .ya-context", attrs: ["title"] });
+          assert.equal(context.attrs.title, "Context: 370k of 1M tokens used by the last request.", `${bodyClass} : infobulle du contexte`);
+          const [text] = await look({ selector: ".ya-under .ya-context-text" });
+          assert.equal(text.content, "37% · 370k/1M", `${bodyClass} : contexte de la dernière requête`);
+          const [bar] = await look({ selector: ".ya-under .ya-context-bar" });
+          const [fill] = await lookAll({ selector: ".ya-under .ya-context-bar > span" });
+          assert.ok(Math.abs(fill.rect.width / bar.rect.width - 0.37) < 0.02, `${bodyClass} : barre à 37 % (${fill.rect.width} / ${bar.rect.width})`);
+          const [cache] = await look({ selector: ".ya-under .ya-cache", attrs: ["title"] });
+          assert.equal(cache.content, "Cache 99%", `${bodyClass} : cache de la dernière requête, arrondi vers le bas`);
+          assert.equal(cache.attrs.title, "Read from the cache: 366,300 of the 370,000 tokens of the last request.", `${bodyClass} : infobulle du cache`);
+          await userClicks("Simple");
+        }
+      } finally {
+        await userClicks("Simple");
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      assert.equal((await lookNow({ selector: ".ya-context" })).length, 0, "nouvelle conversation : plus de contexte");
+    },
+  ],
+  [
+    "ticket 48 (PR D, Q-D4) : fournisseur de la liste du pont (Mistral) : ni « cache » au bilan ni « Cache » sous la saisie ; fournisseur qui renvoie le cache sans rien y lire : « cache 0% » et « Cache 0% »",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "jetons sans cache", images: [] });
+      await idle();
+      try {
+        await userClicks("Details");
+        const [never] = await look({ selector: ".turn .ya-summary-tokens" });
+        assert.equal(never.content, "378k↑ 1.2k↓", "pas de cache au bilan");
+        const [text] = await look({ selector: ".ya-under .ya-context-text" });
+        assert.equal(text.content, "37% · 370k/1M");
+        assert.equal((await lookNow({ selector: ".ya-under .ya-cache" })).length, 0, "pas de « Cache » sous la saisie");
+        await post({ type: "newChat", draft: { text: "", images: [] } });
+        await ready();
+        await post({ type: "send", text: "jetons miss", images: [] });
+        await idle();
+        const [miss] = await look({ selector: ".turn .ya-summary-tokens", attrs: ["title"] });
+        assert.equal(miss.content, "8.1k↑ 70↓ · cache 0%", "un miss se voit au bilan");
+        assert.equal(miss.attrs.title, "8,100 tokens sent over 2 requests, 70 received; 0% read from the cache");
+        const [missText] = await look({ selector: ".ya-under .ya-context-text" });
+        assert.equal(missText.content, "2% · 4.1k/200k");
+        const [missCache] = await look({ selector: ".ya-under .ya-cache" });
+        assert.equal(missCache.content, "Cache 0%", "un miss se voit sous la saisie");
+      } finally {
+        await userClicks("Simple");
+      }
+    },
+  ],
+  [
+    "ticket 48 (PR D) : un tour sans trame `_yus/usage` : bilan sans jetons, rien sous la saisie à droite",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      try {
+        await userClicks("Details");
+        await look({ selector: ".turn .ya-summary" });
+        assert.equal((await lookNow({ selector: ".turn .ya-summary-tokens" })).length, 0, "pas de jetons inventés");
+        assert.equal((await lookNow({ selector: ".ya-context, .ya-cache" })).length, 0, "pas de contexte inventé");
+      } finally {
+        await userClicks("Simple");
+      }
+    },
+  ],
+  [
     "ticket 48 (PR B) : bascule Simple / Details côté interface seulement : classe de l'écran, aucune trame vers l'agent",
     async () => {
       setScenario(control, {});

@@ -352,6 +352,23 @@ export type TurnItem =
   /** A command's answer, a goal's change. */
   | { kind: "notice"; tone: "info" | "warning" | "error"; text: string };
 
+/**
+ * yusAgent (ticket 48, PR D, §20) : une requête au modèle, telle que le fournisseur la renvoie (`_yus/usage`
+ * du pont) : `input` sans le cache, `cacheRead` lu du cache, `cacheWrite` écrit, `output` (raisonnement
+ * compris). `cache` : le fournisseur renvoie le cache (faux pour ceux de la liste du pont, Mistral).
+ * `window` : la fenêtre du modèle qui a répondu, 0 si inconnue. `stopReason` : `stop`, `toolUse`,
+ * `length`, `aborted`, `error`.
+ */
+export type RequestUsage = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  cache: boolean;
+  window: number;
+  stopReason?: string;
+};
+
 export type TurnHead = {
   kind: "turn";
   id: number;
@@ -378,6 +395,8 @@ export type TurnHead = {
   auth?: { provider: string | null };
   /** How long it worked, once done; absent on a turn the agent replays. */
   ms?: number;
+  /** yusAgent (ticket 48, PR D) : les requêtes au modèle du tour (`_yus/usage`), dans l'ordre (`src/ya/usage.ts`). */
+  requests?: RequestUsage[];
   /** Where the agent goes back to send the prompt again, changed; absent when it cannot (an earlier agent's turn). */
   rewindTo?: string;
   /**
@@ -457,31 +476,6 @@ export type HistoryState = {
 export type QueuedMessage = { id: number; text: string; images: Thumb[]; state: "waiting" | "held" | "steering" };
 
 /**
- * What the conversation has used, as the agent reports it after each
- * message (`usage` in the bridge's `_meta`): its context against the model's
- * window and the automatic compaction's threshold, and what it cost.
- */
-export type Usage = {
-  /** The context's tokens; absent until a reply measures it, and again right after a compaction. */
-  tokens?: number;
-  /** The model's context window; 0 when unknown. */
-  window: number;
-  /** Past this, a compaction runs on its own; absent when that is off. */
-  compactAt?: number;
-  /** Dollars so far: the replies and the compaction summaries. */
-  cost: number;
-  /** The provider billed `cost` (OpenRouter); otherwise it is an estimate at the catalog's prices. */
-  billed: boolean;
-  /** Prompt tokens each reply could reuse from the provider's cache (the request before it), and those it did. */
-  cacheReusable: number;
-  cacheReused: number;
-  /** Dollars the cache reads saved, at each reply's own prices. */
-  cacheSaved: number;
-  /** A compaction runs. */
-  compacting: boolean;
-};
-
-/**
  * The conversation's goal (`/goal`), as the agent reports it: what it is
  * after, where it stands, and when it was set and last changed (Unix ms),
  * for its timer. A goal reached or failed stays until the next message.
@@ -551,8 +545,8 @@ export type ChatState = {
   /** Stopped: the waiting messages go once the queue plays again. */
   paused: boolean;
   commands: ChatCommand[];
-  /** `null` until the agent has reported it. */
-  usage: Usage | null;
+  /** yusAgent (ticket 48, PR D) : la dernière requête au modèle de la conversation, `null` avant la première. */
+  lastRequest: RequestUsage | null;
   goal: Goal | null;
 };
 
@@ -564,7 +558,7 @@ export type ChatPatch = {
   queue: QueuedMessage[];
   paused: boolean;
   commands?: ChatCommand[];
-  usage?: Usage | null;
+  lastRequest?: RequestUsage | null;
   goal?: Goal | null;
 };
 
@@ -752,6 +746,8 @@ export type Look = {
     children: (LookRect & { text: string })[];
     style: Record<string, string>;
     colors: Record<string, string>;
+    /** Ticket 48 (PR D) : les attributs demandés (`title` d'une infobulle) ; `null` s'il manque. */
+    attrs: Record<string, string | null>;
   }[];
 };
 
@@ -765,6 +761,8 @@ export type ProbeLook = {
   colors?: string[];
   /** Ticket 48 (PR B, contrôle de Yusuf) : les styles lus sur ce pseudo-élément (`::before`, `::after`) de l'élément. */
   pseudo?: "::before" | "::after";
+  /** Ticket 48 (PR D) : les attributs lus sur l'élément (`title`). */
+  attrs?: string[];
 };
 
 /** yusAgent (PR 3, tests e2e) : voir `probeInput`. */

@@ -30,7 +30,6 @@ import { DetailsWork } from "./ya-details"; // yusAgent (ticket 48, PR C3)
 import { turnSteps } from "../src/ya/steps"; // yusAgent (ticket 48, PR C, C1)
 import { Markdown } from "./Markdown";
 import { MentionText } from "./mentions";
-import { count } from "./Usage";
 import { post } from "./vscode";
 
 type Turn = Extract<ChatEntry, { kind: "turn" }>;
@@ -59,7 +58,7 @@ export const EMPTY_CHAT: ChatState = {
   queue: [],
   paused: false,
   commands: [],
-  usage: null,
+  lastRequest: null,
   goal: null,
 };
 
@@ -94,7 +93,7 @@ export function applyPatch(chat: ChatState, patch: ChatPatch): ChatState {
     queue: patch.queue,
     paused: patch.paused,
     commands: patch.commands ?? chat.commands,
-    usage: patch.usage === undefined ? chat.usage : patch.usage,
+    lastRequest: patch.lastRequest === undefined ? chat.lastRequest : patch.lastRequest,
     goal: patch.goal === undefined ? chat.goal : patch.goal,
   };
 }
@@ -466,4 +465,15 @@ function SimpleWork({ turn, running, logo }: { turn: Turn; running: boolean; log
       <AgentReply state={logo} texts={texts} renderItem={item} files={!running && <FileRows turn={turn} />} />
     </>
   );
+}
+
+/**
+ * 842 → `842`, 84213 → `84.2K`, 184213 → `184K`, 1250000 → `1.25M`. yusAgent (ticket 48, PR D) : venu de
+ * `Usage.tsx`, retiré avec l'anneau ; il reste pour la ligne de compaction.
+ */
+function count(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 100_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+  if (n < 1_000_000) return `${Math.round(n / 1000)}K`;
+  return `${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M`;
 }

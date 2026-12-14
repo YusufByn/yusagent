@@ -20,7 +20,7 @@ import type {
   TurnFile,
   TurnHead,
   TurnItem,
-  Usage,
+  RequestUsage,
 } from "./protocol";
 import type { Session } from "./session";
 // yusAgent (YA-10, ticket 24, PR I) : adaptation à notre pont, dans des modules à part.
@@ -28,6 +28,7 @@ import { authFailureAt, isAuthFailure } from "./ya/auth";
 import { features } from "./ya/methods";
 import { yaMeta } from "./ya/meta";
 import { noticeLines } from "./ya/notice";
+import { requestUsage } from "./ya/usage"; // yusAgent (ticket 48, PR D)
 import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, isStopped, type Fragment } from "./ya/cells";
 import { diffFiles } from "./ya/diff-files";
 import { fileCounts, turnFilePaths } from "./ya/turn-files";
@@ -78,7 +79,6 @@ type Meta = {
   compaction?: { tokensBefore?: number; summary?: string };
   goal?: { status: string; objective?: string; createdAt?: number; updatedAt?: number; lastReason?: string };
   ipython?: { attachments?: unknown[]; errorEname?: string };
-  usage?: Usage;
 };
 
 /** A `session/update`'s `update`, the parts read here. */
@@ -143,8 +143,9 @@ export class Chat {
   /** The goal the panel shows: one reached or failed stays until the next message. */
   private goalState: Goal | null = null;
   private goalChanged = false;
-  private usage: Usage | null = null;
-  private usageChanged = false;
+  /** yusAgent (ticket 48, PR D) : la dernière requête au modèle de la conversation (`_yus/usage`), pour la ligne sous la saisie. */
+  private lastRequest: RequestUsage | null = null;
+  private lastRequestChanged = false;
   /** The compaction under way, marked in the turn it runs in. */
   private compacting: Mark | undefined;
   /** Bumped per agent process, so a late answer never lands on the next one. */
@@ -183,8 +184,8 @@ export class Chat {
       this.commands = PANEL_COMMANDS;
       this.commandsChanged = true;
       // A new process reports its own conversation.
-      this.usage = null;
-      this.usageChanged = true;
+      this.lastRequest = null;
+      this.lastRequestChanged = true;
       for (const turn of [this.sent, this.live]) {
         if (turn?.state === "running") this.end(turn, "failed", "The agent stopped.");
       }
@@ -232,7 +233,7 @@ export class Chat {
       queue: this.queued(),
       paused: this.paused,
       commands: this.commands,
-      usage: this.usage,
+      lastRequest: this.lastRequest,
       goal: this.goalState,
     };
   }
@@ -532,7 +533,7 @@ export class Chat {
     this.streaming = this.thinking = this.compacting = undefined;
     this.entries = [];
     this.sent = this.live = undefined;
-    this.usage = null;
+    this.lastRequest = null;
     this.goal = undefined;
     this.showGoal(null);
     this.loading = loading;
@@ -753,14 +754,6 @@ export class Chat {
       this.setCommands(update.availableCommands ?? []);
       return;
     }
-    if (meta.usage) {
-      if (meta.usage.compacting && !this.usage?.compacting) this.mark();
-      this.usage = meta.usage;
-      this.usageChanged = true;
-      this.log.info(`chat: ${usageText(meta.usage)}`);
-      this.changed();
-      return;
-    }
     if (meta.goal) {
       const { status, objective, createdAt, updatedAt, lastReason } = meta.goal;
       this.showGoal(status === "idle" || !objective ? null : { status: status as Goal["status"], objective, createdAt, updatedAt, lastReason });
@@ -815,6 +808,17 @@ export class Chat {
         break;
       case "session_info_update": {
         // yusAgent (ticket 31) : la notice d'une annonce, une ligne du tour au-dessus de son message.
+        // yusAgent (ticket 48, PR D) : les jetons d'une requête au modèle, sur son tour et pour la ligne sous la saisie.
+        const usage = requestUsage(update._meta);
+        if (usage) {
+          turn.requests = [...(turn.requests ?? []), usage];
+          this.lastRequest = usage;
+          this.lastRequestChanged = true;
+          this.dirtyHeads.add(turn.id);
+          if (!this.loading) this.log.info(`chat: turn ${turn.id} request: ${usage.input} in, ${usage.cacheRead} cache read, ${usage.cacheWrite} cache write, ${usage.output} out`);
+          this.changed();
+          break;
+        }
         const lines = noticeLines(update._meta);
         if (lines) {
           turn.notices = [...(turn.notices ?? []), ...lines];
@@ -1483,13 +1487,13 @@ export class Chat {
     }
     const patch: ChatPatch = { heads, items, busy: this.busy, queue: this.queued(), paused: this.paused };
     if (this.commandsChanged) patch.commands = this.commands;
-    if (this.usageChanged) patch.usage = this.usage;
+    if (this.lastRequestChanged) patch.lastRequest = this.lastRequest;
     if (this.goalChanged) patch.goal = this.goalState;
     this.post({ type: "chatPatch", patch });
     this.dirtyHeads.clear();
     this.dirtyItems.clear();
     this.commandsChanged = false;
-    this.usageChanged = false;
+    this.lastRequestChanged = false;
     this.goalChanged = false;
   }
 
@@ -1499,7 +1503,7 @@ export class Chat {
       this.dirtyHeads.clear();
       this.dirtyItems.clear();
       this.commandsChanged = false;
-      this.usageChanged = false;
+      this.lastRequestChanged = false;
       this.goalChanged = false;
     }
     for (const listener of this.listeners) listener(message);
@@ -1543,15 +1547,6 @@ export function cellText({ kind, files, away, diff }: Cell): string {
 /** `1 image`, `2 images`. */
 function count(n: number, what: string): string {
   return `${n} ${what}${n === 1 ? "" : "s"}`;
-}
-
-/** For the log: `usage 12,345 of 200,000 tokens (compacts at 160,000), $0.0123, cache 96% saved $0.0456`. */
-function usageText({ tokens, window, compactAt, cost, cacheReusable, cacheReused, cacheSaved, compacting }: Usage): string {
-  const n = (count: number) => count.toLocaleString("en-US");
-  const context = tokens === undefined ? "not measured" : `${n(tokens)}`;
-  const compacts = compactAt === undefined ? "" : ` (compacts at ${n(compactAt)})`;
-  const cache = cacheReusable > 0 ? `, cache ${Math.round((cacheReused / cacheReusable) * 100)}% saved $${cacheSaved.toFixed(4)}` : "";
-  return `usage ${context} of ${n(window)} tokens${compacts}, $${cost.toFixed(4)}${cache}${compacting ? ", compacting" : ""}`;
 }
 
 /** For the log: `2 texts, 1 thought, 1 tool`. */
