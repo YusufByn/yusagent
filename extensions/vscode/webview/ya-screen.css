@@ -1130,6 +1130,24 @@ kbd {
   white-space: pre-wrap;
 }
 
+/* Réflexion visible (§21) : le texte reçu du bloc en cours, en gris, sur quatre lignes au plus ; les dernières en vue. */
+.ya-thought-live {
+  max-height: calc(var(--ya-u) * 12.5 * 1.55 * 4);
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--ya-faint);
+  font-size: calc(var(--ya-u) * 12.5);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* En Simple, sous la ligne des étapes, aligné sur leurs titres. */
+.screen.is-simple .turn > .ya-thought-live,
+.ya-steps + .ya-thought-live {
+  margin: 2px 0 6px calc(var(--ya-u) * 13 + 8px);
+}
+
 /* La ligne de bilan du tour fini, entre deux filets (`MixedDoneDetails`) : cellules, éditions, durée (Q-C3-1). */
 .ya-summary {
   display: flex;

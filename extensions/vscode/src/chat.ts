@@ -29,6 +29,7 @@ import { features } from "./ya/methods";
 import { yaMeta } from "./ya/meta";
 import { noticeLines } from "./ya/notice";
 import { requestUsage } from "./ya/usage"; // yusAgent (ticket 48, PR D)
+import { thinkingEdge } from "./ya/thinking"; // yusAgent (ticket 48, réflexion visible)
 import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, isStopped, type Fragment } from "./ya/cells";
 import { diffFiles } from "./ya/diff-files";
 import { fileCounts, turnFilePaths } from "./ya/turn-files";
@@ -80,6 +81,9 @@ type Meta = {
   goal?: { status: string; objective?: string; createdAt?: number; updatedAt?: number; lastReason?: string };
   ipython?: { attachments?: unknown[]; errorEname?: string };
 };
+
+/** yusAgent (ticket 48, réflexion visible) : la clé d'un bloc ouvert par `_yus/thinking`, avant son premier texte. */
+const YA_OPEN_THOUGHT = "thought:ya-open";
 
 /** A `session/update`'s `update`, the parts read here. */
 type Update = {
@@ -807,6 +811,13 @@ export class Chat {
         this.toolDone(turn, update, meta);
         break;
       case "session_info_update": {
+        // yusAgent (ticket 48, réflexion visible) : début et fin d'un bloc de réflexion (`_yus/thinking`), avec ou
+        // sans texte : le bloc s'ouvre et se chronomètre dès son début ; son premier texte s'y rattache.
+        const edge = thinkingEdge(update._meta);
+        if (edge) {
+          if (!this.loading) this.yaThinkingEdge(turn, edge);
+          break;
+        }
         // yusAgent (ticket 31) : la notice d'une annonce, une ligne du tour au-dessus de son message.
         // yusAgent (ticket 48, PR D) : les jetons d'une requête au modèle, sur son tour et pour la ligne sous la saisie.
         const usage = requestUsage(update._meta);
@@ -937,7 +948,10 @@ export class Chat {
   private stream(turn: Turn, kind: "thought" | "text", key: string, text: string): void {
     if (!text) return;
     const last = turn.items.at(-1);
-    if (last && this.streaming?.item === last && this.streaming.key === key && last.kind === kind) {
+    // yusAgent (ticket 48, réflexion visible) : un bloc ouvert par `_yus/thinking` prend le premier texte qui suit.
+    const opened = this.streaming?.key === YA_OPEN_THOUGHT && kind === "thought";
+    if (last && this.streaming?.item === last && (this.streaming.key === key || opened) && last.kind === kind) {
+      if (opened && this.streaming) this.streaming.key = key;
       last.text += text;
       this.dirtyItem(turn, turn.items.length - 1);
     } else {
@@ -957,6 +971,21 @@ export class Chat {
     this.push(turn, item);
     this.streaming = { item, key: `thought:${messageId}` };
     this.thinking = { turn, at: turn.items.length - 1 };
+  }
+
+  /**
+   * yusAgent (ticket 48, réflexion visible) : le bord d'un bloc de réflexion. Un début ouvre le bloc (sauf s'il l'est
+   * déjà), une fin le ferme et le chronomètre ; après elle, un texte de réflexion ouvre un autre bloc.
+   */
+  private yaThinkingEdge(turn: Turn, edge: "start" | "end"): void {
+    const last = turn.items.at(-1);
+    if (edge === "start") {
+      if (this.thinking?.turn === turn && last?.kind === "thought" && last.ms === undefined) return;
+      this.think(turn, YA_OPEN_THOUGHT.slice("thought:".length));
+      return;
+    }
+    this.settle();
+    if (this.streaming?.item.kind === "thought") this.streaming = undefined;
   }
 
   /** The reasoning under way is over: how long it took. */

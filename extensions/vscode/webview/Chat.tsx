@@ -28,6 +28,8 @@ import { FileRows } from "./ya-files"; // yusAgent (ticket 48, PR C2)
 import { StepFold, StepLine } from "./ya-steps"; // yusAgent (ticket 48, PR C, C1 ; C2 : repli)
 import { DetailsWork } from "./ya-details"; // yusAgent (ticket 48, PR C3)
 import { turnSteps } from "../src/ya/steps"; // yusAgent (ticket 48, PR C, C1)
+import { liveThought } from "../src/ya/thinking"; // yusAgent (ticket 48, réflexion visible)
+import { ThoughtBody, ThoughtLive } from "./ya-thought"; // yusAgent (ticket 48, réflexion visible)
 import { Markdown } from "./Markdown";
 import { MentionText } from "./mentions";
 import { post } from "./vscode";
@@ -444,15 +446,20 @@ function CompactionMark({ compaction }: { compaction: Compaction }) {
 /** A turn's items, each run of cells in a row gathered: anything else between two cells, a thought too, ends a run. */
 /**
  * yusAgent (ticket 48, PR C, C1) : la vue Simple d'un tour : ses étapes sur la ligne (`ya-steps.tsx`),
- * puis sa réponse, ce qui suit la dernière cellule ; la réflexion n'y est pas (Q-C1). PR C2 (§12) :
+ * puis sa réponse, ce qui suit la dernière cellule ; la réflexion avec texte va dans le repli (§21, Q-R2). PR C2 (§12) :
  * le tour fini replie sa ligne (« See the N steps », dépliable), et ses fichiers suivent la réponse.
  */
 function SimpleWork({ turn, running, logo }: { turn: Turn; running: boolean; logo: LogoState }) {
-  const { steps, answer } = turnSteps(turn);
+  // yusAgent (ticket 48, réflexion visible, Q-R2) : tour fini, chaque réflexion avec texte est une étape du repli, à
+  // sa place ; pendant le tour, le texte du bloc en cours défile en gris sous la dernière étape.
+  const { steps, answer } = turnSteps(turn, running ? {} : { thoughts: "text" });
+  const live = running ? liveThought(turn) : undefined;
   const [open, setOpen] = useState(false);
-  const item = (at: number) => (
-    <Item key={at} item={turn.items[at]} streaming={running && at === turn.items.length - 1} />
-  );
+  const item = (at: number) => {
+    const entry = turn.items[at];
+    if (entry.kind === "thought") return <ThoughtBody key={at} thought={entry} live={false} />;
+    return <Item key={at} item={entry} streaming={running && at === turn.items.length - 1} />;
+  };
   const folded = !running && steps.length > 0;
   // yusAgent (ticket 48, PR logo, bulle 2b) : après les étapes, la réponse de l'agent (logo, nom, bulle du
   // texte final, fichiers) ; le reste de la fin (annonces), à part.
@@ -460,7 +467,8 @@ function SimpleWork({ turn, running, logo }: { turn: Turn; running: boolean; log
   return (
     <>
       {folded && <StepFold steps={steps} state={turn.state} open={open} onToggle={() => setOpen(!open)} />}
-      {steps.length > 0 && (!folded || open) && <StepLine steps={steps} renderItem={item} />}
+      {steps.length > 0 && (!folded || open) && <StepLine steps={steps} renderItem={item} thoughtAt={(at) => turn.items[at].kind === "thought"} />}
+      {live !== undefined && <ThoughtLive text={live} />}
       {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" && !texts.includes(at) ? item(at) : null))}
       <AgentReply state={logo} texts={texts} renderItem={item} files={!running && <FileRows turn={turn} />} />
     </>

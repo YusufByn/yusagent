@@ -490,7 +490,9 @@ impl Replay {
                     .get("text")
                     .and_then(Value::as_str)
                     .map(|text| ("text_delta", text)),
-                Some("thinking") => block
+                // yusAgent (YA-10, ticket 48): a block the provider redacted showed nothing live (no
+                // delta); its placeholder text is not replayed either.
+                Some("thinking") if block.get("redacted") != Some(&Value::Bool(true)) => block
                     .get("thinking")
                     .and_then(Value::as_str)
                     .map(|text| ("thinking_delta", text)),

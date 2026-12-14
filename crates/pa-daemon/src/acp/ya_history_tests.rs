@@ -90,6 +90,43 @@ fn a_prompt_turn_replays_its_prompt_reasoning_text_and_cells() {
     assert_eq!(done["content"][0]["content"]["text"], json!("1"));
 }
 
+/// Ticket 48 (réflexion visible, §21.3): the reasoning comes back as live, its text only. A block
+/// the provider redacted showed nothing live (no delta); it shows nothing replayed either, rather
+/// than its placeholder text. No edge (`_yus/thinking`): the transcript keeps no timing.
+#[test]
+fn a_replayed_reasoning_is_its_text_only_without_the_redacted_blocks_or_their_edges() {
+    let messages = vec![
+        user("Bonjour"),
+        assistant(
+            json!([
+                { "type": "thinking", "thinking": "[Reasoning redacted]", "redacted": true,
+                  "thinkingSignature": "opaque" },
+                { "type": "thinking", "thinking": "", "thinkingSignature": "{}" },
+                { "type": "thinking", "thinking": "je regarde le fichier" },
+                cell("c1", "print(1)"),
+            ]),
+            "toolUse",
+        ),
+        result("c1", "1", json!({ "bashRuns": [] })),
+        assistant(json!([{ "type": "text", "text": "Fini." }]), "stop"),
+    ];
+    let turns = replay_turns(&messages, false);
+    assert_eq!(
+        kinds(&turns[0]),
+        vec![
+            "user_message_chunk:Bonjour",
+            "agent_thought_chunk:je regarde le fichier",
+            "tool_call",
+            "tool_call_update",
+            "agent_message_chunk:Fini.",
+        ]
+    );
+    assert!(turns[0]
+        .updates
+        .iter()
+        .all(|update| update.to_bare_value()["_meta"]["_yus/thinking"].is_null()));
+}
+
 #[test]
 fn a_cell_result_carries_its_diffs_as_live() {
     let details = json!({ "diffs": [{

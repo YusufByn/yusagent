@@ -20,6 +20,12 @@
 //!    deleted (defect 2 of the X1 check). A delete (c, f) leaves no file named after the session
 //!    but its usage journal: the window snapshot and the scan state go too.
 //! g. An empty conversation held by another client, or one where something was asked, stays.
+//! h. Ticket 48 (réflexion visible): a reasoning block without text still reaches the editor live,
+//!    as its start and its end (`_yus/thinking`), and nothing else; one with text streams its words
+//!    then its end. Replayed, the text comes back without any edge (no timing is kept).
+//! i. Ticket 48 (PR D, fix): a cancelled turn publishes no tokens (`_yus/usage`) after the cancel,
+//!    whatever the order of its reply's end and the stop's end; the next turn, a normal one, keeps
+//!    its tokens.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -214,6 +220,14 @@ impl Client {
         self.initialize();
         let new = self.call("session/new", &json!({ "mcpServers": [] }));
         new["result"].clone()
+    }
+
+    /// A notification (no id, no response).
+    fn notify(&mut self, method: &str, params: &Value) {
+        let stdin = self.stdin.as_mut().expect("stdin open");
+        let frame = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+        writeln!(stdin, "{frame}").unwrap();
+        stdin.flush().unwrap();
     }
 
     fn prompt(&mut self, session_id: &str, text: &str) -> Value {
@@ -668,4 +682,158 @@ fn an_empty_conversation_held_elsewhere_or_asked_in_stays() {
         live_ids(&home).contains(&asked_id),
         "asked in: the session stays"
     );
+}
+
+/// The `_yus/thinking` state of a frame, if it carries one.
+fn thinking_edge(frame: &Value) -> Option<String> {
+    frame["params"]["update"]["_meta"]["_yus/thinking"]["state"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// What a turn's frames say of its reasoning, in order: `start`/`end` edges and thought chunks.
+/// A repeated start is one: a start the coalescer flushed, then the empty delta that stands for
+/// it (`ya_thinking`); the editor ignores a start while a block is open.
+fn reasoning(frames: &[Value]) -> Vec<String> {
+    let mut said: Vec<String> = frames
+        .iter()
+        .filter(|frame| frame["method"] == "session/update")
+        .filter_map(|frame| {
+            if let Some(edge) = thinking_edge(frame) {
+                return Some(edge);
+            }
+            let update = &frame["params"]["update"];
+            (update["sessionUpdate"] == "agent_thought_chunk")
+                .then(|| format!("thought:{}", update["content"]["text"].as_str().unwrap()))
+        })
+        .collect();
+    said.dedup_by(|next, before| next == "start" && before == "start");
+    said
+}
+
+/// h. The edges of a reasoning block, live, with and without text; none replayed.
+#[test]
+fn a_reasoning_block_reaches_the_editor_live_even_without_text() {
+    let home = Home::new(&json!({ "engine": "faux", "responses": [
+        { "content": [{ "type": "thinking", "thinking": "" }, { "type": "text", "text": "un" }],
+          "stopReason": "stop" },
+        { "content": [{ "type": "thinking", "thinking": "je regarde" },
+                      { "type": "text", "text": "deux" }],
+          "stopReason": "stop" },
+    ] }));
+    let mut first = Client::spawn(&home, &[]);
+    let opened = first.open();
+    let acp_id = opened["sessionId"].as_str().unwrap().to_string();
+    let (file_id, path) = saved(&opened);
+
+    // Without text (`openai-codex` with `reasoningSummary` off): the start and the end, nothing else.
+    let from = first.seen.len();
+    let answered = first.prompt(&acp_id, "sans texte");
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
+    assert_eq!(
+        reasoning(&first.seen[from..]),
+        vec!["start", "end"],
+        "{:?}",
+        &first.seen[from..]
+    );
+
+    // With text: its words, then its end (its start may be folded into the first words by the
+    // coalescer's tick, `crate::streaming`).
+    let from = first.seen.len();
+    let answered = first.prompt(&acp_id, "avec texte");
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
+    let live: Vec<String> = reasoning(&first.seen[from..])
+        .into_iter()
+        .filter(|what| what != "start")
+        .collect();
+    let words: String = live
+        .iter()
+        .filter_map(|what| what.strip_prefix("thought:"))
+        .collect();
+    assert_eq!(words, "je regarde", "{live:?}");
+    assert_eq!(live.last().map(String::as_str), Some("end"), "{live:?}");
+    assert_eq!(
+        live.iter().filter(|what| *what == "end").count(),
+        1,
+        "{live:?}"
+    );
+    first.close();
+
+    // Replayed: the text only, no edge.
+    let mut second = Client::spawn(&home, &["--resume", path.to_str().unwrap()]);
+    second.initialize();
+    let from = second.seen.len();
+    let loaded = second.call(
+        "session/load",
+        &json!({ "sessionId": file_id, "mcpServers": [] }),
+    );
+    assert!(loaded.get("result").is_some(), "{loaded}");
+    let replayed: Vec<String> = reasoning(&second.seen[from..]);
+    let words: String = replayed
+        .iter()
+        .filter_map(|what| what.strip_prefix("thought:"))
+        .collect();
+    assert_eq!(words, "je regarde", "{replayed:?}");
+    assert!(
+        replayed.iter().all(|what| what.starts_with("thought:")),
+        "{replayed:?}"
+    );
+}
+
+fn is_usage(frame: &Value) -> bool {
+    frame["params"]["update"]["_meta"]["_yus/usage"].is_object()
+}
+
+/// i. No tokens after the cancel; the next, normal turn keeps its tokens (PR D fix: the guard reads
+/// the turn's `cancelled` flag, which stays up until the turn's slot is released, not
+/// `cancelling`, which falls when the stop ends, possibly before the reply's end is handled).
+#[test]
+fn a_cancelled_turn_has_no_tokens_and_the_next_turn_keeps_its_own() {
+    let home = Home::new(&json!({ "engine": "faux", "responses": [
+        { "content": [{ "type": "text", "text": "lent" }], "stopReason": "stop", "delayMs": 8000 },
+        { "content": [{ "type": "text", "text": "suivant" }], "stopReason": "stop" },
+    ] }));
+    let mut client = Client::spawn(&home, &[]);
+    let opened = client.open();
+    let acp_id = opened["sessionId"].as_str().unwrap().to_string();
+
+    let from = client.seen.len();
+    let prompt = client.request(
+        "session/prompt",
+        &json!({ "sessionId": acp_id, "prompt": [{ "type": "text", "text": "lent" }] }),
+    );
+    client.notify("session/cancel", &json!({ "sessionId": acp_id }));
+    let at = client.wait_for(from, "the cancelled prompt's response", |frame| {
+        frame["id"] == json!(prompt) && frame.get("result").is_some()
+    });
+    assert_eq!(
+        client.seen[at]["result"]["stopReason"],
+        "cancelled",
+        "{:?}",
+        &client.seen[from..]
+    );
+    assert!(
+        !client.seen[from..at].iter().any(is_usage),
+        "no tokens for a cancelled turn: {:?}",
+        &client.seen[from..at]
+    );
+
+    let from = client.seen.len();
+    let answered = client.prompt(&acp_id, "ensuite");
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
+    let usage: Vec<&Value> = client.seen[from..]
+        .iter()
+        .filter(|frame| is_usage(frame))
+        .collect();
+    assert_eq!(
+        usage.len(),
+        1,
+        "the next turn's tokens: {:?}",
+        &client.seen[from..]
+    );
+    assert_eq!(
+        usage[0]["params"]["update"]["_meta"]["_yus/usage"]["stopReason"], "stop",
+        "{usage:?}"
+    );
+    client.close();
 }

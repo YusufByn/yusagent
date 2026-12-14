@@ -1536,6 +1536,116 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
+    "ticket 48 (réflexion visible) : pendant le tour, le texte reçu défile en gris sous la dernière étape (Simple et Details) ; un bloc sans texte : rien en Simple, « Thinking 0:0N » en Details",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "réflexion en cours", images: [] });
+      try {
+        // Simple : sous la dernière étape (la cellule), le texte du bloc, en gris.
+        const [live] = await look({ selector: ".turn .ya-thought-live", style: ["color"], colors: ["--ya-faint"] });
+        assert.match(live.content, /je regarde le fichier notes\.txt\s*puis je compte ses lignes/, `Simple : texte qui défile (${live.content})`);
+        assert.equal(live.style.color, live.colors["--ya-faint"], "Simple : en gris (--ya-faint)");
+        const steps = await look({ selector: ".turn .ya-steps .ya-step" });
+        assert.ok(live.rect.top >= steps.at(-1)!.rect.bottom - 0.5, "Simple : sous la dernière étape");
+        assert.equal((await lookNow({ selector: ".turn .ya-step.is-thought" })).length, 0, "Simple : pas de ligne de réflexion pendant le tour");
+        await inDetails(async () => {
+          const [head] = await look({ selector: ".ya-steps.is-details .ya-step.is-thought .ya-thought-head" });
+          assert.match(head.content, /^Thinking \d+:\d\d$/, `Details : « ${head.content} »`);
+          const [text] = await look({ selector: ".ya-steps.is-details .ya-step.is-thought .ya-thought-live", style: ["color"], colors: ["--ya-faint"] });
+          assert.match(text.content, /puis je compte ses lignes/, "Details : le texte défile sous la ligne");
+          assert.equal(text.style.color, text.colors["--ya-faint"], "Details : en gris");
+          assert.ok(text.rect.top >= head.rect.bottom - 0.5, "Details : sous « Thinking »");
+        });
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+      assert.equal((await lookNow({ selector: ".ya-thought-live" })).length, 0, "plus rien ne défile après le tour");
+      // Bloc sans texte (openai-codex, `reasoningSummary` off) : le début arrive seul.
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "réflexion vide en cours", images: [] });
+      try {
+        await look({ selector: ".turn .ya-steps .ya-step" });
+        await inDetails(async () => {
+          const [head] = await look({ selector: ".ya-steps.is-details .ya-step.is-thought .ya-thought-head" });
+          assert.match(head.content, /^Thinking \d+:\d\d$/, `Details : le bloc sans texte se voit (« ${head.content} »)`);
+          assert.equal((await lookNow({ selector: ".ya-thought-live" })).length, 0, "Details : aucun texte inventé");
+        });
+        assert.equal((await lookNow({ selector: ".turn .ya-thought-live, .turn .ya-step.is-thought" })).length, 0, "Simple : rien");
+      } finally {
+        await post({ type: "cancel" });
+        await idle();
+      }
+    },
+  ],
+  [
+    "ticket 48 (réflexion visible) : tour fini : une ligne par bloc en Details (« Thought for N s », dépliable s'il a du texte, sans les marques ; le bloc vide ne s'ouvre pas) ; en Simple, les blocs avec texte dans le repli, à leur place",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "réflexion", images: [] });
+      await idle();
+      const kinds = async (selector: string) =>
+        (await lookAll({ selector, attrs: ["class"] })).map((step) => (/\bis-thought\b/.test(step.attrs.class ?? "") ? "thought" : "cell"));
+      await inDetails(async () => {
+        assert.deepEqual(await kinds(".turn .ya-steps.is-details .ya-step"), ["thought", "cell", "thought", "cell", "thought"], "Details : une ligne par bloc, vide compris, à sa place");
+        // Contrôle de Yusuf (14/12) : la réflexion faite après la dernière cellule reste dans la liste, au-dessus du bilan.
+        assert.equal((await lookNow({ selector: ".turn ol.ya-steps.is-details" })).length, 1, "Details : une seule liste d'étapes");
+        const [list] = await look({ selector: ".turn ol.ya-steps.is-details" });
+        const [summary] = await look({ selector: ".turn .ya-summary" });
+        const [lastThought] = (await lookAll({ selector: ".turn .ya-steps.is-details .ya-step.is-thought" })).slice(-1);
+        assert.ok(lastThought.rect.bottom <= summary.rect.top + 0.5, `Details : la dernière réflexion au-dessus du bilan (${lastThought.rect.bottom} contre ${summary.rect.top})`);
+        assert.ok(list.rect.bottom <= summary.rect.top + 0.5, "Details : le bilan suit la liste");
+        const heads = await look({ selector: ".turn .ya-step.is-thought .ya-thought-head", attrs: ["disabled"] }, 3);
+        for (const head of heads) assert.match(head.content, /^Thought for (<1|\d+) s$/, `Details : « ${head.content} »`);
+        assert.equal(heads[0].attrs.disabled, null, "bloc avec texte : dépliable");
+        assert.notEqual(heads[1].attrs.disabled, null, "bloc vide : rien à déplier");
+        assert.match(heads[1].content, /^Thought for 1 s$/, "bloc vide : sa durée, de son début à sa fin");
+        assert.equal((await probeInput({ userClick: heads[0].content, within: ".turn .ya-steps.is-details > .ya-step.is-thought:first-child" }))?.clicked, "clicked");
+        const [text] = await look({ selector: ".turn .ya-step-thought" });
+        assert.equal(text.content, "Je lis le fichier.", "texte brut, sans les marques (Q-R5)");
+      });
+      await look({ selector: ".turn .ya-fold" });
+      await userClicks("See the 2 steps");
+      assert.deepEqual(await kinds(".turn .ya-steps:not(.is-details) .ya-step"), ["thought", "cell", "cell", "thought"], "Simple : les blocs avec texte dans le repli, à leur place ; pas le bloc vide");
+      assert.equal((await lookNow({ selector: ".turn ol.ya-steps:not(.is-details)" })).length, 1, "Simple : une seule liste d'étapes");
+      const [simpleLast] = (await lookAll({ selector: ".turn .ya-steps:not(.is-details) .ya-step.is-thought" })).slice(-1);
+      const [reply] = await look({ selector: ".turn .ya-reply" });
+      assert.ok(simpleLast.rect.bottom <= reply.rect.top + 0.5, "Simple : la dernière réflexion dans le repli, au-dessus de la bulle de l'agent");
+      const heads = await look({ selector: ".turn .ya-steps:not(.is-details) .ya-thought-head" }, 2);
+      for (const head of heads) assert.match(head.content, /^Thought for (<1|\d+) s$/, `Simple : « ${head.content} »`);
+      assert.equal((await probeInput({ userClick: heads[1].content, within: ".turn .ya-steps:not(.is-details) > .ya-step.is-thought:last-child" }))?.clicked, "clicked");
+      await look({ selector: ".turn .ya-steps:not(.is-details) .ya-step-thought", text: "je conclus" });
+      assert.equal((await lookNow({ selector: ".ya-thought-live" })).length, 0, "rien ne défile après le tour");
+    },
+  ],
+  [
+    "ticket 48 (réflexion visible, contrôle du 14/12) : trois tours à la suite, le premier avec ses rangées de fichier, chacun avec sa bulle et sa lune, en Simple et en Details (l'écart entre deux tours est prouvé par le contrôle manuel de Yusuf, pas par ce test)",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      // Un tour avec rangées de fichier, un tour sans, puis un troisième message.
+      for (const text of ["métro fini", "réflexion", "réflexion"]) {
+        await post({ type: "send", text, images: [] });
+        await idle();
+      }
+      // Dans la page (le fil défile jusqu'au dernier message) : pas une mesure de l'écart.
+      const present = async () => {
+        await lookAll({ selector: ".turn .ya-reply" }, 3);
+        await lookAll({ selector: ".turn .ya-answer-moon" }, 3);
+        await lookAll({ selector: ".turn .user-message" }, 3);
+        await lookAll({ selector: ".turn .ya-files" });
+      };
+      await present();
+      await inDetails(present);
+    },
+  ],
+  [
     "ticket 48 (PR B) : bascule Simple / Details côté interface seulement : classe de l'écran, aucune trame vers l'agent",
     async () => {
       setScenario(control, {});
@@ -2429,10 +2539,12 @@ const tests: [string, () => Promise<void>][] = [
         await look({ selector: ".ya-steps.is-details .ya-step-code" });
         await look({ selector: ".ya-steps.is-details .ya-step.is-thought" });
       });
-      // Simple : le repli, sans la réflexion.
+      // Simple : le repli, avec la réflexion (§21, Q-R2).
       await look({ selector: ".turn .ya-fold" });
       await userClicks("See the 4 steps");
-      assert.equal((await lookNow({ selector: ".ya-steps .ya-step.is-thought" })).length, 0, "pas de réflexion en Simple");
+      // Réflexion visible (§21, Q-R2) : la réflexion avec texte est dans le repli, à sa place, repliée.
+      const [simpleThought] = await look({ selector: ".ya-steps .ya-step.is-thought" });
+      assert.match(simpleThought.content, /^Thought for (<1|\d+) s$/, `réflexion dans le repli de Simple : « ${simpleThought.content} »`);
       assert.equal((await lookNow({ selector: ".turn .ya-summary" })).length, 0, "pas de ligne de bilan en Simple");
     },
   ],
