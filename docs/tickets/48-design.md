@@ -1810,3 +1810,9 @@ Un tour peut faire plusieurs requêtes au modèle (une par cellule et une pour l
 - **Lignes upstream** : `daemon.rs` +4 (`:411-413`, `:1408`), `mod.rs` +2, soit **6 lignes ajoutées**, aucune modifiée. C'est une de plus que les 5 accordées au §20.8, et c'est signalé à Yusuf.
 - **Troisième échec du même run** : `test shard 2/8`, `a_resumed_session_replays_its_turns_then_takes_a_prompt` (`crates/pa-cli/tests/ya_acp_resume_e2e.rs:348`, test du fork, ticket 28). Il comparait la liste exacte des trames du rejeu, et le rejeu porte maintenant la trame des jetons de chaque réponse : `left: [… "user_message_chunk", "session_info_update", "tool_call", …, "agent_message_chunk", "session_info_update", "end:done"]`. C'est le comportement voulu. La liste attendue nomme ces trames `usage` (deux), et l'index du `tool_call` passe de 2 à 3.
 - `windows cross-check + clippy` : même erreur `replay_turns is never used`.
+- **Décision de Yusuf (14/12)** : les 6 lignes upstream sont gardées, avec la garde d'annulation, et `acp_daemon_attached_cancels_mid_turn` n'est pas modifié. L'écart au plan est accepté : un tour arrêté n'a pas de jetons au bilan, ce qui est conforme à Q-D2, et la barre affiche la dernière requête reçue.
+- **Runs de `996eb2672`** :
+  - `ci` 49293379810 : vert ;
+  - `ya-extension` 49293379765 : vert (unitaires 157/157, e2e factice 78/78, vrai binaire 24/24) ;
+  - `ya-build-macos-arm64` 49293367555 : vert ;
+  - 17 checks requis en succès (`gh pr checks 110 --required`).
