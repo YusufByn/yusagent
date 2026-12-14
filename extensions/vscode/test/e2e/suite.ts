@@ -154,6 +154,12 @@ function assertSpaced(item: Look["items"][number], what: string): void {
     assert.ok(gap >= 3, `${what} : « ${before.text} » puis « ${after.text} » écartés de ${gap.toFixed(1)} px (3 au moins)`);
   }
 }
+/** Ticket 48 (favoris, glyphes) : la conversation du scénario par défaut, que les tests suivants supposent (fournisseur Capture). */
+async function defaultScenario(): Promise<void> {
+  setScenario(control, {});
+  await post({ type: "newChat", draft: { text: "", images: [] } });
+  await ready();
+}
 /** Ticket 48 (favoris) : les noms des lignes d'une liste de modèles (`within`), exactement ceux attendus. */
 async function menuShows(within: string, expected: string[], what: string): Promise<void> {
   const names = async () => (await lookNow({ selector: `${within} .model-row .menu-row-name` })).map((row) => row.content);
@@ -544,10 +550,16 @@ const tests: [string, () => Promise<void>][] = [
       }
       await userClicks("Claude Opus 4.5");
       try {
-        const badges = await look({ selector: ".menu .model-row .model-badge" }, 4);
-        for (const badge of badges) assert.equal(badge.content, "", "pas d'initiale dans le menu");
+        // Les favoris : le glyphe dans l'en-tête de chaque fournisseur ; « All models… » : sur chaque ligne.
+        const heads = await look({ selector: ".menu .model-group .logo" }, 2);
+        for (const head of heads) assert.equal(head.content, "", "pas d'initiale dans les en-têtes du menu");
+        await look({ selector: ".menu .model-group .logo svg" }, heads.length);
+        await userClicks("All models…");
+        const badges = await look({ selector: ".menu .model-row .model-badge" }, 6);
+        for (const badge of badges) assert.equal(badge.content, "", "pas d'initiale dans « All models… »");
         await look({ selector: ".menu .model-row .model-badge svg" }, badges.length);
       } finally {
+        await probeInput({ keys: ["Escape"] });
         await probeInput({ keys: ["Escape"] });
       }
       await userClicks("Providers");
@@ -558,6 +570,7 @@ const tests: [string, () => Promise<void>][] = [
         for (const glyph of glyphs) assert.deepEqual([glyph.style.width, glyph.style.height], ["17px", "17px"], "17 px dans le rond (planche)");
       } finally {
         await userClicks("Back");
+        await defaultScenario();
       }
     },
   ],
@@ -592,6 +605,7 @@ const tests: [string, () => Promise<void>][] = [
       } finally {
         await probeInput({ keys: ["Escape"] });
         await vscode.workspace.getConfiguration("yusagent").update("favoriteModels", undefined, vscode.ConfigurationTarget.Global);
+        await defaultScenario();
       }
     },
   ],
@@ -607,6 +621,7 @@ const tests: [string, () => Promise<void>][] = [
         await look({ selector: ".setting-models .model-all", text: "All models…" });
       } finally {
         await userClicks("Back");
+        await defaultScenario();
       }
     },
   ],
