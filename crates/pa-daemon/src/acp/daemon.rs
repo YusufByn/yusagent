@@ -408,11 +408,11 @@ pub async fn run_daemon_attached_acp_mode(options: DaemonAcpOptions) -> anyhow::
                             updates.extend(ya_permissions.updates(&event));
                             // yusAgent (YA-10, ticket 31): the notice of an announcement.
                             updates.extend(super::ya_notice::updates(&event));
-                            // yusAgent (YA-10, ticket 48, PR D): a reply's tokens; none once cancelled.
+                            // yusAgent (YA-10, ticket 48): tokens (PR D), reasoning edges; none for a cancelled turn.
+                            let stop = current.turn.as_ref().is_some_and(|turn| turn.cancelled);
                             let usage = super::ya_usage::updates(&event, &current.config).await;
-                            updates.extend(usage.into_iter().filter(|_| !current.cancelling));
-                            // yusAgent (YA-10, ticket 48): the edges of a reasoning block.
-                            updates.extend(super::ya_thinking::updates(&event, current.cancelling));
+                            updates.extend(usage.into_iter().filter(|_| !stop));
+                            updates.extend(super::ya_thinking::updates(&event, stop));
                             current
                                 .ya_turns
                                 .announce(&event, !updates.is_empty(), &current.producer)

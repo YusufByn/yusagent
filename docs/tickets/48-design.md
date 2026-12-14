@@ -1978,3 +1978,22 @@ bras B (30 lancements) :
     - « métro fini » : la réflexion est maintenant dans le repli de Simple ;
   - e2e du vrai binaire, provider factice, trois blocs dont un vide entre deux cellules : en direct, puis au rejeu après Restart.
 - **Lignes upstream à ce stade** : `crates/pa-daemon/src/acp/mod.rs` +2. Le code ajoutera `daemon.rs` +2, soit 4 au total.
+
+### 21.9 Premier run du code (b14bcd8ca) : deux correctifs, dont un de la PR D
+
+Run `ci` 49307671118 et `ya-extension` 49307671812. Tests unitaires et e2e de l'agent factice verts. Trois échecs :
+
+1. **Début perdu d'un bloc vide** (cette PR) :
+   - **Symptôme** : le test du pont h reçoit `["end"]` au lieu de `["start","end"]` (`crates/pa-cli/tests/ya_acp_resume_e2e.rs:718`). L'e2e du vrai binaire échoue pour la même raison : sans début, l'extension ne crée pas le bloc, et Details n'a que 4 lignes.
+   - **Cause** : pour un bloc vide, le fournisseur factice envoie un `thinking_delta` vide (`crates/pa-ai/src/providers/faux/mod.rs:442-444`, `:563-585`). Dans le coalesceur, ce delta remplace le `thinking_start` en attente, parce que les deux événements ne sont pas du même genre (`crates/pa-daemon/src/streaming.rs:90-99`).
+   - **Correctif**, dans `ya_thinking.rs`, sans ligne upstream : un `thinking_delta` sans texte donne aussi `start`. L'extension ignore un début quand un bloc est ouvert. Le test h compte un début répété une fois.
+2. **`acp_daemon_attached_cancels_mid_turn`, correctif de la PR D** :
+   - **Symptôme** : une trame `_yus/usage` part après le cancel (`stopReason: null`). C'est le symptôme du §20.9, que la garde de la PR D devait empêcher.
+   - **Cause** : la garde lisait `cancelling`. Ce drapeau retombe à la fin de l'arrêt (`crates/pa-daemon/src/acp/daemon.rs:948`), parfois avant que la fin de la réponse arrêtée soit traitée. Le test passe ou non selon l'ordre d'arrivée, d'où le vert de la PR D.
+   - **Correctif** : la garde lit `turn.cancelled`. Ce drapeau est posé en même temps que `cancelling` (`:887`, `:901`, `:2050-2052`) et reste vrai jusqu'à la libération du tour (`:1556`, `:1563-1584`), juste avant la réponse au prompt. La même garde couvre les jetons et les bords de réflexion.
+   - **Lignes upstream** : aucune en plus. Le bloc du fork passe de 5 à 5 lignes, et la PR reste à 4 lignes nettes.
+   - **Décision de Yusuf (14/12)** : garde sur le tour seul, sans test rouge déterministe. La garde est écrite en ligne dans la boucle d'événements de `run_daemon_attached_acp_mode`, et aucun test ne peut y forcer l'ordre sans un démon réel. Une fonction du fork testable aurait coûté une ligne upstream de plus.
+   - **Preuve** : le test upstream, inchangé, et le nouveau test i (`ya_acp_resume_e2e.rs`). Celui-ci vérifie qu'aucun jeton n'est publié entre le cancel et la réponse, et que le tour suivant, normal, garde les siens.
+3. **Rouge du pont** : les 8 shards de tests du run rouge (49306463091, 435210ddb) avaient été annulés par le push du code. Ils ont été relancés une fois, sans push, après la fin du `ci` de b14bcd8ca. La relance est notée sur la PR #111.
+
+Diagnostic de l'e2e du vrai binaire (test seulement) : en cas d'échec, le message donne les lignes affichées et les éléments du tour.

@@ -23,6 +23,9 @@
 //! h. Ticket 48 (réflexion visible): a reasoning block without text still reaches the editor live,
 //!    as its start and its end (`_yus/thinking`), and nothing else; one with text streams its words
 //!    then its end. Replayed, the text comes back without any edge (no timing is kept).
+//! i. Ticket 48 (PR D, fix): a cancelled turn publishes no tokens (`_yus/usage`) after the cancel,
+//!    whatever the order of its reply's end and the stop's end; the next turn, a normal one, keeps
+//!    its tokens.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -217,6 +220,14 @@ impl Client {
         self.initialize();
         let new = self.call("session/new", &json!({ "mcpServers": [] }));
         new["result"].clone()
+    }
+
+    /// A notification (no id, no response).
+    fn notify(&mut self, method: &str, params: &Value) {
+        let stdin = self.stdin.as_mut().expect("stdin open");
+        let frame = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+        writeln!(stdin, "{frame}").unwrap();
+        stdin.flush().unwrap();
     }
 
     fn prompt(&mut self, session_id: &str, text: &str) -> Value {
@@ -767,4 +778,62 @@ fn a_reasoning_block_reaches_the_editor_live_even_without_text() {
         replayed.iter().all(|what| what.starts_with("thought:")),
         "{replayed:?}"
     );
+}
+
+fn is_usage(frame: &Value) -> bool {
+    frame["params"]["update"]["_meta"]["_yus/usage"].is_object()
+}
+
+/// i. No tokens after the cancel; the next, normal turn keeps its tokens (PR D fix: the guard reads
+/// the turn's `cancelled` flag, which stays up until the turn's slot is released, not
+/// `cancelling`, which falls when the stop ends, possibly before the reply's end is handled).
+#[test]
+fn a_cancelled_turn_has_no_tokens_and_the_next_turn_keeps_its_own() {
+    let home = Home::new(&json!({ "engine": "faux", "responses": [
+        { "content": [{ "type": "text", "text": "lent" }], "stopReason": "stop", "delayMs": 8000 },
+        { "content": [{ "type": "text", "text": "suivant" }], "stopReason": "stop" },
+    ] }));
+    let mut client = Client::spawn(&home, &[]);
+    let opened = client.open();
+    let acp_id = opened["sessionId"].as_str().unwrap().to_string();
+
+    let from = client.seen.len();
+    let prompt = client.request(
+        "session/prompt",
+        &json!({ "sessionId": acp_id, "prompt": [{ "type": "text", "text": "lent" }] }),
+    );
+    client.notify("session/cancel", &json!({ "sessionId": acp_id }));
+    let at = client.wait_for(from, "the cancelled prompt's response", |frame| {
+        frame["id"] == json!(prompt) && frame.get("result").is_some()
+    });
+    assert_eq!(
+        client.seen[at]["result"]["stopReason"],
+        "cancelled",
+        "{:?}",
+        &client.seen[from..]
+    );
+    assert!(
+        !client.seen[from..at].iter().any(is_usage),
+        "no tokens for a cancelled turn: {:?}",
+        &client.seen[from..at]
+    );
+
+    let from = client.seen.len();
+    let answered = client.prompt(&acp_id, "ensuite");
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
+    let usage: Vec<&Value> = client.seen[from..]
+        .iter()
+        .filter(|frame| is_usage(frame))
+        .collect();
+    assert_eq!(
+        usage.len(),
+        1,
+        "the next turn's tokens: {:?}",
+        &client.seen[from..]
+    );
+    assert_eq!(
+        usage[0]["params"]["update"]["_meta"]["_yus/usage"]["stopReason"], "stop",
+        "{usage:?}"
+    );
+    client.close();
 }
