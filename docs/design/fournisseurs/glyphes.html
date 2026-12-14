@@ -16,11 +16,13 @@ p.d{margin:0 28px 14px;color:var(--mute);font-size:12.5px;max-width:1000px;line-
 .li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}.li:last-child{border:0}.li small{color:var(--mute);margin-left:auto}
 svg{overflow:visible}
 </style></head><body>
-<header><h1>Glyphes des fournisseurs : planche finale (référence)</h1><button onclick="document.body.classList.toggle('light')">Sombre / clair</button></header>
-<p class="d">Planche validée par Yusuf le 14/12. Contour 1,6 et remplissage léger, grille de 24, une couleur par fournisseur (adoucie, proche de la marque, jamais son logo) ; « encre » = couleur du texte du thème. Tailles : 64, 24, 16, 12 px. Le code SVG de chaque glyphe est dans ce fichier.</p>
+<header><h1>Glyphes des fournisseurs : planche finale (référence)</h1><button onclick="document.body.classList.toggle('light');draw()">Sombre / clair</button></header>
+<p class="d">Planche validée par Yusuf le 14/12. Contour 1,6 et remplissage léger, grille de 24, une couleur par fournisseur (adoucie, proche de la marque, jamais son logo) ; « encre » = couleur du texte du thème. Tailles : 64, 24, 16, 12 px. Le code SVG de chaque glyphe est dans ce fichier. Ajout du 14/12 : l'étoile de repli (Q-L4), et en thème clair les couleurs assombries de 25 % d'encre (#0E0E10, Q-L5), toutes à 3:1 au moins sur blanc.</p>
 <div class="grid" id="g"></div><div class="list" id="l"></div>
 <script>
-const C={anthropic:'#E0896B',openai:'var(--ink)',mistral:'#F2A93B',google:'#7AA7F5',deepseek:'#6F86FF',kimi:'#4FBDE3',xai:'var(--ink)',copilot:'var(--ink)',router:'var(--ink)',local:'var(--ink)',mcp:'var(--ink)'};
+const C={anthropic:'#E0896B',openai:'var(--ink)',mistral:'#F2A93B',google:'#7AA7F5',deepseek:'#6F86FF',kimi:'#4FBDE3',xai:'var(--ink)',copilot:'var(--ink)',router:'var(--ink)',local:'var(--ink)',mcp:'var(--ink)',repli:'var(--ink)'};
+const L={anthropic:'#AC6A54',mistral:'#B98230',google:'#5F81BC',deepseek:'#5768C3',kimi:'#3F91AE'};
+const col=k=>document.body.classList.contains('light')&&L[k]?L[k]:C[k];
 let n=0;
 const W='stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
 const T=(c,o)=>`fill="${c}" fill-opacity="${o}"`;
@@ -35,9 +37,11 @@ const G={
  copilot:['GitHub Copilot','Deux vaisseaux en formation : deux flèches identiques, décalées.',(c,id)=>`<path d="M8.5 3l4.5 9-4.5-2.2L4 12z" ${T(c,.18)} stroke="${c}" ${W}/><path d="M15.5 11l4.5 9-4.5-2.2L11 20z" ${T(c,.18)} stroke="${c}" ${W}/>`],
  router:['OpenRouter','Une station relais : module central, quatre bras égaux, panneaux en bout.',(c,id)=>`<rect x="9" y="9" width="6" height="6" rx="1.5" ${T(c,.18)} stroke="${c}" ${W}/><g stroke="${c}" ${W}><path d="M5 12h4M15 12h4M12 5v4M12 15v4"/><path d="M3 9.5v5M21 9.5v5M9.5 3h5M9.5 21h5"/></g>`],
  local:['Serveurs locaux','Ta planète, avec ton drapeau planté : ça tourne chez toi.',(c,id)=>`<path d="M2.5 20.5a9.5 6.5 0 0 1 19 0z" ${T(c,.18)} stroke="${c}" ${W}/><path d="M11 14.5V3.5" stroke="${c}" ${W}/><path d="M11 3.5h7l-1.8 2.5L18 8.5h-7" ${T(c,.18)} stroke="${c}" ${W}/>`],
+ repli:['Repli (fournisseur sans glyphe)','Une étoile simple, en encre : tout fournisseur qui n\'a pas le sien. Ajoutée le 14/12 (Q-L4), à valider au contrôle.',(c,id)=>`<path d="M12 3.7L14.29 9.74L20.75 10.06L15.71 14.11L17.41 20.34L12 16.8L6.59 20.34L8.29 14.11L3.25 10.06L9.71 9.74z" ${T(c,.18)} stroke="${c}" ${W}/>`],
  mcp:['Serveurs MCP','Une constellation : quatre étoiles reliées.',(c,id)=>`<path d="M5 18L9.5 7.5 16.5 11 19.5 4" fill="none" stroke="${c}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><g ${T(c,.3)} stroke="${c}" ${W}><circle cx="5" cy="18" r="1.9"/><circle cx="9.5" cy="7.5" r="1.9"/><circle cx="16.5" cy="11" r="1.9"/></g><circle cx="19.5" cy="4" r="1.3" fill="${c}"/>`],
 };
-const sv=(k,px)=>{n++;return `<svg width="${px}" height="${px}" viewBox="0 0 24 24">${G[k][2](C[k],'m'+n)}</svg>`};
-document.getElementById('g').innerHTML=Object.keys(G).map(k=>`<div class="card"><h3>${G[k][0]}</h3><div class="demo"><span class="big">${sv(k,64)}</span><span class="rond">${sv(k,17)}</span></div><div class="sizes">${sv(k,24)}${sv(k,16)}${sv(k,12)}<span style="font-size:11px">24 · 16 · 12</span></div><p class="why">${G[k][1]}</p></div>`).join('');
-document.getElementById('l').innerHTML='<div style="font-weight:600;margin:4px 0 6px">Dans le panneau Providers</div>'+[['anthropic','compte'],['openai','compte'],['mistral','clé'],['google','clé'],['deepseek','clé'],['kimi','clé'],['xai','compte'],['copilot','compte'],['router','clé'],['local','local'],['mcp','MCP']].map(([k,t])=>`<div class="li"><span class="rond">${sv(k,17)}</span>${G[k][0]}<small>${t}</small></div>`).join('');
+const sv=(k,px)=>{n++;return `<svg width="${px}" height="${px}" viewBox="0 0 24 24">${G[k][2](col(k),'m'+n)}</svg>`};
+function draw(){document.getElementById('g').innerHTML=Object.keys(G).map(k=>`<div class="card"><h3>${G[k][0]}</h3><div class="demo"><span class="big">${sv(k,64)}</span><span class="rond">${sv(k,17)}</span></div><div class="sizes">${sv(k,24)}${sv(k,16)}${sv(k,12)}<span style="font-size:11px">24 · 16 · 12</span></div><p class="why">${G[k][1]}</p></div>`).join('');
+document.getElementById('l').innerHTML='<div style="font-weight:600;margin:4px 0 6px">Dans le panneau Providers</div>'+[['anthropic','compte'],['openai','compte'],['mistral','clé'],['google','clé'],['deepseek','clé'],['kimi','clé'],['xai','compte'],['copilot','compte'],['router','clé'],['local','local'],['repli','clé'],['mcp','MCP']].map(([k,t])=>`<div class="li"><span class="rond">${sv(k,17)}</span>${G[k][0]}<small>${t}</small></div>`).join('');}
+draw();
 </script></body></html>

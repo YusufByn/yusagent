@@ -154,6 +154,15 @@ function assertSpaced(item: Look["items"][number], what: string): void {
     assert.ok(gap >= 3, `${what} : « ${before.text} » puis « ${after.text} » écartés de ${gap.toFixed(1)} px (3 au moins)`);
   }
 }
+/** Ticket 48 (favoris) : les noms des lignes d'une liste de modèles (`within`), exactement ceux attendus. */
+async function menuShows(within: string, expected: string[], what: string): Promise<void> {
+  const names = async () => (await lookNow({ selector: `${within} .model-row .menu-row-name` })).map((row) => row.content);
+  try {
+    await waitFor(async () => (JSON.stringify(await names()) === JSON.stringify(expected) ? true : undefined), what, 5000);
+  } catch {
+    assert.deepEqual(await names(), expected, what);
+  }
+}
 /** Le thème de couleurs de VS Code, appliqué à la webview (classe de `body`). */
 async function colorTheme(name: string, bodyClass: string): Promise<void> {
   await vscode.workspace.getConfiguration("workbench").update("colorTheme", name, vscode.ConfigurationTarget.Global);
@@ -509,6 +518,96 @@ const tests: [string, () => Promise<void>][] = [
       await waitFor(() => count() === 1, "set_config_option reçu");
       await new Promise((resolve) => setTimeout(resolve, 300));
       assert.equal(count(), 1, "une seule trame pour un changement");
+    },
+  ],
+  [
+    "ticket 48 (glyphes, §22.8) : le glyphe du fournisseur, sans initiale, dans la pastille du modèle (13u), le menu et Providers (17 px), à la couleur de la planche en sombre et en clair",
+    async () => {
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        for (const [name, bodyClass, color] of [
+          ["Default Dark Modern", "vscode-dark", "rgb(224, 137, 107)"],
+          ["Default Light Modern", "vscode-light", "rgb(172, 106, 84)"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [mark] = await look({ selector: ".composer-bar .chip .logo", style: ["color"] });
+          assert.equal(mark.content, "", `${name} : pas d'initiale dans la pastille`);
+          assert.equal(mark.style.color, color, `${name} : la couleur d'Anthropic (planche, Q-L5 en clair)`);
+          const [glyph] = await look({ selector: ".composer-bar .chip .logo svg", style: ["width", "height"] });
+          await assertScaled(glyph.style.width, 13, `${name} : largeur du glyphe de la pastille (13u)`);
+          await assertScaled(glyph.style.height, 13, `${name} : hauteur du glyphe de la pastille (13u)`);
+        }
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+      await userClicks("Claude Opus 4.5");
+      try {
+        const badges = await look({ selector: ".menu .model-row .model-badge" }, 4);
+        for (const badge of badges) assert.equal(badge.content, "", "pas d'initiale dans le menu");
+        await look({ selector: ".menu .model-row .model-badge svg" }, badges.length);
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+      }
+      await userClicks("Providers");
+      try {
+        const marks = await look({ selector: ".ya-settings .badge .logo", style: ["color"] }, 4);
+        for (const mark of marks) assert.equal(mark.content, "", "pas d'initiale dans Providers");
+        const glyphs = await look({ selector: ".ya-settings .badge .logo svg", style: ["width", "height"] }, marks.length);
+        for (const glyph of glyphs) assert.deepEqual([glyph.style.width, glyph.style.height], ["17px", "17px"], "17 px dans le rond (planche)");
+      } finally {
+        await userClicks("Back");
+      }
+    },
+  ],
+  [
+    "ticket 48 (favoris, §22.9) : favoris groupés par fournisseur, modèle actif gardé, « All models… » ; l'étoile n'écrit que le changement dans yusagent.favoriteModels ; Échap revient aux favoris",
+    async () => {
+      const setting = () => vscode.workspace.getConfiguration("yusagent").inspect("favoriteModels")?.globalValue;
+      await vscode.workspace.getConfiguration("yusagent").update("favoriteModels", undefined, vscode.ConfigurationTarget.Global);
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Claude Opus 4.5");
+      try {
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Opus 4.5", "GPT-6.2 Sol"], "favoris, modèle actif compris, son groupe en tête");
+        assert.deepEqual(
+          (await look({ selector: ".menu .model-group-name" }, 2)).map((head) => head.content),
+          ["Anthropic", "ChatGPT Plus/Pro (Codex Subscription)"],
+          "un en-tête par fournisseur",
+        );
+        await userClicks("All models…");
+        await menuShows(
+          ".menu",
+          ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Opus 4.5", "Model A", "GPT-6.2 Sol", "GPT-5.1"],
+          "tout le catalogue",
+        );
+        await userClicks("Add GPT-5.1 to favorites", "Remove Claude Sonnet 5.5 from favorites");
+        await waitFor(() => (JSON.stringify(setting()) === JSON.stringify({ added: ["openai-codex/gpt-5.1"], removed: ["anthropic/claude-sonnet-5-5"] }) ? true : undefined), "réglage : les deux changements seulement", 5000);
+        await probeInput({ keys: ["Escape"] });
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Opus 4.5", "GPT-6.2 Sol", "GPT-5.1"], "Échap : retour aux favoris, mis à jour");
+        await userClicks("All models…", "Favorites");
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Opus 4.5", "GPT-6.2 Sol", "GPT-5.1"], "« Favorites » : retour aux favoris");
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        await vscode.workspace.getConfiguration("yusagent").update("favoriteModels", undefined, vscode.ConfigurationTarget.Global);
+      }
+    },
+  ],
+  [
+    "ticket 48 (favoris, Q-F3) : le modèle de résumé (auxiliaryModel) prend le même sélecteur à favoris et « All models… »",
+    async () => {
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Settings", "General", "Summary model");
+      try {
+        await menuShows(".setting-models", ["Same as the chat model", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-6.2 Sol"], "favoris de Settings");
+        await look({ selector: ".setting-models .model-all", text: "All models…" });
+      } finally {
+        await userClicks("Back");
+      }
     },
   ],
   [
