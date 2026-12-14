@@ -10,6 +10,8 @@ import type { Settings } from "./settings";
 import type { ToolTabs } from "./tabs";
 // yusAgent (YA-10, ticket 24, PR I) : fonctions montrées selon les méthodes servies par le pont.
 import { features } from "./ya/methods";
+// yusAgent (YA-10, ticket 48, §22.9) : les modèles favoris, réglage VS Code.
+import { FavoriteSettings } from "./ya/favorite-settings";
 
 /**
  * The panel in the right side bar: hosts the React app from dist/webview. It
@@ -29,6 +31,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly asking = new Map<Conversation, number>();
   /** yusAgent (ticket 43, PR 4): the conversation whose kernel was last told the view's visibility. */
   private watching: Conversation | undefined;
+  /** yusAgent (ticket 48, §22.9) : les favoris du sélecteur de modèle. */
+  private readonly favorites = new FavoriteSettings();
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -59,6 +63,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     );
     settings.onChange(() => this.post({ type: "settings", settings: settings.current }));
     history.onChange(() => this.post({ type: "history", history: history.current }));
+    this.favorites.onChange(() => this.post({ type: "yaFavorites", changes: this.favorites.current })); // yusAgent (ticket 48)
   }
 
   /** The conversation in the panel. */
@@ -141,6 +146,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           kernel: this.shown.kernel.current,
         });
         this.post({ type: "yaPermissions", asks: this.shown.agent.permissions.asks }); // yusAgent (PR 3)
+        this.post({ type: "yaFavorites", changes: this.favorites.current }); // yusAgent (ticket 48, §22.9)
         this.splashPlayed = true;
         break;
       // yusAgent (PR 3, étape 4) : diffs des cellules et « Rejeter ».
@@ -179,6 +185,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         });
         break;
       }
+      // yusAgent (ticket 48, §22.9) : une étoile ; la page reçoit ensuite la valeur écrite (ou l'ancienne, en échec).
+      case "yaFavorite":
+        void this.favorites
+          .toggle(message.key, message.on)
+          .catch((error: unknown) => this.log.warn(`favorites: the setting was not written: ${String(error)}`))
+          .finally(() => this.post({ type: "yaFavorites", changes: this.favorites.current }));
+        break;
       case "scanLocal":
         void this.providers.scanLocal().then((servers) => this.post({ type: "localScan", servers }));
         break;

@@ -95,6 +95,15 @@ export function IconBack(props: IconProps) {
   );
 }
 
+/** yusAgent (ticket 48, §22.9) : un favori du sélecteur de modèle ; rempli quand il l'est (`ya-models.css`). */
+export function IconStar(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4.2l2.3 5 5.4.6-4 3.7 1.1 5.3L12 16.1l-4.8 2.7 1.1-5.3-4-3.7 5.4-.6z" />
+    </Icon>
+  );
+}
+
 export function IconChevron(props: IconProps) {
   return (
     <Icon {...props}>
