@@ -12,7 +12,8 @@ import { setFavorite, useFavorites } from "./ya-favorites";
  * With `checked`, several are checked instead: a pick checks or unchecks.
  *
  * yusAgent (ticket 48, §22.9) : d'abord les favoris (`src/ya/favorites.ts`), groupés par fournisseur
- * sous son glyphe et son nom, le modèle choisi toujours compris, puis « All models… » : tout le
+ * sous son glyphe et son nom (le glyphe aussi sur chaque ligne, contrôle du 14/12), le modèle choisi
+ * toujours compris, puis « All models… » : tout le
  * catalogue, une étoile par ligne pour ajouter ou retirer un favori ; « Favorites » ou Échap y
  * reviennent. Une recherche cherche dans tout le catalogue.
  */
@@ -163,14 +164,12 @@ export function ModelList({
               >
                 {entry.kind === "model" ? (
                   <>
-                    {listing && (
-                      <ProviderAvatar
-                        className="model-badge"
-                        provider={entry.row.choice.provider}
-                        name={entry.row.provider.name}
-                        local={entry.row.provider.local}
-                      />
-                    )}
+                    <ProviderAvatar
+                      className="model-badge"
+                      provider={entry.row.choice.provider}
+                      name={entry.row.provider.name}
+                      local={entry.row.provider.local}
+                    />
                     <span className="menu-row-main">
                       <span className="model-title">
                         <span className="menu-row-name">{shownName(entry.row.choice)}</span>
@@ -238,6 +237,7 @@ function Specs({ choice, subscription }: { choice: ModelChoice; subscription: bo
   const image = choice.input.includes("image");
   const cost = choice.cost;
   const priced = !subscription && cost && (cost.input > 0 || cost.output > 0);
+  const inputs = `Input: ${[text && "text", image && "image"].filter(Boolean).join(", ")}`;
   return (
     <span className="specs">
       {choice.contextWindow > 0 && (
@@ -246,8 +246,9 @@ function Specs({ choice, subscription }: { choice: ModelChoice; subscription: bo
           <span className="spec-value">{tokens(choice.contextWindow)}</span>
         </span>
       )}
-      <span className="spec" aria-label={image ? "Input: text and images" : "Input: text only"}>
-        <span className="spec-label">Input</span>
+      {/* yusAgent (ticket 48, contrôle du 14/12) : les icônes seules, en gris ; « Input: … » en infobulle et pour les lecteurs d'écran. */}
+      <span className="spec spec-inputs" title={inputs}>
+        <span className="ya-sr-only">{inputs}</span>
         <IconText className={text ? undefined : "is-off"} />
         <IconImage className={image ? undefined : "is-off"} />
       </span>

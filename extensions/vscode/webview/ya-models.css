@@ -122,3 +122,54 @@ body.vscode-high-contrast-light .logo.ya-glyph.has-color {
 .model-star.is-on svg path {
   fill: currentColor;
 }
+
+/* Contrôle du 14/12 : le nom, puis les modalités en petites icônes grises, écartées du nom ; leur
+   libellé « Input: … » est l'infobulle (`title`) et le texte des lecteurs d'écran (`.ya-sr-only`). */
+.model-row .menu-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.model-row .model-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.model-row .specs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.model-row .spec-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ya-faint);
+}
+
+.model-row .spec-inputs svg {
+  width: 12px;
+  height: 12px;
+}
+
+.model-row .spec-inputs svg.is-off {
+  opacity: 0.45;
+}
+
+.ya-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
