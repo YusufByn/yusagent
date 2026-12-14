@@ -1620,3 +1620,111 @@ Tests rouges (push sans code) :
 - `ya_cell_display.rs` : `STOPPED_META`.
 - Extension : `isStopped` (`src/ya/cells.ts`) ; `yaCellData` pose `tool.stopped` (`src/chat.ts`) ; commentaire de `stopped` (`src/protocol.ts`). Le test unitaire importe maintenant `isStopped` directement.
 - Docs : section PR E de `docs/fork-changes.md`, fragment `.changes/ya-48-rejeu.md`.
+
+### 19.7 Runs du correctif, contrôle et merge (13/12 et 14/12)
+
+- **Correctif** (`2f372505f`) :
+  - `ya-extension` 49157737618 : unitaires 148/148, e2e factice 75/75, vrai binaire 23/23. Le test du rejeu donne `[["commande longue","cancelled"],["ensuite","done"]], commande failed stopped=true` ; sur le run rouge, c'était `done`.
+  - `ci.yml` : shards Rust verts, les trois tests rouges du pont compris.
+  - Binaire macOS de la branche : `ya-build-macos-arm64` 49157732425, installé par `install-bin.sh 49157732425 2f372505f1f11e9974a47a48bac13816e3cb7900`, sha256 du binaire `fcb800df…6325`.
+  - .vsix : sha256 `002e92dc…9214`.
+- **Contrôle de Yusuf** : conforme après rechargement. Le tour arrêté pendant une cellule affiche « stopped » en gris, le logo yeux fermés et « Stopped » ; le tour suivant est normal.
+- **Merge** : PR #109 mergée (`ef0fd8e5f`), sur 17 checks requis verts vérifiés avec `gh pr checks`.
+- **Binaire de `main`** : `ya-build-macos-arm64` 49272693174, lancé à la main (le workflow ne suit que les branches `ya-*`). Installé par `install-bin.sh 49272693174 ef0fd8e5ffd15e2f943f4ca115e3666eec06b450`, version `0.10.2-continuous.ef0fd8e5f…`, sha256 `d83a461a…984e`.
+
+## 20. PR D : jetons et cache par tour (constat et plan, 14/12, sans code)
+
+But : jetons d'entrée et de sortie, et cache, par tour, dans la ligne de bilan de Details (C3), et dans la ligne sous la saisie (maquette : « 37% · 370k/1M », « Cache 99% »).
+
+### 20.1 Ce qui existe
+
+- **Le cœur, pour chaque réponse du modèle.** Le message d'assistant porte `usage` : `input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens`, `reasoning?` (`crates/pa-types/src/ai/mod.rs:423-445`). Les quatre premiers sont des `u64` qui valent 0 par défaut : un champ absent chez le fournisseur ne se distingue pas d'un vrai 0.
+- **Même découpage chez tous les fournisseurs.** `input` ne compte ni les jetons lus du cache, ni ceux écrits ; `cacheRead` et `cacheWrite` sont à part :
+  - Anthropic (`providers/anthropic/stream.rs:305-307`) ;
+  - OpenAI Responses (`openai_responses_stream.rs:868-878`, « OpenAI includes cached tokens in input_tokens; subtract them ») ;
+  - Chat Completions et compatibles (`openai_completions/convert.rs:422-443`) ;
+  - Google (`google_stream.rs:264-266`).
+  - **Mistral met `cacheRead` et `cacheWrite` à 0** (`mistral/stream.rs:520-523`) : rien n'y distingue « pas de cache » de « non renvoyé ».
+  - Le fournisseur factice (tests) estime ses chiffres (`providers/faux/mod.rs:376-424`).
+- **En direct, le pont reçoit ces chiffres sans les lire.** `message_end` porte le message entier, `usage` compris (`crates/pa-core/src/session_engine/session_events.rs:120-122`, `:155-158`). Le pont ne s'en sert pas : son `message_end` ne rend aucune mise à jour (`crates/pa-daemon/src/acp/wire_events.rs:119-129`).
+- **Au rejeu, les chiffres sont dans le transcript mais pas dans le message rejoué.** Les lignes `assistant` portent `usage`, mais le rejeu fabrique un `message_end` sans lui (`ya_history.rs`, fonction `assistant`, `json!({ "type": "message_end", "message": role })`).
+- **L'extension sait lire un autre `usage`**, celui d'Unharnessed, de niveau session : contexte, coût cumulé, cache cumulé de la branche (`src/protocol.ts:459-482`, `src/chat.ts:756-760`). Elle l'affiche dans l'anneau `UsageRing` (`webview/Usage.tsx`).
+  - Personne ne l'envoie chez nous : l'anneau ne s'affiche jamais (`Composer.tsx:527`, `chat.usage` reste `null`).
+  - C'est un chiffre de session : il ne doit pas servir pour un tour.
+- **La ligne de bilan** dit « N cells · N edits · durée » (`src/ya/steps.ts:383-392`). **La ligne sous la saisie** ne montre que le mode (`webview/Composer.tsx:563-573`).
+- **La fenêtre du modèle** est déjà connue de l'extension : `ModelChoice.contextWindow` (`src/protocol.ts:111`), lu du catalogue des modèles.
+
+### 20.2 Chaque chiffre : définition, source, absence
+
+Un tour peut faire plusieurs requêtes au modèle (une par cellule et une pour la réponse finale). La source unique est l'`usage` de chaque réponse d'assistant, tel que le fournisseur le renvoie et que la couche providers le normalise (§20.1). Rien n'est estimé.
+
+| Affiché | Où | Définition exacte | Quand on n'affiche rien |
+| --- | --- | --- | --- |
+| `61k↑` | Bilan de Details | Σ sur les requêtes du tour de (`input` + `cacheRead` + `cacheWrite`) : tous les jetons d'entrée envoyés pendant le tour, lus du cache compris (Q-D1) | Aucune requête du tour n'a d'`usage` non nul ; ou une réponse du tour arrêtée ou en erreur (Q-D2) |
+| `1.2k↓` | Bilan de Details | Σ sur les requêtes du tour de `output` (raisonnement compris : les fournisseurs l'incluent, `openai_completions/convert.rs:436`) | Comme ci-dessus |
+| `cache 99%` | Bilan de Details | Σ `cacheRead` / Σ (`input` + `cacheRead` + `cacheWrite`), sur les requêtes du tour | Σ (`cacheRead` + `cacheWrite`) du tour vaut 0 : le fournisseur n'a rien dit du cache (Mistral, ou un compatible qui ne le renvoie pas). Une absence de cache réelle sans écriture tombe aussi dans ce cas (Q-D4) |
+| `37% · 370k/1M` et la barre | Sous la saisie | `input` + `cacheRead` + `cacheWrite` de la **dernière requête** (« tokens used by the last request », maquette), sur `contextWindow` du modèle | Aucune requête dans la conversation. Fenêtre inconnue (0) : « 370k » seul, sans % ni barre |
+| `Cache 99%` | Sous la saisie | `cacheRead` / (`input` + `cacheRead` + `cacheWrite`) de la **dernière requête** (CDC, décision du 31/10 : « Cache XX % de la dernière requête », `docs/yusAgent-cdc.md:18`) | `cacheRead` + `cacheWrite` de cette requête valent 0 |
+
+- **Pas de chiffre de session pour un tour.** Le bilan ne somme que les requêtes du tour. La ligne sous la saisie ne parle que de la dernière requête, et son survol le dit (« … used by the last request »).
+- **Écart au cœur, voulu.** Pour la compaction, le contexte du cœur compte aussi la sortie (`totalTokens`, ou la somme des quatre, `session_engine/compaction.rs:47-56`). La barre suit la maquette : l'entrée de la dernière requête. Le pourcentage de la barre n'est donc pas exactement celui qui déclenche la compaction.
+- **`totalTokens` n'est pas utilisé**, parce que sa définition change selon le fournisseur.
+
+### 20.3 Le pont : une trame par réponse du modèle
+
+- **Forme.** Un `session_info_update` dont `_meta["_yus/usage"]` vaut `{ input, output, cacheRead, cacheWrite }`, et `stopReason`, pour Q-D2. C'est le modèle de `_yus/notice` (`ya_notice.rs:15`). Le pont ne fait aucun calcul : la somme par tour et les pourcentages sont faits dans l'extension.
+- **Direct.** Un module du fork `ya_usage.rs` lit l'`usage` du `message_end` d'assistant. L'accroche suit celle des annonces dans `daemon.rs` (`:409-410`).
+- **Rejeu.** `ya_history.rs` (fork) passe l'`usage` de la ligne `assistant` au même module. Aucune ligne upstream pour le rejeu.
+- **Coût en direct** : une trame de plus par réponse du modèle, pas par morceau de texte. Taille mesurée sur la trame proposée, construite par un script Python (forme du `correlate` de `producer.rs:138-176`) : **320 octets** avec de petits nombres, **338 octets** avec des nombres à six chiffres. À titre de repère, un seul `agent_message_chunk` de 7 caractères fait 336 octets, et une réponse en envoie un par morceau de texte. La mesure porte sur la forme proposée, pas sur le binaire (il n'existe pas encore).
+- **Préfixe : inchangé.** La trame va du pont au client seulement. Rien n'entre dans le prompt système, les définitions de tools ou les requêtes au modèle.
+
+### 20.4 Lignes upstream (avant tout code)
+
+| Fichier | Lignes | Nombre |
+| --- | --- | --- |
+| `crates/pa-daemon/src/acp/daemon.rs` | après `:410` (accroche des annonces) : un commentaire `// yusAgent (YA-10, ticket 48, PR D): …` et `updates.extend(super::ya_usage::updates(&event));` | 2 |
+| `crates/pa-daemon/src/acp/mod.rs` | après `:23` : un commentaire et `mod ya_usage;`, comme les autres modules `ya_*` (`:12-23`) | 2 |
+
+**Total : 4 lignes ajoutées dans 2 fichiers upstream**, aucune modifiée. C'est sous l'estimation de 5 à 10 lignes du §4. `wire_events.rs` n'est pas touché, ni la couche providers, ni le cœur.
+
+### 20.5 Plan
+
+**Tests rouges d'abord** (un push sans code) :
+- Rust, `ya_usage` : un `message_end` d'assistant donne `_yus/usage` avec les quatre chiffres et `stopReason`. Ni un message utilisateur ni un résultat d'outil n'en donnent.
+- Rust, rejeu (`ya_history_tests.rs`) : chaque ligne `assistant` rejouée porte son `_yus/usage`.
+- Extension, unitaire (`src/ya/usage.ts`) :
+  - somme du tour ;
+  - pourcentages ;
+  - rien quand aucun `usage` n'est reçu ;
+  - rien pour le cache sans `cacheRead` ni `cacheWrite` ;
+  - rien pour un tour avec une réponse arrêtée ou en erreur ;
+  - format « 61k↑ 1.2k↓ · cache 99% ».
+- Extension, `turnSummary` : le bilan complet, et le bilan sans jetons quand ils manquent.
+- e2e, agent factice : un scénario qui envoie `_yus/usage`. On vérifie le bilan de Details, puis la ligne sous la saisie (barre, « 37% · 370k/1M », « Cache 99% », survol), en sombre et en clair, et rien quand le scénario n'envoie rien.
+- e2e, vrai binaire : après un tour, la ligne sous la saisie et le bilan affichent les chiffres du fournisseur factice, et ils reviennent au rejeu.
+
+**Code** :
+- Pont : `ya_usage.rs` (environ 60 lignes et 60 de tests, estimation), plus les 4 lignes upstream. `ya_history.rs` passe l'`usage` au rejeu (environ 5 lignes).
+- Extension :
+  - `src/ya/usage.ts` : lecture, somme, formats ;
+  - `src/chat.ts` : `usage` par requête, posé sur le tour, et la dernière requête de la conversation ;
+  - `src/protocol.ts` : champs du tour et du chat ;
+  - `turnSummary` complété ;
+  - la ligne sous la saisie : barre et textes de la maquette.
+- Docs : `docs/fork-changes.md` (les 4 lignes upstream, la clé `_yus/usage`), et un fragment de changelog.
+
+**Questions** :
+- **Q-D1** : `↑` est la somme des entrées de toutes les requêtes du tour (proposé : c'est ce que le tour a consommé). L'autre choix est l'entrée de la dernière requête seulement. L'exemple de la maquette (« 5 cells · … · 61k↑ ») ressemble à une seule requête ; avec la somme, un tour de 5 cellules à 60k afficherait environ 300k↑.
+- **Q-D2** : un tour avec une réponse arrêtée ou en erreur n'affiche ni jetons ni cache dans son bilan (proposé). Les chiffres d'une réponse coupée sont partiels : Anthropic envoie l'entrée au début et la sortie à la fin.
+- **Q-D3** : l'anneau `UsageRing` d'Unharnessed (session, jamais affiché chez nous) est remplacé par la barre de la maquette et retiré dans cette PR (proposé). Sinon, le garder pour plus tard.
+- **Q-D4** : sans `cacheRead` ni `cacheWrite`, pas de « cache N% » (proposé, « rien plutôt qu'une estimation »). Limite : chez un fournisseur qui renvoie le cache, une requête sans lecture ni écriture (rare) n'affichera rien au lieu de « 0% ».
+
+### 20.6 Contrôle de Yusuf (prévu)
+
+- Binaire de la branche construit en CI, installé par `install-bin.sh <run> <sha>` ; .vsix par `install-vsix.sh <run>`.
+- Parcours sur un vrai modèle, à la main par Yusuf (aucun appel à un vrai modèle par Claude, règle 6) :
+  - un tour de plusieurs cellules ;
+  - en Details, le bilan avec ↑, ↓ et le cache ;
+  - sous la saisie, la barre, « N% · Xk/fenêtre » et « Cache N% » de la dernière requête ;
+  - recharger la conversation : les mêmes chiffres reviennent.
+- Contre-contrôle : avant tout tour, rien sous la saisie à droite. Avec un fournisseur sans cache (Mistral), pas de « Cache ».
