@@ -28,7 +28,7 @@ import { authFailureAt, isAuthFailure } from "./ya/auth";
 import { features } from "./ya/methods";
 import { yaMeta } from "./ya/meta";
 import { noticeLines } from "./ya/notice";
-import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, type Fragment } from "./ya/cells";
+import { bashRuns, cellOfEdits, cellOfRuns, fileEdits, fragments, isDeclined, isStopped, type Fragment } from "./ya/cells";
 import { diffFiles } from "./ya/diff-files";
 import { fileCounts, turnFilePaths } from "./ya/turn-files";
 import { Reverts } from "./ya/reverts";
@@ -1022,6 +1022,8 @@ export class Chat {
    * (`src/ya/cells.ts`) ; la carte les montre à la place de ce que le code laissait deviner.
    */
   private yaCellData(tool: Tool, update: Update): void {
+    // yusAgent (ticket 48, PR E) : au rejeu, le pont dit qu'elle a été tuée par le Stop du tour.
+    if (isStopped(update._meta)) tool.stopped = true;
     const runs = bashRuns(update._meta);
     if (runs) {
       tool.runs = runs;

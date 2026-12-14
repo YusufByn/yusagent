@@ -21,6 +21,9 @@ pub const BASH_RUNS_META: &str = "_yus/bashRuns";
 pub const START_LINE_META: &str = "_yus/startLine";
 /// The `_meta` key of a diff content's 0-based column on its first line, in code points (ticket 26).
 pub const START_COLUMN_META: &str = "_yus/startColumn";
+/// The `_meta` key of a replayed cell the turn's Stop killed (ticket 48, PR E): the kernel settled
+/// it `aborted`. Set by the replay only (`super::ya_history`).
+pub const STOPPED_META: &str = "_yus/stopped";
 
 fn details(result: Option<&Value>) -> Option<&Value> {
     result?.get("details")

@@ -15,6 +15,8 @@ import { fragmentLines } from "../cell";
 import type { BashRun, Cell, DiffLine, FileEdit } from "../protocol";
 
 export const BASH_RUNS_META = "_yus/bashRuns";
+/** yusAgent (ticket 48, PR E) : au rejeu, une cellule tuée par le Stop du tour (le kernel l'a finie `aborted`). */
+export const STOPPED_META = "_yus/stopped";
 export const START_LINE_META = "_yus/startLine";
 export const START_COLUMN_META = "_yus/startColumn";
 /** Début du texte fixe d'une cellule refusée (ou annulée pendant sa demande d'accord). */
@@ -38,6 +40,11 @@ export function bashRuns(meta: unknown): BashRun[] | undefined {
     });
   }
   return out.length > 0 ? out : undefined;
+}
+
+/** Le pont dit que la cellule a été tuée par le Stop du tour (`_yus/stopped`, au rejeu). */
+export function isStopped(meta: unknown): boolean {
+  return (meta as Record<string, unknown> | null | undefined)?.[STOPPED_META] === true;
 }
 
 /** Les contenus ACP `diff` d'un `tool_call_update`, dans l'ordre des `edit()`. */

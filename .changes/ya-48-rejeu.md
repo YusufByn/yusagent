@@ -1,0 +1,1 @@
+- yusAgent: a turn stopped during a cell now comes back stopped when the conversation is reloaded, even when another turn follows it (it came back as done). A background-command wake after it gets its own turn, and the command the Stop killed shows "stopped" instead of "error". Nothing changes in what is sent to the model.

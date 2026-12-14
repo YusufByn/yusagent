@@ -11,3 +11,8 @@ Ouvert le 12/12/2026, depuis le ticket 48 (§11.3 et §11.7, Q-C6). Ce ticket n'
    - Le cœur envoie les morceaux de ce que la cellule imprime (`crates/pa-core/src/tools/ipython.rs:407-415`, `tool_execution_update`).
    - Le pont les ignore (`crates/pa-daemon/src/acp/wire_events.rs:116`).
    - Proposition : les traduire en `tool_call_update` `in_progress`. Limite : la sortie d'un `bash()` n'arrive qu'à son retour, donc pas de sortie de `pytest` au fil de l'eau sans changer `bash()`.
+3. **Cellule arrêtée signalée en direct** (ticket 48, §12.12 et §19.2, décision de Yusuf du 13/12 : hors de la PR E).
+   - En direct, l'hôte marque « stopped » une cellule qui tournait au Stop et finit en erreur (`extensions/vscode/src/chat.ts:715-724`). Une mise à jour de la cellule arrivée après la fin du tour n'est pas marquée.
+   - Le cœur dit pourtant qu'elle a été tuée par l'arrêt : `details.status: "aborted"` (`crates/pa-core/src/tools/ipython.rs:451-455`).
+   - La PR E envoie `_yus/stopped: true` au rejeu seulement (`ya_history.rs`).
+   - Proposition : envoyer la même clé en direct, depuis `ya_cell_display.rs`. Cela change 1 à 3 lignes dans `wire_events.rs` (upstream), et l'hôte n'aurait plus besoin de deviner.

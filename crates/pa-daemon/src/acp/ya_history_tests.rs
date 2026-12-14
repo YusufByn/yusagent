@@ -612,3 +612,119 @@ async fn the_list_sweeps_the_orphan_caches_only() {
     kept.sort();
     assert_eq!(names_in(&sessions), kept);
 }
+
+// yusAgent (YA-10, ticket 48, PR E): a Stop during a cell. The kernel settles the cell `aborted`
+// (`kernel/manager/execution.rs:185-192`, `tools/ipython.rs:451-455`) and the loop ends without an
+// `aborted` assistant message (`pa-agent/src/agent_loop/run.rs:118-123`).
+
+fn stopped_result(id: &str) -> Value {
+    let mut message = result(
+        id,
+        "",
+        json!({ "status": "aborted", "kernelRestarted": false }),
+    );
+    message["isError"] = json!(true);
+    message
+}
+
+/// The `_meta` of the turn's `tool_call_update`s.
+fn update_metas(turn: &ReplayTurn) -> Vec<Value> {
+    turn.updates
+        .iter()
+        .map(AcpSessionUpdate::to_bare_value)
+        .filter(|value| value["sessionUpdate"] == "tool_call_update")
+        .map(|value| value["_meta"].clone())
+        .collect()
+}
+
+#[test]
+fn a_turn_stopped_during_a_cell_replays_cancelled_before_the_next_prompt() {
+    let messages = vec![
+        user("lance"),
+        assistant(json!([cell("c1", "bash('sleep 30')")]), "toolUse"),
+        stopped_result("c1"),
+        user("ensuite"),
+        assistant(json!([{ "type": "text", "text": "ok" }]), "stop"),
+    ];
+    let turns = replay_turns(&messages, false);
+    assert_eq!(turns.len(), 2);
+    assert_eq!(turns[0].end, end("cancelled"));
+    assert_eq!(turns[1].end, end("done"));
+}
+
+#[test]
+fn a_cell_stopped_by_the_stop_says_so_and_an_error_does_not() {
+    let stopped = replay_turns(
+        &[
+            user("lance"),
+            assistant(json!([cell("c1", "x")]), "toolUse"),
+            stopped_result("c1"),
+        ],
+        false,
+    );
+    assert_eq!(update_metas(&stopped[0])[0]["_yus/stopped"], json!(true));
+    let mut failed = result("c1", "boom", json!({ "status": "error" }));
+    failed["isError"] = json!(true);
+    let failed = replay_turns(
+        &[
+            user("lance"),
+            assistant(json!([cell("c1", "x")]), "toolUse"),
+            failed,
+            assistant(json!([{ "type": "text", "text": "raté" }]), "stop"),
+        ],
+        false,
+    );
+    assert!(update_metas(&failed[0])
+        .iter()
+        .all(|meta| meta.get("_yus/stopped").is_none()));
+}
+
+#[test]
+fn a_wake_after_a_stopped_turn_opens_its_own_turn() {
+    let messages = vec![
+        user("lance"),
+        assistant(json!([cell("c1", "x")]), "toolUse"),
+        stopped_result("c1"),
+        custom("async_bash_completion", "[bash-done pid:1] fini"),
+        assistant(
+            json!([{ "type": "text", "text": "la commande a fini" }]),
+            "stop",
+        ),
+    ];
+    let turns = replay_turns(&messages, false);
+    assert_eq!(turns.len(), 2, "the wake is a turn of its own");
+    assert_eq!(turns[0].end, end("cancelled"));
+    assert!(!kinds(&turns[0])
+        .iter()
+        .any(|kind| kind.contains("la commande a fini")));
+    assert_eq!(turns[1].start.origin, "wake");
+    assert_eq!(turns[1].end, end("done"));
+}
+
+#[test]
+fn a_steer_or_a_cell_aborted_in_a_run_that_went_on_stays_done() {
+    // A message sent into the turn after a cell that finished: done (Unharnessed `history.rs:229-234`).
+    let steer = replay_turns(
+        &[
+            user("a"),
+            assistant(json!([cell("c1", "x")]), "toolUse"),
+            result("c1", "1", json!({ "status": "ok" })),
+            user("b"),
+            assistant(json!([{ "type": "text", "text": "x" }]), "stop"),
+        ],
+        false,
+    );
+    assert_eq!(steer[0].end, end("done"));
+    // A cell aborted while the run went on (the model answered after it): the turn was not stopped.
+    let went_on = replay_turns(
+        &[
+            user("a"),
+            assistant(json!([cell("c1", "x")]), "toolUse"),
+            stopped_result("c1"),
+            assistant(json!([{ "type": "text", "text": "suite" }]), "stop"),
+            user("b"),
+        ],
+        false,
+    );
+    assert_eq!(went_on[0].end, end("done"));
+}
