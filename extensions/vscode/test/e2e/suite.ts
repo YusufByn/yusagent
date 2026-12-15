@@ -154,6 +154,21 @@ function assertSpaced(item: Look["items"][number], what: string): void {
     assert.ok(gap >= 3, `${what} : « ${before.text} » puis « ${after.text} » écartés de ${gap.toFixed(1)} px (3 au moins)`);
   }
 }
+/** Ticket 48 (favoris, glyphes) : la conversation du scénario par défaut, que les tests suivants supposent (fournisseur Capture). */
+async function defaultScenario(): Promise<void> {
+  setScenario(control, {});
+  await post({ type: "newChat", draft: { text: "", images: [] } });
+  await ready();
+}
+/** Ticket 48 (favoris) : les noms des lignes d'une liste de modèles (`within`), exactement ceux attendus. */
+async function menuShows(within: string, expected: string[], what: string): Promise<void> {
+  const names = async () => (await lookNow({ selector: `${within} .model-row .menu-row-name` })).map((row) => row.content);
+  try {
+    await waitFor(async () => (JSON.stringify(await names()) === JSON.stringify(expected) ? true : undefined), what, 5000);
+  } catch {
+    assert.deepEqual(await names(), expected, what);
+  }
+}
 /** Le thème de couleurs de VS Code, appliqué à la webview (classe de `body`). */
 async function colorTheme(name: string, bodyClass: string): Promise<void> {
   await vscode.workspace.getConfiguration("workbench").update("colorTheme", name, vscode.ConfigurationTarget.Global);
@@ -509,6 +524,133 @@ const tests: [string, () => Promise<void>][] = [
       await waitFor(() => count() === 1, "set_config_option reçu");
       await new Promise((resolve) => setTimeout(resolve, 300));
       assert.equal(count(), 1, "une seule trame pour un changement");
+    },
+  ],
+  [
+    "ticket 48 (glyphes, §22.8) : le glyphe du fournisseur, sans initiale, dans la pastille du modèle (13u), le menu et Providers (17 px), à la couleur de la planche en sombre et en clair",
+    async () => {
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      try {
+        for (const [name, bodyClass, color] of [
+          ["Default Dark Modern", "vscode-dark", "rgb(224, 137, 107)"],
+          ["Default Light Modern", "vscode-light", "rgb(172, 106, 84)"],
+        ] as const) {
+          await colorTheme(name, bodyClass);
+          const [mark] = await look({ selector: ".composer-bar .chip .logo", style: ["color"] });
+          assert.equal(mark.content, "", `${name} : pas d'initiale dans la pastille`);
+          assert.equal(mark.style.color, color, `${name} : la couleur d'Anthropic (planche, Q-L5 en clair)`);
+          const [glyph] = await look({ selector: ".composer-bar .chip .logo svg", style: ["width", "height"] });
+          await assertScaled(glyph.style.width, 13, `${name} : largeur du glyphe de la pastille (13u)`);
+          await assertScaled(glyph.style.height, 13, `${name} : hauteur du glyphe de la pastille (13u)`);
+        }
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
+      await userClicks("Claude Opus 4.5");
+      try {
+        // Les favoris : le glyphe dans l'en-tête de chaque fournisseur ; « All models… » : sur chaque ligne.
+        const heads = await look({ selector: ".menu .model-group .logo" }, 2);
+        for (const head of heads) assert.equal(head.content, "", "pas d'initiale dans les en-têtes du menu");
+        await look({ selector: ".menu .model-group .logo svg" }, heads.length);
+        await userClicks("All models…");
+        const badges = await look({ selector: ".menu .model-row .model-badge" }, 6);
+        for (const badge of badges) assert.equal(badge.content, "", "pas d'initiale dans « All models… »");
+        await look({ selector: ".menu .model-row .model-badge svg" }, badges.length);
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        await probeInput({ keys: ["Escape"] });
+      }
+      await userClicks("Providers");
+      try {
+        const marks = await look({ selector: ".ya-settings .badge .logo", style: ["color"] }, 4);
+        for (const mark of marks) assert.equal(mark.content, "", "pas d'initiale dans Providers");
+        const glyphs = await look({ selector: ".ya-settings .badge .logo svg", style: ["width", "height"] }, marks.length);
+        for (const glyph of glyphs) assert.deepEqual([glyph.style.width, glyph.style.height], ["17px", "17px"], "17 px dans le rond (planche)");
+      } finally {
+        await userClicks("Back");
+        await defaultScenario();
+      }
+    },
+  ],
+  [
+    "ticket 48 (favoris, §22.9) : favoris groupés par fournisseur, modèle actif gardé, « All models… » ; l'étoile n'écrit que le changement dans yusagent.favoriteModels ; Échap revient aux favoris",
+    async () => {
+      const setting = () => vscode.workspace.getConfiguration("yusagent").inspect("favoriteModels")?.globalValue;
+      await vscode.workspace.getConfiguration("yusagent").update("favoriteModels", undefined, vscode.ConfigurationTarget.Global);
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Claude Opus 4.5");
+      try {
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Opus 4.5", "GPT-6.2 Sol"], "favoris, modèle actif compris, son groupe en tête");
+        assert.deepEqual(
+          (await look({ selector: ".menu .model-group-name" }, 2)).map((head) => head.content),
+          ["Anthropic", "ChatGPT Plus/Pro (Codex Subscription)"],
+          "un en-tête par fournisseur",
+        );
+        await userClicks("All models…");
+        await menuShows(
+          ".menu",
+          ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Opus 4.5", "Model A", "GPT-6.2 Sol", "GPT-5.1"],
+          "tout le catalogue",
+        );
+        await userClicks("Add GPT-5.1 to favorites", "Remove Claude Sonnet 5.5 from favorites");
+        await waitFor(() => (JSON.stringify(setting()) === JSON.stringify({ added: ["openai-codex/gpt-5.1"], removed: ["anthropic/claude-sonnet-5-5"] }) ? true : undefined), "réglage : les deux changements seulement", 5000);
+        await probeInput({ keys: ["Escape"] });
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Opus 4.5", "GPT-6.2 Sol", "GPT-5.1"], "Échap : retour aux favoris, mis à jour");
+        await userClicks("All models…", "Favorites");
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Opus 4.5", "GPT-6.2 Sol", "GPT-5.1"], "« Favorites » : retour aux favoris");
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        await vscode.workspace.getConfiguration("yusagent").update("favoriteModels", undefined, vscode.ConfigurationTarget.Global);
+        await defaultScenario();
+      }
+    },
+  ],
+  [
+    "ticket 48 (contrôle du 14/12) : le glyphe sur chaque ligne des favoris ; les modalités en icônes grises, écartées du nom, « Input: … » en infobulle et pour les lecteurs d'écran seulement",
+    async () => {
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Claude Opus 4.5");
+      try {
+        await menuShows(".menu", ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Opus 4.5", "GPT-6.2 Sol"], "vue des favoris");
+        await look({ selector: ".menu .model-row .model-badge .logo svg" }, 4);
+        assert.deepEqual(await lookNow({ selector: ".menu .model-row .spec-label" }), [], "pas de libellé « Input » à l'écran");
+        const [inputs] = await look({ selector: ".menu .model-row .spec-inputs", attrs: ["title"], style: ["color"], colors: ["--ya-faint"] });
+        assert.equal(inputs.attrs.title, "Input: text", "infobulle des modalités");
+        assert.equal(inputs.style.color, inputs.colors["--ya-faint"], "modalités en gris (--ya-faint)");
+        const [hidden] = await lookAll({ selector: ".menu .model-row .spec-inputs .ya-sr-only" });
+        assert.equal(hidden.content, "Input: text", "texte pour les lecteurs d'écran");
+        assert.ok(hidden.rect.width <= 1 && hidden.rect.height <= 1, `texte masqué à l'écran : ${JSON.stringify(hidden.rect)}`);
+        const [main] = await look({ selector: ".menu .model-row .menu-row-main" });
+        const [title, specs] = main.children;
+        assert.ok(title && specs, `nom et modalités : ${JSON.stringify(main.children)}`);
+        const gap = specs.left - title.right;
+        assert.ok(gap >= 6, `modalités écartées du nom de ${gap.toFixed(1)} px (6 au moins)`);
+      } finally {
+        await probeInput({ keys: ["Escape"] });
+        await defaultScenario();
+      }
+    },
+  ],
+  [
+    "ticket 48 (favoris, Q-F3) : le modèle de résumé (auxiliaryModel) prend le même sélecteur à favoris et « All models… »",
+    async () => {
+      setScenario(control, { models: "catalogue" });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await userClicks("Settings", "General", "Summary model");
+      try {
+        await menuShows(".setting-models", ["Same as the chat model", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-6.2 Sol"], "favoris de Settings");
+        await look({ selector: ".setting-models .model-all", text: "All models…" });
+      } finally {
+        await userClicks("Back");
+        await defaultScenario();
+      }
     },
   ],
   [

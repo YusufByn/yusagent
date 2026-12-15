@@ -2022,3 +2022,273 @@ Diagnostic de l'e2e du vrai binaire (test seulement) : en cas d'échec, le messa
    - **Test rouge** (c9a7a1970) : e2e, au moins 20 px de la maquette (rapportés à la police de VS Code) entre la fin d'un tour (bulle, lune et rangées de fichier comprises) et la bulle utilisateur suivante, après un tour avec fichiers et après un tour sans, en Simple et en Details. Il était rouge avec 3,6 px (run 49323298577).
    - **Preuve de l'écart : le contrôle manuel de Yusuf** (exception à la méthode, décision du 14/12). Le test mesuré n'a pas tenu : avec le padding, les rangées de fichier du premier tour sortent de la vue (« délai dépassé : 1 « .turn .ya-files » à l'écran », run 49346491054). Le test est gardé pour ce qu'il vérifie : trois tours à la suite, le premier avec ses rangées de fichier, chacun avec sa bulle et sa lune, en Simple et en Details. Il ne mesure pas l'écart.
    - **Même run (`ci` 49346491006)** : `a_rewind_then_a_prompt_continues_from_before_the_prompt` a échoué, sans lien avec cette PR (message `[python-skills-unavailable]` dans une seule des requêtes). Le constat est au ticket 51. Le push suivant sert de relance unique, par décision de Yusuf.
+
+**Merge** (14/12) : contrôle de Yusuf conforme (réflexion après la dernière cellule à sa place, en Details et dans le repli de Simple ; espacement entre les tours, en sombre et en clair). La PR #111 est fusionnée (`7aba4d53a`), avec les 17 checks requis verts sur `d85023428`.
+
+## 22. Logos des fournisseurs : constat et plan (sans code)
+
+### 22.1 Où s'affiche le bouche-trou aujourd'hui
+
+`webview/logos.tsx:1-51` est un bouchon du ticket 24 (PR I). Les exports sont ceux du fichier d'Unharnessed, mais rien n'est dessiné : chaque composant affiche l'initiale du nom en gras (`styles.css:235`), et `McpLogo` le texte « MCP ».
+
+| Endroit | Composant | Ce qui s'affiche |
+| --- | --- | --- |
+| Pastille du modèle, sous la saisie (`Composer.tsx:1004`) | `ProviderLogo` | « A » ou « C »… avant le nom du modèle ; la pastille garde 72 px au moins avec son logo (`ya-screen.css:451`) |
+| Settings, modèle par défaut (`Settings.tsx:573`) | `ProviderLogo` | l'initiale avant le nom du modèle |
+| Menu des modèles (`models.tsx:93`) | `ProviderAvatar` (`model-badge`) | l'initiale du fournisseur sur chaque ligne |
+| Providers, serveur local (`Providers.tsx:259`) et fournisseurs (`:346`) | `ProviderAvatar` (`badge`, rond de 28 px, `ya-settings.css:208-218`) | l'initiale, avec le point vert « connecté » (`is-on`) |
+| Settings, MCP : services (`SettingsMcp.tsx:249`), serveurs (`:487`), en-tête (`:423`) | `ServiceAvatar`, `McpLogo` | l'initiale, ou « MCP » |
+
+Des styles attendent déjà une marque : `.badge.is-brand .logo` (14 px × `--ya-mark`, `ya-settings.css:309-313`), `.logo.is-letter` (`:304-307`) et `--ya-mark: 1` (`ya-tokens.css:81-82`).
+
+**Écart avec la maquette** : dans `docs/design/design-mixed/MixedDone.dc.html`, la pastille du modèle montre un point d'état de 6 px puis le nom (« gpt-6-luna »), sans marque de fournisseur.
+
+**Défaut du bouche-trou** : l'initiale trompe. « ChatGPT Plus/Pro (Codex Subscription) » donne « C », comme Claude le ferait, et « Anthropic (Claude Pro/Max) » donne « A ».
+
+### 22.2 Les fournisseurs du catalogue
+
+La liste du panneau vient de `crates/pa-cli/src/provider_login.rs` :
+- **4 connexions par abonnement** (`:18-23`) : anthropic (Claude Pro/Max), github-copilot, openai-codex (ChatGPT Plus/Pro), xai.
+- **31 fournisseurs par clé** (`:26-63`) : anthropic, amazon-bedrock, azure-openai-responses, cerebras, cloudflare-ai-gateway, cloudflare-workers-ai, deepseek, fireworks, google, google-vertex, groq, huggingface, kimi-coding, mistral, minimax (et -cn), moonshotai (et -cn), opencode, opencode-go, openai, openrouter, prime-agent-traces, prime-inference, vercel-ai-gateway, xai, zai, xiaomi et ses trois plans.
+- **Autres lignes** : les serveurs locaux (Ollama et autres) et les services MCP.
+
+### 22.3 Règles des marques (pages officielles lues le 14/12, rien téléchargé)
+
+| Fournisseur | Source officielle | Usage par un tiers dans une interface | Recoloration en une couleur (`currentColor`) |
+| --- | --- | --- | --- |
+| OpenAI | [openai.com/brand](https://openai.com/brand/) ; fichiers par un lien « Download logos » ; demandes à partnercomms@openai.com | « Use the logo only when it directly relates to OpenAI services », mais « Use the logo without permission » figure dans les interdits : il faut une permission. Interdit aussi de laisser croire à un partenariat, et la marque ne doit pas dominer celle de l'app. | « Use the logo exactly as provided », « DON'T add any colors to the Blossom ». La version monochrome n'est pas traitée explicitement : seuls les fichiers fournis sont sûrs. |
+| Anthropic | [anthropic.com/legal/trademark-guidelines](https://www.anthropic.com/legal/trademark-guidelines) ; l'image est fournie par Anthropic sur demande | « only in materials we approve beforehand » : approbation préalable obligatoire. Pas de relation sous-entendue. | **Interdite** : « No alterations of our trademarks (changes to color, font, proportion, or otherwise) ». |
+| GitHub (Copilot) | [brand.github.com](https://brand.github.com/foundations/logo) | « without GitHub's prior written permission », avec un cas « Show integration » mal délimité | noir, blanc (parfois gris ou vert) seulement, et « Do not modify… changing the color » ; le logo Copilot seul est déprécié |
+| Mistral | [mistral.ai/brand](https://mistral.ai/brand) ; kit `Mistral_Brandkit_2026.zip` (non téléchargé) | « Partners and collaborators are welcome to use our brand » ; aucune approbation demandée, mais l'usage dans un logiciel n'est pas cité | variantes noire et blanche officielles ; « Do not recolor », « Do not use a frame » (le rond des badges pourrait compter comme cadre) |
+| Google (Gemini) | page de marque derrière une inscription ([partnermarketinghub.withgoogle.com](https://partnermarketinghub.withgoogle.com/brands/google/overview/)) | règles non lisibles sans compte | non lisible |
+| xAI | x.ai refuse la lecture automatique (403) | non vérifié | non vérifié |
+| DeepSeek, OpenRouter | aucune page de marque trouvée (deepseek.com, son organisation GitHub, openrouter.ai) | rien d'écrit | rien d'écrit |
+| Autres (Groq, Cerebras, Fireworks, Moonshot, MiniMax, Z.ai, Xiaomi, passerelles…) | non cherchés à ce stade | à faire fournisseur par fournisseur | idem |
+
+**Simple Icons** (SVG sous CC0) ne règle pas la question. CC0 couvre le dessin, pas la marque, et son avertissement le dit : « We ask that our users seek the correct permissions to use the icons relevant to their project » ([DISCLAIMER.md](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md)). La présence des icônes de ces marques n'a pas pu être vérifiée (le site se rend en JavaScript, et le fichier de données a répondu 404).
+
+**Conclusion** : aucune page ne permet clairement à une extension tierce, non affiliée, d'afficher ces logos. Un rendu en `currentColor` est interdit chez Anthropic, et contraire à « exactly as provided » chez OpenAI et à « Do not recolor » chez Mistral et GitHub.
+
+### 22.4 Plan proposé
+
+1. **Pas de marque tierce dans cette PR.** Des icônes neutres dessinées à la main remplacent l'initiale, selon les règles de `webview/icons.tsx:1-3` : grille 24, trait 1,25, bouts ronds, sans remplissage, `currentColor`, et pas de clichés d'IA. Elles suivent le type de ligne, pas la marque :
+   - fournisseur hébergé : un glyphe neutre, à dessiner ;
+   - serveur local : `IconComputer` (existe) ;
+   - service ou serveur MCP : `IconPlug` (existe) ;
+   - le nom du fournisseur reste écrit en texte partout où il l'est déjà, ce qui est l'usage nominatif.
+2. **Rendu** :
+   - monochrome en `currentColor`, en `--ya-text-2` dans la pastille et le menu, en `--ya-text` dans les ronds de 28 px ;
+   - 13u dans la pastille du modèle, à côté du nom : la taille des icônes d'étape de la variante A, pour une pastille de 26 px au texte de 12u ;
+   - 14 px × `--ya-mark` dans les ronds de Providers et Settings (le style existe) ;
+   - sombre et clair suivent la couleur du texte, sans fichier par thème.
+3. **Plus tard, pour les marques** : seulement avec une permission écrite, que Yusuf demande (OpenAI : partnercomms@openai.com ; Anthropic : marketing@anthropic.com), et avec les fichiers officiels tels quels (noir en clair, blanc en sombre), jamais recolorés.
+4. **Tests** (rouges d'abord) :
+   - unitaires : le glyphe de chaque type de ligne, et aucune initiale ;
+   - e2e factice : la pastille du modèle, le menu, Providers et MCP montrent un SVG en `currentColor`, aux tailles ci-dessus, en sombre et en clair, sans initiale.
+
+### 22.5 Préfixe
+
+Aucun impact. Seule la webview change (`logos.tsx`, styles). Rien ne change dans le pont, le prompt système, les définitions de tools ou les requêtes au modèle.
+
+### 22.6 Note pour la publication (YA-16)
+
+Avant de distribuer l'extension, il faudra revérifier :
+- **les pages de marque** du §22.3, qui changent (dates de lecture à refaire) ;
+- **les glyphes** (décision du 14/12, §22.8) : pictogrammes originaux, aucun logo ni dérivé. Avant publication, revérifier qu'aucun ne ressemble à un logo existant (celui du fournisseur ou un autre), et que les couleurs, choisies proches des marques, ne sont pas des couleurs déposées ; sinon, les écarter ;
+- **les permissions écrites** de chaque marque si des logos tiers ont été ajoutés entre-temps (aucun à ce jour) ;
+- **une notice** dans le README et la page du Marketplace : « Les noms de fournisseurs et de modèles sont des marques de leurs propriétaires ; yusAgent n'est ni affilié ni approuvé par eux » ;
+- **les règles de nommage** : ni « GPT » ni nom de modèle dans le nom de l'extension, de l'éditeur ou des captures du Marketplace (règle d'OpenAI) ; pas de « Claude » dans le nom ;
+- **les captures d'écran** du Marketplace : aucune marque tierce mise en avant ;
+- **la provenance** des icônes livrées dans le .vsix : toutes dessinées à la main (`icons.tsx`, et les glyphes de `docs/design/fournisseurs/glyphes.html`) ; si une icône vient un jour d'un paquet, sa licence et sa notice vont dans le .vsix.
+
+### 22.7 Questions
+
+- **Q-L1** : neutre pour tous dans cette PR (je le propose), les marques plus tard avec permission ? Ou les fichiers officiels d'OpenAI et de Mistral dès maintenant, tels quels, un par thème ? Dans ce cas, OpenAI demande quand même une permission.
+- **Q-L2** : les glyphes par type de ligne (hébergé, local, MCP) ? Ou un glyphe distinct par famille d'accès (abonnement, clé, passerelle) ?
+- **Q-L3** : la pastille du modèle : un glyphe neutre de 13u avant le nom, comme tu le demandes ? Ou le point d'état de 6 px de la maquette ?
+
+### 22.8 Décisions de Yusuf (14/12)
+
+- **Q-L1** : pas de logos de marque. Chaque fournisseur a son propre glyphe, original, dans l'univers d'Uydu. La planche validée fait référence : `docs/design/fournisseurs/glyphes.html`, commitée avec la PR, qui donne le SVG et la couleur de chaque glyphe.
+  - Le trait : contour 1,6, remplissage léger, grille de 24.
+  - Une seule couleur par fournisseur, adoucie, proche de la marque ; « encre » désigne la couleur du texte du thème.
+  - Les glyphes : Anthropic (Terre), OpenAI et openai-codex (Lune pleine), Mistral (comète), Google (étoile binaire), DeepSeek (galaxie), Kimi et Moonshot (fusée et Lune), xAI (trou noir), GitHub Copilot (vaisseaux en formation), OpenRouter (station relais), serveurs locaux (planète au drapeau), MCP (constellation).
+  - Un fournisseur sans glyphe prend la station relais, en encre.
+- **Q-L2** : remplacée par Q-L1 (un glyphe par fournisseur, plus les deux génériques, local et MCP).
+- **Q-L3** : dans la pastille du modèle, le glyphe du fournisseur à 13u avant le nom, à la place de l'initiale.
+- Le §22.4 (icônes neutres par type de ligne) est donc remplacé par ce qui suit.
+
+**Correspondance entre identifiants et glyphes** (identifiants de `crates/pa-cli/src/provider_login.rs:18-63`) :
+
+| Glyphe | Identifiants | Couleur (planche) |
+| --- | --- | --- |
+| Terre | `anthropic` | `#E0896B` |
+| Lune pleine | `openai`, `openai-codex` | encre |
+| Comète | `mistral` | `#F2A93B` |
+| Étoile binaire | `google`, `google-vertex` | `#7AA7F5` |
+| Galaxie | `deepseek` | `#6F86FF` |
+| Fusée et Lune | `moonshotai`, `moonshotai-cn`, `kimi-coding` | `#4FBDE3` |
+| Trou noir | `xai` | encre |
+| Vaisseaux | `github-copilot` | encre |
+| Station relais | `openrouter` | encre |
+| Planète au drapeau | tout serveur local (`Provider.local`) | encre |
+| Constellation | les services et serveurs MCP, et l'en-tête MCP | encre |
+| Repli | tous les autres (`azure-openai-responses`, `amazon-bedrock`, `groq`, `cerebras`, `fireworks`, `zai`, `minimax`, `xiaomi*`, passerelles, `prime-inference`…) | encre |
+
+**Points relevés sur la planche** (à trancher, Q-L4 et Q-L5) :
+- **Le repli est identique à OpenRouter.** La station relais en encre est aussi le glyphe d'OpenRouter : un fournisseur inconnu se lirait « OpenRouter ». Proposition : un repli à part, dans le même trait, par exemple un satellite simple (un corps et deux panneaux ; *uydu* veut dire satellite), en encre. Je le dessine sur la planche pour validation avant de le coder.
+- **Contraste en thème clair.** Mesuré avec la formule de luminance WCAG (commande Python, couleur contre fond, `#1f1f1f` sombre, `#ffffff` clair) :
+
+  | Glyphe | Sombre | Clair |
+  | --- | --- | --- |
+  | Anthropic | 6,25 | 2,64 |
+  | Mistral | 8,25 | 2,00 |
+  | Google | 6,81 | 2,42 |
+  | DeepSeek | 5,13 | 3,22 |
+  | Kimi | 7,63 | 2,16 |
+
+  En clair, quatre des cinq couleurs sont sous 3:1. Le nom du fournisseur est toujours écrit à côté, et le glyphe est décoratif (`aria-hidden`), donc le critère WCAG 1.4.11 ne s'applique pas strictement. Mais la comète de Mistral, à 2:1 sur blanc, pâlit. Proposition : en thème clair, la même teinte assombrie (`color-mix` avec l'encre, par exemple 25 %). Sans validation, je garde les couleurs de la planche telles quelles dans les deux thèmes.
+
+**Tailles** :
+- 13u dans la pastille du modèle (Q-L3) ;
+- 16 px dans le menu des modèles ;
+- 17 px dans les ronds de 28 px de Providers et MCP, comme sur la planche. Le style `is-brand` (14 px × `--ya-mark`, `ya-settings.css:309-313`) passe à 17 px.
+
+### 22.9 Favoris : constat (sans code)
+
+**D'où vient la liste du sélecteur**
+- **Le pont** construit l'option ACP `model` à partir de tous les modèles « disponibles » (`crates/pa-daemon/src/acp/config_options.rs:94-136`), sans aucun filtre de pertinence. Le modèle courant est toujours ajouté (`:116-120`), et le nom envoyé est `"{nom} ({fournisseur})"` (`:133`).
+- **« Disponibles »** veut dire tous les modèles du registre dont le fournisseur a une authentification (`crates/pa-core/src/models/registry.rs:214-226`, appelé par `crates/pa-daemon/src/state_getters.rs:270-285`).
+- **Le registre** lit le catalogue vivant de Prime : `MODEL_CATALOG_URL`, `crates/pa-models/src/fetch.rs:9-10`, mis en cache dans `~/.yusagent/models/provider-model-catalog.v1.json`.
+- **Le cache local** (récupéré le 14/12 à 19:04 UTC) compte 1 369 modèles. Exemples : openai-codex 20 (de `gpt-5.1` à `gpt-6.2-sol`), openai 48 (jusqu'à `gpt-4`, `o1`), anthropic 18, github-copilot 43, openrouter 326. Commande : lecture du cache en Python, aucun accès réseau.
+- **L'extension** lit l'option telle quelle (`src/session.ts:154-185`, `choice()` `:178-182`). Elle passe ensuite par un seul composant, `ModelList` (`webview/models.tsx:12-127`), qui affiche tous les choix triés par fournisseur, celui du modèle courant en premier (`:163-182`), avec une recherche.
+
+**Ce que ça touche**
+- **Composer** : `ModelMenu` (`webview/Composer.tsx:1031-1054`), le sélecteur de la pastille.
+- **Settings** : `ModelRow` (`webview/Settings.tsx:531-600`), le réglage `auxiliaryModel`, qui utilise le même `ModelList`.
+- **Le pont : rien.** La liste complète reste envoyée, et le filtrage se fait dans la webview. Pas de nouveau binaire.
+- **Upstream** : aucun fichier touché (webview, `package.json` et tests de l'extension sont du fork).
+- **Préfixe : aucun impact.** La liste du sélecteur n'entre ni dans le prompt système ni dans les définitions de tools. Choisir un modèle passe toujours par le même `session/set_config_option`.
+
+**À ne pas réutiliser : `enabledModels`** (réglage upstream, `crates/pa-core/src/settings/types.rs:366`). C'est le « scope » des modèles : il est résolu à la création de la session (`crates/pa-daemon/src/worker/create.rs:398-424`), puis passé à `configure_startup_scope`, et il change donc le comportement de l'agent. Les favoris doivent rester un réglage d'interface, séparé.
+
+**Proposition**
+1. **Le sélecteur affiche les favoris disponibles**, groupés par fournisseur.
+   - Un en-tête par groupe : glyphe et nom du fournisseur. Le groupe du modèle courant vient en premier.
+   - Sous les groupes, une ligne « All models… ».
+   - Le modèle courant est toujours là, même s'il n'est pas favori, dans le groupe de son fournisseur.
+   - Le nom affiché perd le suffixe ` (fournisseur)`, devenu redondant sous l'en-tête. C'est un changement d'affichage seulement : la valeur envoyée ne change pas.
+2. **« All models… »** ouvre, dans le même menu, tout le catalogue avec la recherche actuelle et une étoile par ligne.
+   - Cliquer l'étoile ajoute ou retire le favori sans fermer le menu ; cliquer la ligne choisit le modèle.
+   - Un retour (← ou Échap) revient aux favoris.
+   - Une recherche tapée dans la vue des favoris cherche dans tout le catalogue, sinon un non-favori serait introuvable sans passer par « All models… ».
+3. **Serveurs locaux** : leurs modèles sont toujours affichés. L'utilisateur les a ajoutés lui-même, et ils sont peu nombreux.
+4. **Settings** (`auxiliaryModel`) : même composant, donc même comportement (favoris, puis « All models… »).
+5. **Stockage (Q-F1)** : je propose un réglage VS Code `yusagent.favoriteModels`, une liste de `fournisseur/id` (la même clé que `Settings.tsx:556`), en portée utilisateur.
+   - Absent, il vaut la liste par défaut. Dès la première étoile, la liste entière est écrite.
+   - Inconvénient : un utilisateur qui a modifié ses favoris ne reçoit plus les nouveaux défauts d'une version future.
+   - Autre choix : une clé dans les réglages globaux de l'agent, avec la liste du pont (`crates/pa-daemon/src/acp/ya_resources/settings.rs:53-71`). Il faudrait alors un nouveau type et un binaire, pour un réglage que l'agent n'utilise pas.
+6. **Favoris par défaut (Q-F2)** : une liste explicite dans le fork (`src/ya/favorites.ts`), avec les identifiants du catalogue du 14/12.
+
+| Fournisseur | Favoris par défaut |
+| --- | --- |
+| `anthropic` | `claude-haiku-5-5`, `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` (ta liste) |
+| `openai-codex` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna` (le dernier de chaque famille) |
+| `openai` | les mêmes quatre |
+| `github-copilot` | `claude-opus-5.5`, `claude-sonnet-5.5`, `claude-haiku-5.5`, `claude-fable-5.2`, `gpt-6.2-sol`, `gpt-6.2-astra` |
+| `google` | `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash` |
+| `mistral` | `mistral-large-4`, `mistral-medium-3.5`, `devstral-2512` |
+| `deepseek` | `deepseek-v4-pro`, `deepseek-v4-flash` |
+| `moonshotai` | `kimi-k3.1-pro`, `kimi-k3` |
+| `kimi-coding` | `k3.1-pro`, `kimi-for-coding` |
+| `xai` | `grok-4.7`, `grok-build-0.1` |
+| `zai` | `glm-5.3`, `glm-5.3-flash` |
+| `openrouter` | les alias qui suivent les sorties : `~anthropic/claude-opus-latest`, `~anthropic/claude-sonnet-latest`, `~openai/gpt-latest`, `~google/gemini-pro-latest` |
+| autres | aucun : leurs modèles passent par « All models… » |
+
+   Un favori absent du catalogue (modèle retiré, fournisseur non connecté) ne s'affiche pas et reste dans la liste.
+
+**Tests rouges prévus** (après validation)
+- **Unitaires** : les favoris par défaut ; le filtrage, avec le modèle courant non favori gardé ; le groupement par fournisseur ; la recherche sur tout le catalogue ; l'étoile qui écrit `yusagent.favoriteModels` ; un favori inconnu ignoré.
+- **e2e factice** : le sélecteur ne montre que les favoris et « All models… » ; l'étoile ajoute un favori, qui apparaît au retour ; le modèle courant non favori reste visible.
+- **Glyphes** :
+  - unitaires : la correspondance du tableau du §22.8, le repli, aucune initiale ;
+  - e2e : un SVG dans la pastille (13u), le menu et Providers, sans initiale, avec la couleur de la planche ou l'encre, en sombre et en clair.
+
+### 22.10 Questions
+
+- **Q-L4** : le repli à part, un satellite en encre dessiné sur la planche avant le code ? Ou la station relais, identique à OpenRouter ?
+- **Q-L5** : en thème clair, assombrir les cinq couleurs (`color-mix` avec l'encre, 25 %) ? Ou les garder telles quelles ?
+- **Q-F1** : les favoris dans un réglage VS Code (`yusagent.favoriteModels`, sans binaire), ou dans les réglages de l'agent (pont et binaire) ?
+- **Q-F2** : la liste des favoris par défaut ci-dessus, à corriger ou à valider ?
+- **Q-F3** : Settings (`auxiliaryModel`) : le même sélecteur à favoris ? Ou tout le catalogue, comme aujourd'hui ?
+
+### 22.11 Décisions du 14/12 (suite) et code
+
+**Réponses de Yusuf au §22.10** :
+- **Q-L4** : un repli à part, mais pas un satellite, qu'on confondrait avec Uydu : une étoile simple en encre, dans le style de la planche. Elle est ajoutée à la planche et sera validée au contrôle.
+- **Q-L5** : en thème clair, chaque couleur reçoit 25 % d'encre, avec au moins 3:1 sur blanc.
+- **Q-F1** : réglage VS Code `yusagent.favoriteModels`, sans binaire. Il ne garde que les ajouts et les retraits par rapport aux défauts, pour que les nouveaux défauts d'une version suivante arrivent quand même.
+- **Q-F2** : le principe est validé.
+- **Q-F3** : le même sélecteur à favoris pour `auxiliaryModel`.
+
+**Couleurs claires (Q-L5)** :
+- Elles sont figées en hexadécimal, calculées avec l'encre de la planche (`#0E0E10`). Contraste sur blanc, avec la formule de luminance WCAG ; commande Python, et le test `test/unit/glyphs.test.ts`, qui refait le calcul :
+
+  | Glyphe | Sombre | Clair | Contraste sur blanc |
+  | --- | --- | --- | --- |
+  | Anthropic | `#E0896B` | `#AC6A54` | 4,25 |
+  | Mistral | `#F2A93B` | `#B98230` | 3,33 |
+  | Google | `#7AA7F5` | `#5F81BC` | 3,93 |
+  | DeepSeek | `#6F86FF` | `#5768C3` | 5,03 |
+  | Kimi | `#4FBDE3` | `#3F91AE` | 3,57 |
+
+- **Écart signalé** : un `color-mix` avec l'encre du thème aurait suivi le thème, mais avec l'encre de Light Modern (`#3B3B3B`), Mistral tombe à 2,89. D'où les valeurs figées.
+- Le fond du panneau de VS Code en clair n'est pas forcément blanc (Light Modern : `#F8F8F8` pour la barre latérale) ; la mesure demandée est sur blanc.
+
+**Favoris par défaut, liste finale (Q-F2)** (`src/ya/favorites.ts`, catalogue du 14/12) :
+
+| Fournisseur | Favoris |
+| --- | --- |
+| `anthropic` | `claude-haiku-5-5`, `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` |
+| `openai-codex` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna` |
+| `openai` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna` |
+| `github-copilot` | `claude-opus-5.5`, `claude-sonnet-5.5`, `claude-haiku-5.5`, `claude-fable-5.2`, `gpt-6.2-sol`, `gpt-6.2-astra` |
+| `google` | `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash` |
+| `mistral` | `mistral-large-4`, `mistral-medium-3.5`, `devstral-2512` |
+| `deepseek` | `deepseek-v4-pro`, `deepseek-v4-flash` |
+| `moonshotai` | `kimi-k3.1-pro`, `kimi-k3` |
+| `kimi-coding` | `k3.1-pro`, `kimi-for-coding` |
+| `xai` | `grok-4.7`, `grok-build-0.1` |
+| `zai` | `glm-5.3`, `glm-5.3-flash` |
+| `openrouter` | `~anthropic/claude-opus-latest`, `~anthropic/claude-sonnet-latest`, `~openai/gpt-latest`, `~google/gemini-pro-latest` |
+
+**Tests rouges** (commit `18eb8595d`, run `ya-extension` 49370268727) :
+- **Unitaires** : les 11 nouveaux tests en échec sur leurs assertions (`not ok 82` à `92`). Le test Q-L5, qui passait à vide avec le bouchon, a été rendu exigeant avant le commit : il doit trouver les cinq couleurs.
+- **e2e** : les 3 nouveaux tests en échec. Glyphes : `'A' !== ''` (initiale dans la pastille). Favoris : les 6 modèles avec leur suffixe au lieu des 4 favoris. Settings : même constat.
+- **Un quatrième échec, collatéral** : `authentification (ticket 40, X5, test 12)`. Ce test réutilise la conversation laissée par le test précédent ; avec le scénario `catalogue`, le fournisseur est Anthropic et non Capture. Les trois nouveaux tests remettent maintenant le scénario par défaut en sortant (`defaultScenario`).
+
+**Code** :
+- `src/ya/glyphs.ts`, généré depuis la planche ; `webview/logos.tsx` (le glyphe, en `currentColor`) ; `webview/ya-models.css` (couleurs, tailles, menu).
+- `src/ya/favorites.ts` (défauts, changements, groupes, nom sans suffixe) ; `src/ya/favorite-settings.ts` (réglage, écritures en file) ; `webview/ya-favorites.ts` (état de la page) ; `webview/models.tsx` (le sélecteur).
+- `src/protocol.ts` et `src/view.ts` : messages `yaFavorites` et `yaFavorite`. `package.json` : le réglage, en portée `application`.
+- Webview `icons.tsx` : `IconStar`, l'étoile des lignes, dessinée à la main.
+
+**Écarts au plan, signalés** :
+- **Glyphe des lignes.** Dans la vue des favoris, le glyphe est dans l'en-tête du fournisseur et n'est plus répété sur chaque ligne, pas plus que le nom du fournisseur. Les deux restent sur les lignes de « All models… » et de la recherche. Le test e2e des glyphes, écrit au commit rouge, a été ajusté en conséquence : il vérifie les en-têtes, puis les badges de « All models… ».
+- **Nom sans suffixe.** Le nom sans ` (fournisseur)` s'applique aussi à la pastille du modèle et à la ligne du réglage dans Settings, pas seulement au menu.
+- **Recherche.** La recherche dans tout le catalogue n'a pas de test e2e (la sonde ne tape que dans la zone de message). Elle réutilise la recherche existante (`matching`).
+
+Préfixe : aucun impact, confirmé. Pas de changement du pont, ni du prompt système, ni des définitions de tools ; aucun fichier upstream.
+
+### 22.12 Contrôle du 14/12 (.vsix 49372230479)
+
+**Conformes** : les glyphes dans la pastille et dans Providers, les groupes par fournisseur.
+
+**Corrections, avec un test rouge** (e2e, commit `6579e8cbb`) :
+1. **Glyphe sur chaque ligne.** Le glyphe revient sur chaque ligne de modèle, aussi dans la vue des favoris, en plus de l'en-tête du groupe. L'écart au plan du §22.11 est annulé.
+2. **Modalités.** Défaut corrigé : « Claude Fable 5.2Input ⊤ 🖼 », le libellé « Input » collé au nom.
+   - Les petites icônes de modalités restent, en gris (`--ya-faint`), à 8 px du nom.
+   - « Input: text, image » n'est plus à l'écran : c'est l'infobulle, l'attribut natif `title`, faute de rendu pour `data-tip` dans la page, et un texte réservé aux lecteurs d'écran (`.ya-sr-only`).
+
+**Rappel de Yusuf** : toute relance d'un job demande son accord, même pour une panne de runner (relance de `secret guard (macos-15)`, run 49372230425). Cette relance attendait encore un runner quand le push du test rouge l'a annulée.

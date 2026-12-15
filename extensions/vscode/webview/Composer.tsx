@@ -44,6 +44,8 @@ import {
   IconText,
 } from "./icons";
 import { ProviderLogo } from "./logos";
+// yusAgent (ticket 48, §22.9) : le nom du modèle sans le suffixe « (fournisseur) » du pont.
+import { shownName } from "../src/ya/favorites";
 import { findPaths, knows, MentionText, nameOf, PathsContext, type Paths } from "./mentions";
 import { useFeatures } from "./ya-features"; // yusAgent
 import { PermissionsMenu } from "./ya-permissions-menu"; // yusAgent (ticket 31)
@@ -1007,7 +1009,7 @@ function ModelButton({
           local={isLocal(providers, current.provider)}
         />
       )}
-      <span className="chip-label">{current?.name ?? model.current}</span>
+      <span className="chip-label">{current ? shownName(current) : model.current}</span>
       <IconChevronDown className="chip-chevron" />
     </button>
   );

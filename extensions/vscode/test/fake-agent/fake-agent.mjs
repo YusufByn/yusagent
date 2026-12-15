@@ -57,6 +57,20 @@ const config = [
     options: ["off", "low", "medium", "high", "xhigh"].map((level) => ({ value: level, name: level })),
   },
 ];
+// Ticket 48 (favoris et glyphes, §22.8-22.9) : `scenario.models` à `"catalogue"`, des modèles de
+// plusieurs fournisseurs ; le modèle actif (Claude Opus 4.5) n'est pas un favori par défaut.
+if (scenario.models === "catalogue") {
+  const pair = (provider, id, name) => ({ value: JSON.stringify([provider, id]), name: `${name} (${provider})` });
+  config[0].currentValue = JSON.stringify(["anthropic", "claude-opus-4-5"]);
+  config[0].options = [
+    pair("anthropic", "claude-opus-5-5", "Claude Opus 5.5"),
+    pair("anthropic", "claude-sonnet-5-5", "Claude Sonnet 5.5"),
+    pair("anthropic", "claude-opus-4-5", "Claude Opus 4.5"),
+    pair("openai-codex", "gpt-6.2-sol", "GPT-6.2 Sol"),
+    pair("openai-codex", "gpt-5.1", "GPT-5.1"),
+    pair("capture", "model-a", "Model A"),
+  ];
+}
 const permissions = scenario.permissions === undefined ? "auto" : scenario.permissions;
 if (permissions !== null) {
   config.push({

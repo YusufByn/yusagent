@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ModelChoice, Provider } from "../src/protocol";
-import { IconCheck, IconImage, IconSearch, IconText } from "./icons";
-import { ProviderAvatar } from "./logos";
+import { favoriteGroups, modelKey, shownName } from "../src/ya/favorites";
+import { IconBack, IconCheck, IconImage, IconSearch, IconStar, IconText } from "./icons";
+import { ProviderAvatar, ProviderLogo } from "./logos";
+import { setFavorite, useFavorites } from "./ya-favorites";
 
 /**
  * The models with a search, each with its provider's mark and name; the
  * selected model's provider first, then by provider. `keyOf` names a model
  * the way the caller stores it. With `none`, a first row picks no model.
  * With `checked`, several are checked instead: a pick checks or unchecks.
+ *
+ * yusAgent (ticket 48, §22.9) : d'abord les favoris (`src/ya/favorites.ts`), groupés par fournisseur
+ * sous son glyphe et son nom (le glyphe aussi sur chaque ligne, contrôle du 14/12), le modèle choisi
+ * toujours compris, puis « All models… » : tout le
+ * catalogue, une étoile par ligne pour ajouter ou retirer un favori ; « Favorites » ou Échap y
+ * reviennent. Une recherche cherche dans tout le catalogue.
  */
 export function ModelList({
   choices,
@@ -31,21 +39,63 @@ export function ModelList({
   onPick: (choice: ModelChoice | null) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [all, setAll] = useState(false);
+  const favorites = useFavorites();
   const current = choices.find((choice) => keyOf(choice) === selected);
-  const matched = matching(choices, query, providers, current?.provider);
-  // The `none` row heads the list while the search is empty.
-  const rows: (Row | null)[] = none !== undefined && query.trim() === "" ? [null, ...matched] : matched;
-  const isSelected = (row: Row | null) =>
-    checked ? row !== null && checked.has(keyOf(row.choice)) : row ? keyOf(row.choice) === selected : selected === null;
+  const searching = query.trim() !== "";
+  // Le catalogue, avec les étoiles, dans « All models… » et pendant une recherche ; sinon les favoris.
+  const listing = all || searching;
+  const entries: Entry[] = none !== undefined && !searching ? [{ kind: "none" }] : [];
+  if (listing) {
+    for (const row of matching(choices, query, providers, current?.provider)) entries.push({ kind: "model", row });
+  } else {
+    const nameOf = (provider: string) => providerName(providers, provider);
+    const local = (provider: string) => isLocal(providers, provider);
+    for (const group of favoriteGroups(choices, { favorites, current, isLocal: local, nameOf })) {
+      entries.push({ kind: "head", provider: group.provider, name: nameOf(group.provider), local: local(group.provider) });
+      for (const choice of group.choices) entries.push({ kind: "model", row: rowOf(choice, providers) });
+    }
+    entries.push({ kind: "all" });
+  }
+  const rows = entries.filter((entry) => entry.kind !== "head");
+  const isSelected = (entry: Entry) => {
+    if (entry.kind === "model") return checked ? checked.has(keyOf(entry.row.choice)) : keyOf(entry.row.choice) === selected;
+    return entry.kind === "none" && !checked && selected === null;
+  };
   const [active, setActive] = useState(() => Math.max(0, rows.findIndex(isSelected)));
   const list = useRef<HTMLUListElement>(null);
+  const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     list.current?.querySelector(".menu-row.is-active")?.scrollIntoView({ block: "nearest" });
-  }, [active, query]);
+  }, [active, query, all]);
 
-  const pick = (row: Row | null | undefined) => {
-    if (row !== undefined) onPick(row?.choice ?? null);
+  /** Les favoris ou tout le catalogue ; la recherche garde le focus. */
+  const show = (catalogue: boolean) => {
+    setAll(catalogue);
+    setActive(0);
+    search.current?.focus();
+  };
+
+  // Échap dans « All models… » revient aux favoris avant que le menu ne se ferme (`Popover` l'écoute à
+  // la remontée) : écouté à la descente, quel que soit l'élément qui a le focus.
+  useEffect(() => {
+    if (!all) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setAll(false);
+      setActive(0);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [all]);
+
+  const pick = (entry: Entry | undefined) => {
+    if (!entry || entry.kind === "head") return;
+    if (entry.kind === "all") show(true);
+    else onPick(entry.kind === "model" ? entry.row.choice : null);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -60,9 +110,16 @@ export function ModelList({
 
   return (
     <>
+      {all && (
+        <button className="model-back" type="button" onClick={() => show(false)}>
+          <IconBack />
+          Favorites
+        </button>
+      )}
       <label className="search menu-search">
         <IconSearch />
         <input
+          ref={search}
           className="input"
           type="search"
           placeholder="Search models"
@@ -79,51 +136,96 @@ export function ModelList({
         />
       </label>
       <ul className="menu-list" role="listbox" aria-label="Models" aria-multiselectable={!!checked} ref={list}>
-        {rows.map((row, at) => (
-          <li key={row ? keyOf(row.choice) : ""} role="option" aria-selected={isSelected(row)}>
-            <button
-              className={at === active ? "menu-row model-row is-active" : "menu-row model-row"}
-              type="button"
-              tabIndex={-1}
-              onMouseMove={() => setActive(at)}
-              onClick={() => pick(row)}
+        {entries.map((entry) => {
+          if (entry.kind === "head") {
+            return (
+              <li key={`head:${entry.provider}`} className="model-group" role="presentation">
+                <ProviderLogo provider={entry.provider} name={entry.name} local={entry.local} />
+                <span className="model-group-name">{entry.name}</span>
+              </li>
+            );
+          }
+          const at = rows.indexOf(entry);
+          const starred = listing && entry.kind === "model";
+          const kind = entry.kind === "all" ? "model-all" : "model-row";
+          return (
+            <li
+              key={entry.kind === "model" ? keyOf(entry.row.choice) : entry.kind}
+              className={starred ? "has-star" : undefined}
+              role="option"
+              aria-selected={isSelected(entry)}
             >
-              {row ? (
-                <>
-                  <ProviderAvatar
-                    className="model-badge"
-                    provider={row.choice.provider}
-                    name={row.provider.name}
-                    local={row.provider.local}
-                  />
-                  <span className="menu-row-main">
-                    <span className="model-title">
-                      <span className="menu-row-name">{row.choice.name}</span>
-                      <span className="model-provider">{row.provider.name}</span>
+              <button
+                className={at === active ? `menu-row ${kind} is-active` : `menu-row ${kind}`}
+                type="button"
+                tabIndex={-1}
+                onMouseMove={() => setActive(at)}
+                onClick={() => pick(entry)}
+              >
+                {entry.kind === "model" ? (
+                  <>
+                    <ProviderAvatar
+                      className="model-badge"
+                      provider={entry.row.choice.provider}
+                      name={entry.row.provider.name}
+                      local={entry.row.provider.local}
+                    />
+                    <span className="menu-row-main">
+                      <span className="model-title">
+                        <span className="menu-row-name">{shownName(entry.row.choice)}</span>
+                        {listing && <span className="model-provider">{entry.row.provider.name}</span>}
+                      </span>
+                      <Specs choice={entry.row.choice} subscription={entry.row.provider.subscription} />
                     </span>
-                    <Specs choice={row.choice} subscription={row.provider.subscription} />
+                  </>
+                ) : (
+                  <span className="menu-row-main">
+                    <span className="menu-row-name">{entry.kind === "all" ? "All models…" : none}</span>
                   </span>
-                </>
-              ) : (
-                <span className="menu-row-main">
-                  <span className="menu-row-name">{none}</span>
-                </span>
-              )}
-              {checked ? (
-                <span className={isSelected(row) ? "model-tick is-on" : "model-tick"}>
-                  <IconCheck />
-                </span>
-              ) : (
-                isSelected(row) && <IconCheck className="menu-check" />
-              )}
-            </button>
-          </li>
-        ))}
+                )}
+                {entry.kind !== "all" &&
+                  (checked ? (
+                    <span className={isSelected(entry) ? "model-tick is-on" : "model-tick"}>
+                      <IconCheck />
+                    </span>
+                  ) : (
+                    isSelected(entry) && <IconCheck className="menu-check" />
+                  ))}
+              </button>
+              {starred && <Star choice={entry.row.choice} on={favorites.has(modelKey(entry.row.choice))} />}
+            </li>
+          );
+        })}
         {rows.length === 0 && <li className="menu-empty">No model matches “{query.trim()}”.</li>}
       </ul>
     </>
   );
 }
+
+/** yusAgent (ticket 48, §22.9) : l'étoile d'une ligne du catalogue ; le menu reste ouvert. */
+function Star({ choice, on }: { choice: ModelChoice; on: boolean }) {
+  const name = shownName(choice);
+  return (
+    <button
+      className={on ? "model-star is-on" : "model-star"}
+      type="button"
+      tabIndex={-1}
+      aria-pressed={on}
+      aria-label={on ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
+      data-tip={on ? "Remove from favorites" : "Add to favorites"}
+      onClick={() => setFavorite(modelKey(choice), !on)}
+    >
+      <IconStar />
+    </button>
+  );
+}
+
+/** yusAgent (ticket 48) : une ligne du menu ; `head`, l'en-tête d'un fournisseur, ne se choisit pas. */
+type Entry =
+  | { kind: "none" }
+  | { kind: "all" }
+  | { kind: "model"; row: Row }
+  | { kind: "head"; provider: string; name: string; local: boolean };
 
 /**
  * What the model is, labelled: its context window, what it reads (text,
@@ -135,6 +237,7 @@ function Specs({ choice, subscription }: { choice: ModelChoice; subscription: bo
   const image = choice.input.includes("image");
   const cost = choice.cost;
   const priced = !subscription && cost && (cost.input > 0 || cost.output > 0);
+  const inputs = `Input: ${[text && "text", image && "image"].filter(Boolean).join(", ")}`;
   return (
     <span className="specs">
       {choice.contextWindow > 0 && (
@@ -143,8 +246,9 @@ function Specs({ choice, subscription }: { choice: ModelChoice; subscription: bo
           <span className="spec-value">{tokens(choice.contextWindow)}</span>
         </span>
       )}
-      <span className="spec" aria-label={image ? "Input: text and images" : "Input: text only"}>
-        <span className="spec-label">Input</span>
+      {/* yusAgent (ticket 48, contrôle du 14/12) : les icônes seules, en gris ; « Input: … » en infobulle et pour les lecteurs d'écran. */}
+      <span className="spec spec-inputs" title={inputs}>
+        <span className="ya-sr-only">{inputs}</span>
         <IconText className={text ? undefined : "is-off"} />
         <IconImage className={image ? undefined : "is-off"} />
       </span>
@@ -162,16 +266,20 @@ function Specs({ choice, subscription }: { choice: ModelChoice; subscription: bo
 
 type Row = { choice: ModelChoice; provider: { name: string; subscription: boolean; local: boolean } };
 
+function rowOf(choice: ModelChoice, providers: Provider[]): Row {
+  const name = providerName(providers, choice.provider);
+  return { choice, provider: { name, subscription: subscription(providers, choice.provider), local: isLocal(providers, choice.provider) } };
+}
+
 /** The models the search matches, the `first` provider's first, then by provider name. */
 function matching(choices: ModelChoice[], query: string, providers: Provider[], first: string | undefined): Row[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows: Row[] = [];
   for (const choice of choices) {
-    const name = providerName(providers, choice.provider);
-    const haystack = `${choice.name} ${choice.id} ${name}`.toLowerCase();
+    const row = rowOf(choice, providers);
+    const haystack = `${choice.name} ${choice.id} ${row.provider.name}`.toLowerCase();
     if (!words.every((word) => haystack.includes(word))) continue;
-    const provider = { name, subscription: subscription(providers, choice.provider), local: isLocal(providers, choice.provider) };
-    rows.push({ choice, provider });
+    rows.push(row);
   }
   // Stable: each provider's models keep the agent's order.
   return rows.sort((a, b) => {

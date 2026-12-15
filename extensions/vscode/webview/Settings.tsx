@@ -3,6 +3,8 @@ import type { ModelChoice, Provider, SessionState, SettingsState, WebviewMessage
 import type { SettingResult } from "./App";
 import { IconBack, IconChevron } from "./icons";
 import { ProviderLogo } from "./logos";
+// yusAgent (ticket 48, §22.9) : le nom du modèle sans le suffixe « (fournisseur) » du pont.
+import { shownName } from "../src/ya/favorites";
 import { isLocal, ModelList, providerName } from "./models";
 import { McpTab } from "./SettingsMcp";
 import { SkillsTab } from "./SettingsSkills";
@@ -576,7 +578,7 @@ function ModelRow({
               local={isLocal(providers, current.provider)}
             />
           )}
-          <span>{current?.name ?? value ?? field.none}</span>
+          <span>{current ? shownName(current) : (value ?? field.none)}</span>
           <IconChevron className="row-end" />
         </span>
       </button>

@@ -66,6 +66,32 @@
           "default": "yusagent",
           "scope": "machine",
           "markdownDescription": "Chemin du binaire `yusagent` (nom seul : cherché dans le `PATH`). Le binaire n'est pas dans l'extension. Réglage utilisateur seulement : un workspace ne peut pas choisir le binaire lancé."
+        },
+        "yusagent.favoriteModels": {
+          "type": "object",
+          "scope": "application",
+          "default": {
+            "added": [],
+            "removed": []
+          },
+          "properties": {
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Modèles ajoutés aux favoris par défaut (`fournisseur/id`)."
+            },
+            "removed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Favoris par défaut retirés (`fournisseur/id`)."
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "Modèles favoris du sélecteur : seulement vos changements par rapport aux favoris par défaut de yusAgent (ajouts et retraits, `fournisseur/id`), pour que les nouveaux défauts d'une version suivante arrivent quand même. Se règle avec l'étoile de « All models… ». Réglage utilisateur seulement."
         }
       }
     }

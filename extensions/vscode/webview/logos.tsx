@@ -1,17 +1,33 @@
-// yusAgent (YA-10, ticket 24, PR I) : bouchon visuel. Le fichier d'Unharnessed du même nom
-// (157dcdc1d, vscode/webview/) dessine ce composant ; le visuel de yusAgent viendra plus tard.
-// Mêmes exports, rien de dessiné.
+// yusAgent (YA-10, ticket 48, §22.8) : les glyphes des fournisseurs, à la place des initiales du
+// bouchon du ticket 24 (PR I). Mêmes exports que le fichier d'Unharnessed (157dcdc1d), dessin de
+// yusAgent : la planche `docs/design/fournisseurs/glyphes.html` (`src/ya/glyphs.ts`), en
+// `currentColor`. La couleur du fournisseur passe par deux propriétés, sombre et clair
+// (`ya-models.css`) ; sans couleur, le glyphe prend l'encre, la couleur du texte autour.
+import { useState, type CSSProperties } from "react";
 
-function initial(name: string): string {
-  return (name.trim()[0] ?? "?").toUpperCase();
-}
+import { GLYPH_COLORS, GLYPHS, glyphFor, type GlyphKey } from "../src/ya/glyphs";
 
-export function ProviderLogo({ name }: { provider: string; name: string; local?: boolean }) {
+let drawn = 0;
+
+/** Un glyphe ; ses masques ont un identifiant propre à l'instance (plusieurs glyphes par page). */
+function Glyph({ glyph }: { glyph: GlyphKey }) {
+  const [id] = useState(() => `ya-glyph-${++drawn}`);
+  const colors = GLYPH_COLORS[glyph];
+  const style = colors
+    ? ({
+        "--ya-glyph": colors.dark,
+        "--ya-glyph-light": colors.light,
+      } as CSSProperties)
+    : undefined;
   return (
-    <span className="logo" aria-hidden="true">
-      {initial(name)}
+    <span className={`logo ya-glyph is-${glyph}${colors ? " has-color" : ""}`} style={style} aria-hidden="true">
+      <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: GLYPHS[glyph]("currentColor", id) }} />
     </span>
   );
+}
+
+export function ProviderLogo({ provider, local }: { provider: string; name: string; local?: boolean }) {
+  return <Glyph glyph={glyphFor(provider, local)} />;
 }
 
 export function ProviderAvatar({
@@ -32,20 +48,15 @@ export function ProviderAvatar({
   );
 }
 
-export function ServiceAvatar({ name, className }: { service: string; name: string; className: string }) {
+/** Un service ou un serveur MCP : la constellation. */
+export function ServiceAvatar({ className }: { service: string; name: string; className: string }) {
   return (
     <span className={className}>
-      <span className="logo" aria-hidden="true">
-        {initial(name)}
-      </span>
+      <Glyph glyph="mcp" />
     </span>
   );
 }
 
 export function McpLogo() {
-  return (
-    <span className="logo" aria-hidden="true">
-      MCP
-    </span>
-  );
+  return <Glyph glyph="mcp" />;
 }

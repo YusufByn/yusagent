@@ -1,0 +1,175 @@
+/* yusAgent (YA-10, ticket 48, §22.8-22.9) : les glyphes des fournisseurs (`logos.tsx`) et le
+   sélecteur de modèle à favoris (`models.tsx`). */
+
+/* Les glyphes, en `currentColor` : la couleur du fournisseur (planche), la claire en thème clair
+   (25 % d'encre, Q-L5) ; sans couleur, l'encre : le texte autour. */
+.logo.ya-glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-weight: normal;
+}
+
+.logo.ya-glyph svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  overflow: visible;
+}
+
+.logo.ya-glyph.has-color {
+  color: var(--ya-glyph);
+}
+
+body.vscode-light .logo.ya-glyph.has-color,
+body.vscode-high-contrast-light .logo.ya-glyph.has-color {
+  color: var(--ya-glyph-light);
+}
+
+/* Pastille du modèle et réglage de modèle : le glyphe à 13u avant le nom (Q-L3). */
+.composer-bar .chip > .logo.ya-glyph svg,
+.ya-settings .setting-value > .logo.ya-glyph svg,
+.model-group > .logo.ya-glyph svg {
+  width: calc(var(--ya-u) * 13);
+  height: calc(var(--ya-u) * 13);
+}
+
+/* Les ronds de 28 px (Providers, MCP) : 17 px, comme la planche. */
+.ya-settings .badge > .logo.ya-glyph svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* Le sélecteur : un en-tête par fournisseur, son glyphe et son nom, comme les groupes de l'historique. */
+.model-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 6px 2px;
+  font-size: calc(var(--ya-u) * 11);
+  font-weight: 600;
+  color: var(--ya-faint);
+}
+
+.menu-list > .model-group:first-child {
+  margin-top: 2px;
+}
+
+.model-badge {
+  display: inline-flex;
+  flex: none;
+}
+
+.model-all {
+  color: var(--ya-text-2);
+}
+
+.model-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 2px 4px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ya-text-2);
+  background: none;
+  font: inherit;
+  font-size: calc(var(--ya-u) * 12);
+  cursor: pointer;
+}
+
+.model-back:hover {
+  background: var(--ya-tint);
+}
+
+/* « All models… » : l'étoile à droite de chaque ligne, hors du bouton qui choisit le modèle. */
+.menu-list > .has-star {
+  position: relative;
+}
+
+.menu-list > .has-star > .menu-row {
+  padding-right: 32px;
+}
+
+.model-star {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ya-faint);
+  background: none;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.model-star:hover {
+  color: var(--ya-text);
+  background: var(--ya-tint);
+}
+
+.model-star.is-on {
+  color: var(--ya-text);
+}
+
+.model-star.is-on svg path {
+  fill: currentColor;
+}
+
+/* Contrôle du 14/12 : le nom, puis les modalités en petites icônes grises, écartées du nom ; leur
+   libellé « Input: … » est l'infobulle (`title`) et le texte des lecteurs d'écran (`.ya-sr-only`). */
+.model-row .menu-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.model-row .model-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.model-row .specs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.model-row .spec-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ya-faint);
+}
+
+.model-row .spec-inputs svg {
+  width: 12px;
+  height: 12px;
+}
+
+.model-row .spec-inputs svg.is-off {
+  opacity: 0.45;
+}
+
+.ya-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

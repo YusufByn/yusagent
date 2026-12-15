@@ -1,6 +1,8 @@
 // Messages between the extension host and the panel webview. Types only:
 // both bundles import this file.
 
+import type { FavoriteChanges } from "./ya/favorites"; // yusAgent (ticket 48, §22.9)
+
 /**
  * The `yusagent --mode acp` process as the panel shows it. Versions, pid
  * and binary path stay in the log: the panel only says whether it runs.
@@ -640,6 +642,8 @@ export type HostMessage =
   /** What the server at `baseUrl`, as typed, serves with `apiKey`. */
   | { type: "localProbe"; baseUrl: string; apiKey: string; probe: LocalProbe }
   | { type: "settings"; settings: SettingsState }
+  /** yusAgent (ticket 48, §22.9) : les changements de l'utilisateur aux favoris par défaut (`yusagent.favoriteModels`). */
+  | { type: "yaFavorites"; changes: FavoriteChanges }
   /**
    * How a settings write went; `error` is shown under the setting. MCP and
    * skills actions answer under `mcp:<id>`, `skill:<path>`, `skills/create`
@@ -807,6 +811,8 @@ export type ProbeInput = {
 
 export type WebviewMessage =
   | { type: "ready" }
+  /** yusAgent (ticket 48, §22.9) : une étoile du sélecteur, sur le modèle `fournisseur/id`. */
+  | { type: "yaFavorite"; key: string; on: boolean }
   /** yusAgent : réponse de la webview à `probe` (tests e2e). */
   | { type: "probeResult"; probe: Probe }
   /** yusAgent (PR 3) : la réponse de la boîte à la demande d'accord de `toolCallId`. */
