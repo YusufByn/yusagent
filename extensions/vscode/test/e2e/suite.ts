@@ -2998,7 +2998,9 @@ const tests: [string, () => Promise<void>][] = [
             assert.ok(/\bReady\b/.test(zoom.text) && !/Connected/.test(zoom.text), `${theme} : « Ready » pour un service utilisable : ${JSON.stringify(zoom.text)}`);
             const [dot] = await look({ selector: ".ya-settings .badge.is-on", pseudo: "::after", style: ["background-color", "box-shadow"], colors: ["--ya-done"] });
             assert.equal(dot.style["background-color"], dot.colors["--ya-done"], `${theme} : point « connecté » vert (--ya-done)`);
-            assert.ok(!/ 0px 0px [1-9][\d.]*px( |$|,)/.test(dot.style["box-shadow"]), `${theme} : point sans halo : ${dot.style["box-shadow"]}`);
+            // Une seule ombre (x, y, flou, étalement), de flou nul : l'anneau seul (run 49523166331 : l'expression d'avant lisait mal l'ordre).
+            const lengths = dot.style["box-shadow"].match(/-?[\d.]+px/g) ?? [];
+            assert.ok(lengths.length === 4 && lengths[2] === "0px", `${theme} : point sans halo : ${dot.style["box-shadow"]}`);
           } finally {
             await userClicks("Back");
           }
