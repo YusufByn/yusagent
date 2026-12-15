@@ -28,6 +28,11 @@
 //! T42. Neither a provider key in the daemon's environment nor a key stored in `auth.json` reaches
 //!      the panel; a variable named in `kernel.envAllowlist` does (answer 5, S-a).
 //! T43 left PR 4 (§Q.14): `_yus/kernel/restored` needs a line in `engine.rs`, a ticket of its own.
+//! T44 to T48 (YA-18, ticket 52, `docs/tickets/52-arret-par-l-utilisateur.md`): a command the user
+//!      stops. T44 while idle: no turn, the next prompt carries `[command-stopped] …`. T45 during a
+//!      turn: the request after the running cell carries it, no extra request. T46 an awaited
+//!      `nohup … &` whose group runs on is listed and stopped. T47 during the final answer: no
+//!      extra request. T48 (guard) an awaited `nohup … &` that ends on its own sends nothing.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -191,8 +196,27 @@ struct ModelServer {
 /// The cell T41's model asks for: a variable, and a command left running.
 const T41_CELL: &str = "x = 41\nh = bash('sleep 300')\nprint('ok')";
 
+/// What the loopback model answers a request: a `python_repl` cell, or a text block; after `delay`.
+struct Reply {
+    code: Option<String>,
+    delay: Duration,
+}
+
+/// T41's answers: the cell for a prompt that says `start`, a text block otherwise.
+fn t41_reply(body: &Value) -> Reply {
+    Reply {
+        code: asks_for_the_cell(body).then(|| T41_CELL.to_string()),
+        delay: Duration::ZERO,
+    }
+}
+
 impl ModelServer {
     fn start() -> Self {
+        Self::start_with(t41_reply)
+    }
+
+    /// A loopback model whose answers come from `respond`.
+    fn start_with(respond: fn(&Value) -> Reply) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
         listener.set_nonblocking(true).expect("nonblocking");
         let port = listener.local_addr().expect("local addr").port();
@@ -204,7 +228,7 @@ impl ModelServer {
             std::thread::spawn(move || {
                 while !stop.load(Ordering::SeqCst) {
                     match listener.accept() {
-                        Ok((mut socket, _)) => answer_request(&mut socket, &bodies),
+                        Ok((mut socket, _)) => answer_request(&mut socket, &bodies, respond),
                         Err(_) => std::thread::sleep(Duration::from_millis(20)),
                     }
                 }
@@ -260,7 +284,11 @@ fn asks_for_the_cell(body: &Value) -> bool {
 }
 
 /// One request: its body kept, a stream answered (a `python_repl` call or a text block).
-fn answer_request(socket: &mut TcpStream, bodies: &Mutex<Vec<Value>>) {
+fn answer_request(
+    socket: &mut TcpStream,
+    bodies: &Mutex<Vec<Value>>,
+    respond: fn(&Value) -> Reply,
+) {
     use std::fmt::Write as _;
     let _ = socket.set_nonblocking(false);
     let _ = socket.set_read_timeout(Some(Duration::from_secs(10)));
@@ -294,18 +322,20 @@ fn answer_request(socket: &mut TcpStream, bodies: &Mutex<Vec<Value>>) {
         }
     }
     let body: Value = serde_json::from_slice(&data[head_end..]).unwrap_or(Value::Null);
-    let cell = asks_for_the_cell(&body);
+    let reply = respond(&body);
     let count = {
         let mut bodies = bodies.lock().unwrap();
         bodies.push(body);
         bodies.len()
     };
     let usage = json!({ "input_tokens": 10, "output_tokens": 2 });
-    let (block, delta, stop) = if cell {
+    std::thread::sleep(reply.delay);
+    let (block, delta, stop) = if let Some(code) = reply.code {
         (
-            json!({ "type": "tool_use", "id": "toolu_ya43_panel", "name": "python_repl", "input": {} }),
+            json!({ "type": "tool_use", "id": format!("toolu_ya43_panel_{count}"),
+                "name": "python_repl", "input": {} }),
             json!({ "type": "input_json_delta",
-                "partial_json": json!({ "code": T41_CELL }).to_string() }),
+                "partial_json": json!({ "code": code }).to_string() }),
             "tool_use",
         )
     } else {
@@ -1139,4 +1169,329 @@ fn the_panel_shows_no_provider_key() {
         !frames.contains(STORED_KEY),
         "a frame to the client holds the key stored in auth.json"
     );
+}
+
+// yusAgent (YA-18, ticket 52): a command stopped by the user (`docs/tickets/52-arret-par-l-utilisateur.md`,
+// §5 and §6). T44 to T48 run on the loopback model of `ticket52_reply`, which keeps each request's body.
+
+/// The cell that touches `TICKET52_SECOND_CELL` in the workspace, then waits 6 s: the panel stops a
+/// command while it runs (T45).
+const TICKET52_WAIT_CELL: &str =
+    "import asyncio, pathlib\npathlib.Path('ticket52-second-cell').touch()\nawait asyncio.sleep(6)\nprint('waited')";
+/// The file the second cell of T45 touches when it starts.
+const TICKET52_SECOND_CELL: &str = "ticket52-second-cell";
+/// A server started by an awaited `nohup … &`: the cell reads its result, the group runs on (T46).
+const TICKET52_DETACH_CELL: &str = "import sys\nr = await bash(f'nohup {sys.executable} -u -m http.server 0 --bind 127.0.0.1 >/dev/null 2>&1 </dev/null & echo $!')\nprint('detached', r.exit_code)";
+/// The same, with a child that ends on its own 2 s later (T48).
+const TICKET52_SHORT_CELL: &str =
+    "r = await bash('nohup sleep 2 >/dev/null 2>&1 </dev/null & echo $!')\nprint('detached', r.exit_code)";
+/// How long the final answer of `serve-late` waits before it is sent (T47).
+const TICKET52_LATE: Duration = Duration::from_secs(6);
+/// How long a test watches for a request that must not come.
+const TICKET52_QUIET: Duration = Duration::from_secs(5);
+/// The prompts `ticket52_reply` knows, longest first.
+const TICKET52_PROMPTS: [&str; 6] = [
+    "serve-wait",
+    "serve-late",
+    "serve",
+    "detach-short",
+    "detach",
+    "next",
+];
+
+/// The text blocks of a request's messages, tool results included, in order.
+fn texts(body: &Value) -> Vec<String> {
+    fn walk(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                for key in ["text", "content"] {
+                    if let Some(Value::String(text)) = map.get(key) {
+                        out.push(text.clone());
+                    }
+                }
+                for (key, item) in map {
+                    if key != "text" {
+                        walk(item, out);
+                    }
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(&body["messages"], &mut out);
+    out
+}
+
+/// The last prompt of a request among `TICKET52_PROMPTS`, and the tool results after it.
+fn ticket52_prompt(body: &Value) -> (Option<&'static str>, usize) {
+    let messages = body["messages"].as_array().cloned().unwrap_or_default();
+    let mut results = 0;
+    for message in messages.iter().rev() {
+        let blocks = message["content"].as_array().cloned().unwrap_or_default();
+        results += blocks
+            .iter()
+            .filter(|block| block["type"] == "tool_result")
+            .count();
+        if message["role"] != "user" {
+            continue;
+        }
+        let said = blocks
+            .iter()
+            .filter(|block| block["type"] == "text")
+            .filter_map(|block| block["text"].as_str())
+            .chain(message["content"].as_str())
+            .find_map(|text| {
+                TICKET52_PROMPTS
+                    .iter()
+                    .find(|prompt| text.trim() == **prompt)
+            });
+        if let Some(prompt) = said {
+            return (Some(prompt), results);
+        }
+    }
+    (None, results)
+}
+
+/// The answers of the ticket 52 model, from the last prompt and the tool results since:
+/// - `serve`: the server left running (`server(0)`), then a text;
+/// - `serve-wait`: the server, then `TICKET52_WAIT_CELL`, then a text;
+/// - `serve-late`: the server, then a text sent `TICKET52_LATE` later;
+/// - `detach`, `detach-short`: their cell, then a text;
+/// - anything else: a text.
+fn ticket52_reply(body: &Value) -> Reply {
+    let (prompt, results) = ticket52_prompt(body);
+    let code = match (prompt, results) {
+        (Some("serve" | "serve-wait" | "serve-late"), 0) => Some(server(0)),
+        (Some("serve-wait"), 1) => Some(TICKET52_WAIT_CELL.to_string()),
+        (Some("detach"), 0) => Some(TICKET52_DETACH_CELL.to_string()),
+        (Some("detach-short"), 0) => Some(TICKET52_SHORT_CELL.to_string()),
+        _ => None,
+    };
+    let delay = if code.is_none() && prompt == Some("serve-late") {
+        TICKET52_LATE
+    } else {
+        Duration::ZERO
+    };
+    Reply { code, delay }
+}
+
+/// The text the model gets for a command the user stopped (Q2, accepted as is).
+fn stopped_text(row: &Value) -> String {
+    let command = row["command"].as_str().expect("a command");
+    let pid = row["pid"].as_u64().expect("a pid");
+    format!(
+        "[command-stopped] The user stopped the background command {} (pid {pid}).",
+        serde_json::to_string(command).expect("a JSON string")
+    )
+}
+
+/// How many text blocks of `body` hold `needle`.
+fn holding(body: &Value, needle: &str) -> usize {
+    texts(body)
+        .iter()
+        .filter(|text| text.contains(needle))
+        .count()
+}
+
+/// Waits until the model got `count` requests.
+fn wait_requests(model: &ModelServer, count: usize) {
+    let deadline = Instant::now() + TIMEOUT;
+    while model.requests().len() < count {
+        assert!(
+            Instant::now() < deadline,
+            "the model got {} requests, not {count}",
+            model.requests().len()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Stops the command `id` by the panel, and waits for its row finished and `killed`.
+fn stop_by_the_panel(client: &mut Client, session_id: &str, id: &str) {
+    let from = client.seen.len();
+    let stopped = client.call(KILL, &json!({ "sessionId": session_id, "id": id }));
+    assert_eq!(result_of(&stopped, "the stop"), &json!({ "killed": true }));
+    let _ = client.wait_within(from, KERNEL_WAIT, "the server finished", |frame| {
+        commands(frame).and_then(server_row).is_some_and(|row| {
+            row["id"] == id && row["status"] == "finished" && row["killed"] == true
+        })
+    });
+}
+
+/// The first server row of a `changed` from `from` on.
+fn wait_server_row(client: &mut Client, from: usize) -> Value {
+    let at = client.wait_within(from, KERNEL_WAIT, "the server listed", |frame| {
+        commands(frame).and_then(server_row).is_some()
+    });
+    server_row(commands(&client.seen[at]).expect("commands"))
+        .expect("the server")
+        .clone()
+}
+
+/// Checks that the request answering the prompt `next` carries the stopped text once, just before
+/// the prompt.
+fn assert_next_carries(body: &Value, stopped: &str) {
+    let texts = texts(body);
+    let at = texts
+        .iter()
+        .position(|text| text.contains(stopped))
+        .unwrap_or_else(|| panic!("the request of `next` carries {stopped:?}: {texts:?}"));
+    assert_eq!(
+        holding(body, stopped),
+        1,
+        "the stopped text once: {texts:?}"
+    );
+    assert_eq!(
+        texts.get(at + 1).map(String::as_str),
+        Some("next"),
+        "the stopped text just before the prompt: {texts:?}"
+    );
+}
+
+/// T44. A server left running, stopped by the panel while the session is idle: no turn, no request
+/// to the model; the next prompt's request carries `[command-stopped] …` once, just before the
+/// prompt, with the same system prompt and tools as the request before it.
+#[test]
+fn a_command_stopped_while_idle_wakes_nothing_and_rides_the_next_prompt() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, _) = client.open_session();
+    let from = client.seen.len();
+    client.ask(&session_id, "serve");
+    let row = wait_server_row(&mut client, from);
+    let before = model.requests().len();
+    assert_eq!(before, 2, "the cell's call and its answer");
+    stop_by_the_panel(&mut client, &session_id, row["id"].as_str().expect("an id"));
+    client.drain(TICKET52_QUIET);
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a stop by the user while idle wakes the agent: {:?}",
+        model.requests().last().map(texts)
+    );
+    client.ask(&session_id, "next");
+    let requests = model.requests();
+    assert_eq!(requests.len(), before + 1, "one request for `next`");
+    assert_next_carries(&requests[before], &stopped_text(&row));
+    for part in ["system", "tools"] {
+        assert_eq!(
+            without_cache_marks(&requests[before][part]),
+            without_cache_marks(&requests[before - 1][part]),
+            "the {part} changed"
+        );
+    }
+}
+
+/// T45. Stopped while the second cell of a turn runs: the run stops after that cell, and the turn
+/// the line opens carries it in its request; three requests, as the same turn without a stop.
+#[test]
+fn a_command_stopped_during_a_turn_rides_the_next_request_without_an_extra_one() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, _) = client.open_session();
+    let from = client.seen.len();
+    let _ = client.prompt(&session_id, "serve-wait");
+    let row = wait_server_row(&mut client, from);
+    wait_file(&client.path(TICKET52_SECOND_CELL));
+    stop_by_the_panel(&mut client, &session_id, row["id"].as_str().expect("an id"));
+    wait_requests(&model, 3);
+    client.drain(TICKET52_QUIET);
+    let requests = model.requests();
+    assert_eq!(
+        requests.len(),
+        3,
+        "the server's cell, the second cell, the answer: no extra request"
+    );
+    assert_eq!(
+        holding(&requests[2], &stopped_text(&row)),
+        1,
+        "the request after the second cell carries the stop: {:?}",
+        texts(&requests[2])
+    );
+}
+
+/// T46. A server started by an awaited `nohup … &` whose group runs on after its result: listed
+/// with its port, stopped by the panel (its port closes), and the next prompt carries the stop.
+#[test]
+fn an_awaited_command_whose_group_runs_on_is_listed_and_stopped() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, _) = client.open_session();
+    client.watch(&session_id, true);
+    let from = client.seen.len();
+    client.ask(&session_id, "detach");
+    let (_, row) = client.wait_server(from);
+    let port = ports(&row)[0];
+    stop_by_the_panel(&mut client, &session_id, row["id"].as_str().expect("an id"));
+    let deadline = Instant::now() + KERNEL_WAIT;
+    while TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        assert!(
+            Instant::now() < deadline,
+            "port {port} still open after the stop"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let before = model.requests().len();
+    client.ask(&session_id, "next");
+    let requests = model.requests();
+    assert_eq!(requests.len(), before + 1, "one request for `next`");
+    assert_next_carries(&requests[before], &stopped_text(&row));
+}
+
+/// T47. Stopped while the model writes the turn's final answer (sent `TICKET52_LATE` later): no
+/// extra request once the turn ends; the next prompt carries the stop.
+#[test]
+fn a_command_stopped_during_the_final_answer_wakes_nothing() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, _) = client.open_session();
+    let from = client.seen.len();
+    let asked = client.prompt(&session_id, "serve-late");
+    let row = wait_server_row(&mut client, from);
+    wait_requests(&model, 2);
+    stop_by_the_panel(&mut client, &session_id, row["id"].as_str().expect("an id"));
+    let answered = client.wait_response(asked);
+    assert_eq!(answered["result"]["stopReason"], "end_turn", "{answered}");
+    client.drain(TICKET52_QUIET);
+    assert_eq!(
+        model.requests().len(),
+        2,
+        "a stop during the final answer wakes the agent: {:?}",
+        model.requests().last().map(texts)
+    );
+    client.ask(&session_id, "next");
+    let requests = model.requests();
+    assert_eq!(requests.len(), 3, "one request for `next`");
+    assert_next_carries(&requests[2], &stopped_text(&row));
+}
+
+/// T48 (guard). An awaited `nohup sleep 2 & echo $!` that ends on its own: no notice and no request
+/// to the model; the next prompt carries neither `[bash-done]` nor `[command-stopped]`.
+#[test]
+fn an_awaited_command_that_ends_on_its_own_sends_nothing() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, _) = client.open_session();
+    client.ask(&session_id, "detach-short");
+    let before = model.requests().len();
+    assert_eq!(before, 2, "the cell's call and its answer");
+    client.drain(TICKET52_QUIET + Duration::from_secs(2));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "the end of the child woke the agent"
+    );
+    client.ask(&session_id, "next");
+    let requests = model.requests();
+    assert_eq!(requests.len(), before + 1, "one request for `next`");
+    for tag in ["[bash-done", "[command-stopped]"] {
+        assert_eq!(
+            holding(&requests[before], tag),
+            0,
+            "{tag}: {:?}",
+            texts(&requests[before])
+        );
+    }
 }
