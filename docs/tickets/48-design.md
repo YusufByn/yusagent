@@ -2315,7 +2315,7 @@ Dernière PR du ticket 48. Branche `ya-48-finitions`, depuis `main` à `bc7ee1ff
 
 ### 23.2 En-tête allégé
 
-- **Aujourd'hui** (`webview/Status.tsx:81-145`) : logo et nom, bascule Simple / Details, puis quatre icônes de 32 px : History, Providers, Settings, New conversation (Q2, §6). L'en-tête complet demande environ 390 px (§9) ; le panneau de la CI en fait 289.
+- **Aujourd'hui** (`webview/Status.tsx:81-145`) : logo et nom, bascule Simple / Details, puis quatre icônes de 32 px : History, Providers, Settings, New conversation (Q2, §8). L'en-tête complet demande environ 390 px (§10) ; le panneau de la CI en fait 289.
 - **Fréquence d'usage** : History et New conversation servent à chaque conversation ; Providers et Settings, une fois par réglage.
 - **Proposition** (à décider, Q-FI1) :
   - icônes gardées : **History** et **New conversation** ;
@@ -2353,7 +2353,7 @@ Dernière PR du ticket 48. Branche `ya-48-finitions`, depuis `main` à `bc7ee1ff
 
 ### 23.5 Couleurs de `ya-settings.css` et bouton « Latest »
 
-- **Aujourd'hui** : plus aucune valeur fixe (PR A, §7). Mais l'accent des réglages est la couleur du travail : `--ya-accent: var(--ya-work-text)` (`webview/ya-tokens.css:88`), soit `#9db8ff` en sombre et `#2b45ff` en clair (`:70-71`, `:118-119`). Elle colore :
+- **Aujourd'hui** : plus aucune valeur fixe (PR A, §9). Mais l'accent des réglages est la couleur du travail : `--ya-accent: var(--ya-work-text)` (`webview/ya-tokens.css:88`), soit `#9db8ff` en sombre et `#2b45ff` en clair (`:70-71`, `:118-119`). Elle colore :
   - les interrupteurs allumés (`ya-settings.css:384-391`) ;
   - le point « connecté » des badges, avec un halo (`:220-232`) ;
   - le texte d'état des lignes (`:196-198`) ;
@@ -2375,12 +2375,12 @@ Dernière PR du ticket 48. Branche `ya-48-finitions`, depuis `main` à `bc7ee1ff
 
 | Point | Origine | État |
 |---|---|---|
-| Menu de l'historique plus large que le chat | ticket 28, `28-reprise-historique.md:553` | Fait (PR A et B, §3) ; contrôle conforme (§9) |
+| Menu de l'historique plus large que le chat | ticket 28, `28-reprise-historique.md:553` | Fait (PR A et B, §3) ; contrôle conforme (§10) |
 | Titre d'une conversation illisible en panneau étroit | ticket 39, `39-message-pendant-un-tour.md:1090` | Fait (PR B, historique d'après `History.dc.html`) |
 | Tour arrêté sans trace au rejeu (« Worked·1 cell ») | ticket 39, `:1091` | Fait (PR E, §19) |
 | « The turn is over » pendant un réveil | ticket 39, `:1088` | **Ouvert**, hors périmètre : texte du pont (`crates/pa-daemon/src/acp/ya_turns/steer.rs`, `OVER`) |
 | Couleurs fixes de `ya-settings.css` | ticket 31, `31-skills-mcp-reglages.md:930` | Fait (PR A) ; l'accent reste à aligner (§23.5) |
-| « New skill » au style provisoire | ticket 31, `:601`, `:721` | Fait (PR A : bouton plein des maquettes, §8) |
+| « New skill » au style provisoire | ticket 31, `:601`, `:721` | Fait (PR A : bouton plein des maquettes, §9) |
 | « connected » pour un serveur stdio jamais lancé | ticket 31, `:600` | **Ouvert**, libellé : veut dire « utilisable ». Proposition : « ready » (un mot, sans toucher au pont). À décider (Q-FI5) |
 | Jeton MCP (`_yus/mcp/set_token`) sans écran ; serveur HTTP sans identifiant non annoncé | ticket 31, `:597`, `:599` | **Ouvert**, hors design : ticket du login (C4) |
 | Origine perdue d'un prompt du TUI après une annonce | ticket 31, `:598` | **Ouvert**, hors design : pont |
