@@ -294,8 +294,19 @@ function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen
       selection.addRange(range);
     }
   }
-  // Ticket 48 (finitions §23.4) : comme la commande Copier de VS Code, qui appelle `execCommand("copy")` dans la page.
-  if (copy) executed = document.execCommand("copy");
+  // Ticket 48 (finitions §23.4) : une copie, l'événement `copy` de la page avec son presse-papiers (`DataTransfer`).
+  // `execCommand("copy")` est refusé sans geste de l'utilisateur (run 49519740502) : le vrai presse-papiers ne
+  // se remplit pas depuis la sonde. Ce que la page écrit dans l'événement est ce que le navigateur y copierait.
+  if (copy) {
+    const selection = window.getSelection();
+    const start = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).startContainer : null;
+    const target = start instanceof Element ? start : (start?.parentElement ?? document.body);
+    const event = new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    // Sans gestionnaire de la page, le navigateur copierait le texte de la sélection : celui de `toString()`.
+    if (!event.defaultPrevented && copied) copied.text = selection?.toString() ?? "";
+    executed = true;
+  }
   // Ticket 48 (PR B, contrôle de Yusuf) : un panneau étroit, sans redimensionner la vue.
   if (width !== undefined) document.body.style.maxWidth = width === null ? "" : `${width}px`;
   // Ticket 48 : comme un texte qui utilise ces polices ; leur état se lit ensuite dans `Probe.fonts`.

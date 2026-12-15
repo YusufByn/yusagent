@@ -571,7 +571,7 @@ const tests: [string, () => Promise<void>][] = [
         await probeInput({ keys: ["Escape"] });
         await probeInput({ keys: ["Escape"] });
       }
-      await userClicks("Providers");
+      await fromHeader("Providers");
       try {
         const marks = await look({ selector: ".ya-settings .badge .logo", style: ["color"] }, 4);
         for (const mark of marks) assert.equal(mark.content, "", "pas d'initiale dans Providers");
@@ -652,7 +652,8 @@ const tests: [string, () => Promise<void>][] = [
       setScenario(control, { models: "catalogue" });
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
-      await userClicks("Settings", "General", "Summary model");
+      await fromHeader("Settings");
+      await userClicks("General", "Summary model");
       try {
         await menuShows(".setting-models", ["Same as the chat model", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-6.2 Sol"], "favoris de Settings");
         await look({ selector: ".setting-models .model-all", text: "All models…" });
@@ -687,7 +688,7 @@ const tests: [string, () => Promise<void>][] = [
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
-      await userClicks("Providers");
+      await fromHeader("Providers");
       await shows("Capture", "écran Providers par le bouton");
       await userClicks("Back");
     },
@@ -695,7 +696,7 @@ const tests: [string, () => Promise<void>][] = [
   [
     "Providers (ticket 40, X5, test 11) : pas d'écran Local ; lignes Anthropic par clé et Claude par abonnement (décision 5 annulée)",
     async () => {
-      await userClicks("Providers");
+      await fromHeader("Providers");
       const screen = await shows("ChatGPT Plus/Pro", "écran Providers");
       assert.ok(screen.includes("Anthropic"), "ligne Anthropic par clé");
       assert.ok(screen.includes("Anthropic (Claude Pro/Max)"), "ligne Claude par abonnement");
@@ -708,7 +709,7 @@ const tests: [string, () => Promise<void>][] = [
     "login (ticket 40, X5, test 10) : écran SignIn, « Open » envoie login_open, Cancel envoie login_cancel",
     async () => {
       const sent = (method: string) => received(control, lastPid()).filter((frame) => frame.method === method);
-      await userClicks("Providers");
+      await fromHeader("Providers");
       await shows("ChatGPT Plus/Pro", "écran Providers");
       await userClicks("ChatGPT Plus/Pro");
       await shows("Sign in with your browser", "écran SignIn");
@@ -724,7 +725,7 @@ const tests: [string, () => Promise<void>][] = [
   [
     "écran Providers stylé (ticket 40, X5) : initiale du badge à part du nom, nom et statut sur deux lignes ; SignIn avec son indicateur d'attente",
     async () => {
-      await userClicks("Providers");
+      await fromHeader("Providers");
       try {
         const screen = await shows("ChatGPT Plus/Pro", "écran Providers");
         const lines = screen.split("\n").map((line) => line.trim());
@@ -798,7 +799,8 @@ const tests: [string, () => Promise<void>][] = [
       await sleep(300);
       assert.deepEqual(screenFrames(), [], "rien lu avant l'ouverture de l'écran (E7)");
       // L'onglet ouvert, sans dépendre de celui où un test précédent a laissé l'écran.
-      await userClicks("Settings", "General");
+      await fromHeader("Settings");
+      await userClicks("General");
       const general = await shows("Compaction", "onglet General");
       for (const label of ["General", "MCP", "Skills", "Retries", "Switching providers", "Usage limits"]) {
         assert.ok(general.includes(label), `${label} affiché`);
@@ -823,7 +825,8 @@ const tests: [string, () => Promise<void>][] = [
     "catalogue MCP (ticket 40, X5, test 13) : Marketplace visible, Add ouvre le formulaire de jeton, _yus/mcp/set_token part",
     async () => {
       // L'onglet MCP directement : l'écran rouvre le dernier onglet ouvert.
-      await userClicks("Settings", "MCP");
+      await fromHeader("Settings");
+      await userClicks("MCP");
       try {
         const mcp = await shows("Marketplace", "catalogue");
         assert.ok(mcp.includes("Linear") && mcp.includes("Zoom"), "services du catalogue");
@@ -848,7 +851,8 @@ const tests: [string, () => Promise<void>][] = [
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
       // L'onglet ouvert est gardé par l'app (le cas précédent finit sur MCP) : General, par un clic.
-      await userClicks("Settings", "General");
+      await fromHeader("Settings");
+      await userClicks("General");
       try {
         const general = await shows("Compaction", "onglet General");
         // Le texte affiché (`innerText`) suit la mise en page : libellé et description sur deux lignes.
@@ -891,7 +895,8 @@ const tests: [string, () => Promise<void>][] = [
       const text = await shows(added, "ligne de l'ajout");
       assert.ok(text.indexOf(added) < text.indexOf("x3 un"), "au-dessus du message");
       assert.deepEqual(noticesOf((await state()).chat.entries.at(-1)), [added]);
-      await userClicks("Settings", "Skills", "Use demo-e2e");
+      await fromHeader("Settings");
+      await userClicks("Skills", "Use demo-e2e");
       await waitFor(
         () => received(control, lastPid()).some((frame) => frame.method === "_yus/skills/set" && (frame.params as { enabled?: boolean }).enabled === false),
         "_yus/skills/set reçu",
@@ -1227,7 +1232,7 @@ const tests: [string, () => Promise<void>][] = [
           const expected = STATE_COLORS[theme];
           const [body] = await look({ selector: "body", colors: Object.keys(expected) });
           assert.deepEqual(body.colors, expected, `${theme} : couleurs d'état`);
-          await userClicks("Settings");
+          await fromHeader("Settings");
           try {
             await assertThemeColors(".ya-settings", `${theme}, réglages`);
           } finally {
@@ -1260,7 +1265,8 @@ const tests: [string, () => Promise<void>][] = [
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
-      await userClicks("Settings", "Skills");
+      await fromHeader("Settings");
+      await userClicks("Skills");
       try {
         const [button] = await look({
           selector: ".ya-settings button",
@@ -2938,18 +2944,14 @@ const tests: [string, () => Promise<void>][] = [
         const step = ".ya-steps.is-details .ya-step:last-of-type";
         assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
         await look({ selector: `${step} .ya-step-code pre` });
-        // La copie de la page, celle de la commande Copier de VS Code dans une webview (`execCommand("copy")`).
-        // Run rouge 49518887489 : par `editor.action.clipboardCopyAction`, le presse-papiers restait vide sous
-        // xvfb (hypothèse non vérifiée : la vue n'y a pas le focus, la commande ne passe pas par la page).
+        // La copie : l'événement `copy` de la page, avec son presse-papiers. Le vrai presse-papiers ne se remplit
+        // pas depuis le test : la commande Copier de VS Code le laissait vide (run 49518887489), et
+        // `execCommand("copy")` est refusé sans geste de l'utilisateur (run 49519740502). Ce que la page écrit
+        // dans l'événement est ce que le navigateur copie ; le collage réel, au contrôle manuel.
         const copy = async (from: string, to?: string) => {
-          await vscode.env.clipboard.writeText("(rien)");
           const done = await probeInput({ select: { from, to }, copy: true });
-          assert.equal(done?.executed, true, `execCommand("copy") a copié la sélection de ${from}`);
-          const text = await waitFor(async () => {
-            const read = await vscode.env.clipboard.readText();
-            return read !== "(rien)" ? read : undefined;
-          }, `presse-papiers rempli par la copie de ${from}`, 5000);
-          return { text, page: (await probe())?.copied ?? null };
+          assert.ok(done?.executed && done.copied, `copie jouée sur la sélection de ${from}`);
+          return { text: done.copied.text, page: done.copied };
         };
         const code = await copy(`${step} .ya-step-code pre`);
         assert.equal(code.text, CODE, "le code : le texte brut, ligne après ligne");
@@ -2986,8 +2988,9 @@ const tests: [string, () => Promise<void>][] = [
             await userClicks("General");
             const [knob] = await look({ selector: ".ya-settings .switch.is-on .switch-knob", style: ["background-color"], colors: ["--ya-ink", "--ya-work-text"] });
             assert.equal(knob.style["background-color"], knob.colors["--ya-ink"], `${theme} : interrupteur allumé, pouce à l'encre`);
+            // Écart au §23.5, signalé : la piste allumée est l'encre à 30 % ; --ya-tint-strong est déjà celle de l'interrupteur éteint.
             const [track] = await look({ selector: ".ya-settings .switch.is-on", style: ["background-color"], colors: ["--ya-tint-strong"] });
-            assert.equal(track.style["background-color"], track.colors["--ya-tint-strong"], `${theme} : interrupteur allumé, piste --ya-tint-strong`);
+            assert.notEqual(track.style["background-color"], track.colors["--ya-tint-strong"], `${theme} : interrupteur allumé, piste autre que celle de l'éteint`);
             await userClicks("MCP");
             const [zoom] = await look({ selector: ".ya-settings .row", text: "Zoom" });
             assert.ok(/\bReady\b/.test(zoom.content) && !/Connected/.test(zoom.content), `${theme} : « Ready » pour un service utilisable : ${zoom.content}`);
