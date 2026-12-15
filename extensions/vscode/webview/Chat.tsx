@@ -261,16 +261,19 @@ const TurnView = memo(function TurnView({
           {text}
         </p>
       ))}
+      {/* yusAgent (ticket 48, finitions §23.1) : la bulle et son bouton de retour en arrière, qui ne paraît qu'au survol de l'ensemble ou au clavier. */}
       {turn.prompt && (
-        <UserMessage
-          text={turn.prompt.text}
-          images={turn.prompt.images}
-          onEdit={editable ? () => edit(turn.id) : undefined}
-        />
+        <div className="ya-prompt">
+          <UserMessage
+            text={turn.prompt.text}
+            images={turn.prompt.images}
+            onEdit={editable ? () => edit(turn.id) : undefined}
+          />
+          {/* yusAgent (ticket 43, PR 3b) : « revenir à ce message », puis son panneau, sous le message. */}
+          {turn.restore && <RestorePanel id={turn.id} preview={turn.restore} busy={!restorable} />}
+          {restorable && !turn.restore && <RestoreButton id={turn.id} />}
+        </div>
       )}
-      {/* yusAgent (ticket 43, PR 3b) : « revenir à ce message », puis son panneau, sous le message. */}
-      {turn.prompt && turn.restore && <RestorePanel id={turn.id} preview={turn.restore} busy={!restorable} />}
-      {turn.prompt && restorable && !turn.restore && <RestoreButton id={turn.id} />}
       {!turn.prompt && turn.wake && <p className="turn-wake">The agent went on by itself: {WAKES[turn.wake]}.</p>}
       {/* yusAgent (ticket 48, PR C3) : en Details, la même ligne en variante A, le code pour titre (`ya-details.tsx`). */}
       {simple ? (

@@ -2292,3 +2292,143 @@ Préfixe : aucun impact, confirmé. Pas de changement du pont, ni du prompt syst
    - « Input: text, image » n'est plus à l'écran : c'est l'infobulle, l'attribut natif `title`, faute de rendu pour `data-tip` dans la page, et un texte réservé aux lecteurs d'écran (`.ya-sr-only`).
 
 **Rappel de Yusuf** : toute relance d'un job demande son accord, même pour une panne de runner (relance de `secret guard (macos-15)`, run 49372230425). Cette relance attendait encore un runner quand le push du test rouge l'a annulée.
+
+**Contrôle de Yusuf du 15/12** (.vsix 49378943509, commit `b10a877fd`) : conforme. Glyphe sur chaque ligne et dans les en-têtes, modalités grises sans « Input » visible (infobulle), étoile dans « All models… », recherche dans tout le catalogue, sélecteur de Settings, thème clair.
+- **Preuve du rouge des modalités : par ce contrôle manuel** (décision de Yusuf du 15/12). Le run rouge du commit `6579e8cbb` s'est arrêté à sa première assertion (glyphe des lignes) : les assertions des modalités n'y ont pas tourné.
+- CI : `secret guard (macos-15)` sans runner sur `b10a877fd` (run 49378943430, job 151971985691, 0 étape, annulé après 15 min). Relance unique autorisée par Yusuf, notée dans la PR : verte. 17 checks requis verts, PR #112 fusionnée (`bc7ee1ffd`).
+- Build macOS de `main` relancé : run 49506403711, vert, binaire `0.10.2-continuous.bc7ee1ffd…` (`install-bin.sh 49506403711 bc7ee1ffd7fe75efe825ebe000c04a526874273e`).
+
+## 23. PR « finitions » : constat et plan (15/12, sans code)
+
+Dernière PR du ticket 48. Branche `ya-48-finitions`, depuis `main` à `bc7ee1ffd`.
+
+### 23.1 Retour en arrière sous la bulle : visible au survol
+
+- **Aujourd'hui** : le bouton (horloge, `IconHistory`) est toujours affiché sous chaque message de l'utilisateur qui peut être repris (`webview/ya-restore.tsx:11-25`, posé par `webview/Chat.tsx:273`). Sa ligne `.ya-restore-row` n'a aucune règle de survol (`webview/ya-restore.css:2-6`).
+- Le bouton est un frère de la bulle, pas son enfant (`Chat.tsx:264-273`). Une règle sur `.user-message:hover` seule le cacherait dès que le pointeur quitte la bulle pour aller vers lui.
+- **Plan** :
+  - un conteneur `.ya-prompt` autour de la bulle et de la ligne du bouton ;
+  - la ligne à `opacity: 0` au repos ; visible sur `.ya-prompt:hover` et `.ya-prompt:focus-within`. L'opacité, pas `display` ni `visibility` : le bouton reste dans l'ordre de tabulation, et Tab le fait paraître ;
+  - `@media (hover: none)` : toujours visible (écran sans survol) ;
+  - le panneau ouvert (`RestorePanel`) reste affiché, comme aujourd'hui.
+- **Test rouge (e2e)** : au repos, opacité calculée 0 et bouton toujours atteignable au clavier ; après `focus()`, opacité 1. Le survol à la souris ne se déclenche pas depuis la sonde : la règle `:hover` est vérifiée dans la feuille (CSSOM), le geste lui-même au contrôle manuel.
+
+### 23.2 En-tête allégé
+
+- **Aujourd'hui** (`webview/Status.tsx:81-145`) : logo et nom, bascule Simple / Details, puis quatre icônes de 32 px : History, Providers, Settings, New conversation (Q2, §8). L'en-tête complet demande environ 390 px (§10) ; le panneau de la CI en fait 289.
+- **Fréquence d'usage** : History et New conversation servent à chaque conversation ; Providers et Settings, une fois par réglage.
+- **Proposition** (à décider, Q-FI1) :
+  - icônes gardées : **History** et **New conversation** ;
+  - un menu « … » (`IconMore`, même style que le menu de l'historique, touches ↑ ↓ ⏎ esc) : **Providers**, **Settings** ;
+  - chaque entrée garde son état actuel : masquée si le pont ne sert pas la méthode (`features.providers`, `features.settings`), grisée tant que l'agent n'est pas prêt ;
+  - le « … » disparaît si ses deux entrées sont masquées.
+  - Gain : deux icônes de 32 px, soit environ 70 px avec les écarts (estimation d'après les largeurs du CSS, non mesurée).
+- **Test rouge (e2e)** : l'en-tête a trois boutons (History, « … », New conversation) ; le « … » ouvre Providers et Settings, qui ouvrent leurs écrans ; Échap referme et rend le focus au « … ».
+
+### 23.3 « 0 steps » pour un tour sans étape
+
+- **Cause** : `stepsLine` (`extensions/vscode/src/ya/turn-state.ts:76-82`) écrit toujours « N steps », même pour 0. Done, Stopped et Failed sans erreur la reprennent (`:100-106`). `StateBlock` affiche la ligne sans condition (`webview/ya-state.tsx:72`).
+- **Plan** : `stepsLine` rend une chaîne vide pour 0 étape et 0 fichier ; `StateBlock` n'écrit pas de `p.ya-state-detail` vide.
+- **Test rouge (unitaire)** : un tour terminé sans étape donne `detail === ""` ; Stopped et Failed sans erreur aussi. Un tour d'une étape garde « 1 step ».
+
+### 23.4 Copie depuis le bloc Code de Details (§16.1)
+
+- **Aucun gestionnaire de copie dans la page** (recherche de `copy`, `clipboardData`, `user-select` dans `webview/`) : le texte copié est celui que Chromium tire de la sélection, d'après la mise en page.
+- **Mesure, hors de VS Code** : la feuille du build (`dist/webview/main.css`) chargée dans Chrome sans tête, sur un DOM qui reprend le rendu de `ya-details.tsx:113-155`. Texte de la sélection (`Selection.toString()`, même algorithme que la copie en texte brut dans Chromium) :
+
+| Sélection | Texte obtenu |
+|---|---|
+| le `pre` du code coloré seul | juste : les lignes, sans coupure en plus |
+| le bloc Code entier | le code, puis l'impression, puis « ↗ » (le bouton « Open the code ») |
+| la ligne de l'étape (`.ya-step-row`, `display: flex`) | « ✓ », le code, la durée et « Output », **chacun sur sa ligne** |
+| le diff en ligne (`.ya-diff-line`, `display: flex`) | le signe sur une ligne, le texte sur la suivante |
+
+  Commande : page et script jetables dans le scratchpad de Claude Code (`copy-repro/index2.html`), `Google Chrome --headless=new --dump-dom`.
+- **Ce qui est établi** : tout enfant d'un conteneur `flex` est un bloc pour la copie, d'où une ligne par élément dans la ligne d'une étape et dans le diff. La trace copiée arrive donc morcelée. Le bouton du bloc Code entre aussi dans la copie.
+- **Ce qui ne l'est pas** : le `pre` du code seul se copie juste en texte brut dans Chrome. Le défaut vu sur le code vient donc soit de VS Code (copie par sa commande, autre chemin), soit du texte HTML de la copie, que lisent les applications riches (une ligne de `pre` en `pre-wrap` peut y devenir un paragraphe). La question Q-FI2 tranche entre les deux.
+- **Plan** :
+  1. **Test rouge (e2e, dans VS Code)** : sélectionner le contenu du bloc Code d'une étape, copier par la commande de VS Code, lire `vscode.env.clipboard.readText()` côté hôte. Attendu : exactement `tool.input`. Même test pour une sélection de deux étapes : une ligne par étape, sans coupure entre l'icône, le code et la durée.
+  2. **Correctif** : un gestionnaire `copy` sur la trace qui écrit le texte brut seul (`text/plain`) : le texte des `pre` tel quel, une ligne par étape et par ligne de diff, sans le texte des boutons (`aria-hidden` et `.ya-step-tab` retirés). Pas de `text/html`, ce qui supprime aussi le découpage des applications riches.
+  - Le bloc Output et l'impression, qui se copient bien, ne changent pas.
+
+### 23.5 Couleurs de `ya-settings.css` et bouton « Latest »
+
+- **Aujourd'hui** : plus aucune valeur fixe (PR A, §9). Mais l'accent des réglages est la couleur du travail : `--ya-accent: var(--ya-work-text)` (`webview/ya-tokens.css:88`), soit `#9db8ff` en sombre et `#2b45ff` en clair (`:70-71`, `:118-119`). Elle colore :
+  - les interrupteurs allumés (`ya-settings.css:384-391`) ;
+  - le point « connecté » des badges, avec un halo (`:220-232`) ;
+  - le texte d'état des lignes (`:196-198`) ;
+  - le contour de focus de plusieurs champs (`:150`, `:399`, `:548`, `:615`, `ya-providers.css:197`) ;
+  - le curseur des champs (`:251`) et la bordure du code d'appareil (`ya-providers.css:145`).
+- Dans les maquettes, les couleurs d'état ne servent qu'aux états du tour ; les commandes sont neutres (encre, verre), et il n'y a pas de halo hors de la lueur d'état.
+- **« Latest »** (`webview/styles.css:446-466`) : rond de 32 px sur `--ya-raised-2`, survol en accent (donc bleu travail). Les maquettes n'ont pas ce bouton ; il flotte au-dessus de la saisie, qui est en verre (`ya-screen.css:317-318`).
+- **Proposition** (Q-FI3, Q-FI4) :
+  - interrupteur allumé : pouce `--ya-ink`, piste `--ya-tint-strong` ;
+  - point « connecté » : `--ya-done`, sans halo ;
+  - texte d'état : `--ya-muted` (« connected »), `--ya-error-text` pour une erreur, qui garde sa couleur ;
+  - focus : `--ya-focus` (le contour du thème), partout ;
+  - curseur : celui du thème ; code d'appareil : `--ya-line-strong` ;
+  - « Latest » en verre comme la saisie (`--ya-glass`, `--ya-glass-shadow`, flou), icône `--ya-text`, survol `--ya-tint-strong` au lieu de l'accent.
+  - Vu en passant, hors de la liste : le panneau de retour en arrière (`ya-restore.css:8-14`) garde une bordure `--vscode-panel-border` et des coins de 6 px. Je propose `--ya-line` et 10 px, comme les blocs de Details.
+- **Test rouge (e2e)** : couleurs calculées en sombre et en clair (interrupteur, point, focus, fond de « Latest »), aucune égale à `--ya-work-text`.
+
+### 23.6 Points renvoyés par les tickets 24, 28, 31, 32 et 39
+
+| Point | Origine | État |
+|---|---|---|
+| Menu de l'historique plus large que le chat | ticket 28, `28-reprise-historique.md:553` | Fait (PR A et B, §3) ; contrôle conforme (§10) |
+| Titre d'une conversation illisible en panneau étroit | ticket 39, `39-message-pendant-un-tour.md:1090` | Fait (PR B, historique d'après `History.dc.html`) |
+| Tour arrêté sans trace au rejeu (« Worked·1 cell ») | ticket 39, `:1091` | Fait (PR E, §19) |
+| « The turn is over » pendant un réveil | ticket 39, `:1088` | **Ouvert**, hors périmètre : texte du pont (`crates/pa-daemon/src/acp/ya_turns/steer.rs`, `OVER`) |
+| Couleurs fixes de `ya-settings.css` | ticket 31, `31-skills-mcp-reglages.md:930` | Fait (PR A) ; l'accent reste à aligner (§23.5) |
+| « New skill » au style provisoire | ticket 31, `:601`, `:721` | Fait (PR A : bouton plein des maquettes, §9) |
+| « connected » pour un serveur stdio jamais lancé | ticket 31, `:600` | **Ouvert**, libellé : veut dire « utilisable ». Proposition : « ready » (un mot, sans toucher au pont). À décider (Q-FI5) |
+| Jeton MCP (`_yus/mcp/set_token`) sans écran ; serveur HTTP sans identifiant non annoncé | ticket 31, `:597`, `:599` | **Ouvert**, hors design : ticket du login (C4) |
+| Origine perdue d'un prompt du TUI après une annonce | ticket 31, `:598` | **Ouvert**, hors design : pont |
+| Onglet Instructions d'Unharnessed | ticket 32, `32-identite-yusagent.md:218-221` | Clos : ne revient pas (il toucherait au préfixe, §3) |
+| Raisonnement visible, interrupteur `reasoningSummary` | ticket 24, `24-ya10-extension-minimal.md:134` | Fait en partie (réflexion visible, §21). Interrupteur par session pour openai-codex : proposé pour cette PR au §21 (Q-R1), non demandé dans la liste ; **ouvert** |
+| Terminal, Windows/WSL, Zed, clés dans `SecretStorage`, `.vsix` par plateforme | ticket 24, `:144-149`, `:640` | **Ouverts**, hors design (YA-16 et suivants) |
+| Sens du ✓ du panneau du kernel | ticket 47, cité au §3 | **Ouvert** : à revoir à l'écran, le panneau étant restylé. Je propose de le joindre au contrôle de cette PR |
+
+### 23.7 Préfixe
+
+Aucun impact attendu : seule la webview change (CSS, `Status.tsx`, `Chat.tsx`, `ya-state.tsx`, `turn-state.ts`, `ya-details.tsx`). Rien dans le pont, le prompt système, les définitions de tools ni les requêtes au modèle. Aucun fichier upstream.
+
+### 23.8 Questions
+
+- **Q-FI1, en-tête** : History et New conversation en icônes, Providers et Settings dans un « … » ? Ou une autre répartition.
+- **Q-FI2, copie** : où colles-tu le code copié quand il arrive en un bloc par ligne (éditeur de VS Code, saisie de yusAgent, autre application) ? Le test rouge du §23.4 le mesure dans VS Code de toute façon.
+- **Q-FI3, réglages** : accent neutre (encre), point « connecté » vert sans halo, focus du thème ?
+- **Q-FI4, « Latest »** : en verre comme la saisie ?
+- **Q-FI5** : « connected » remplacé par « ready » pour un service utilisable mais pas joint ? Ou laissé.
+
+
+### 23.9 Décisions de Yusuf (15/12) et code
+
+**Réponses** : Q-FI1 oui ; Q-FI2 collé dans le chat de claude.ai, qui lit la version HTML (seconde hypothèse du §23.4) : texte brut seul, sans le bouton, test e2e rouge qui lit le presse-papiers ; Q-FI3 oui, panneau de retour en arrière aligné aussi ; Q-FI4 oui ; Q-FI5 « Ready » ; le ✓ du panneau du kernel (ticket 47) au contrôle de Yusuf.
+
+**Tests rouges** (commit `43da6ce64`, PR #113) :
+- unitaires : 8 sur 180 en échec, chacun sur son assertion (`plainText`, bouchon ; `stepsLine` donnait « 0 steps ») ;
+- e2e, run 49518887489 : 83 sur 89. Cinq rouges sur leur assertion (« Latest » : `background-image` ; en-tête : « trois boutons » et `aria-label="More"` absent ; retour en arrière : `.ya-prompt .ya-restore-row` absent ; réglages : « pouce à l'encre »). La copie, rouge pour une autre raison : presse-papiers vide après la commande Copier de VS Code.
+- **Écart, signalé : le test de copie ne lit pas le vrai presse-papiers.** Deux essais :
+  - par la commande Copier de VS Code (`editor.action.clipboardCopyAction`, la vue ayant reçu le focus) : presse-papiers inchangé (run 49518887489) ;
+  - par `document.execCommand("copy")` dans la page, l'appel que fait cette commande dans une webview : refusé, `false` (run 49519740502, commit `29b614a9f`). Chromium refuse d'écrire dans le presse-papiers sans geste de l'utilisateur ; chez l'utilisateur, la touche Cmd+C dans la page en donne un.
+  - Le test joue donc l'événement `copy` de la page avec son propre presse-papiers (`DataTransfer`) et lit ce que la page y écrit : types et texte, ce que le navigateur copie. Sans gestionnaire, le texte de la sélection (`toString()`). Run 49520649531 (commit `7c026ab77`) : rouge, mais sur le sélecteur du test (`.ya-step-code pre` prenait aussi le `pre` de l'impression) ; corrigé (`> pre:first-child`), rouge repris au commit `4ca93901e` (run 49521367852 : `types: []`, copie non empêchée, sur l'assertion « texte brut seul »). Dans ce run, les six tests e2e sont rouges, chacun sur son assertion. Le collage réel (chat de claude.ai) reste au contrôle manuel.
+  - Piste pour lire le vrai presse-papiers en CI : une vraie frappe Ctrl+C sous xvfb (`xdotool`), qui demande de changer `ya-extension.yml`. Non fait, à décider.
+
+**Code** :
+- §23.1 : `.ya-prompt` autour de la bulle et de son bouton (`webview/Chat.tsx`) ; `ya-restore.css` : opacité 0 au repos, 1 au survol de `.ya-prompt` et quand le focus y est, toujours 1 sans survol (`hover: none`). Le panneau aux couleurs des blocs de Details (bordure `--ya-line`, coins de 10 px, fond `--ya-well`), titres en `--ya-muted`, alerte en `--ya-wait-text`, chemins en mono.
+- §23.2 : `webview/ya-more.tsx` (nouveau, menu « … » d'après celui de l'historique : `Popover`, ↑ ↓, focus sur la première entrée, rendu à « … » à Échap), `IconMore`, `Status.tsx`. Chaque entrée garde son état (masquée sans la méthode du pont, grisée tant que l'agent n'est pas prêt) ; « … » disparaît si les deux le sont.
+- §23.3 : `stepsLine` vide sans étape ni fichier ; `StateBlock` n'écrit pas de ligne vide.
+- §23.4 : `src/ya/copy-text.ts` (`plainText`, sur le DOM cloné de la sélection) et `webview/ya-copy.ts` (gestionnaire `copy` du document). Une sélection dans la trace (`.ya-steps`, Simple ou Details) donne le texte brut seul : texte des `pre` tel quel, une ligne par bloc, rien des boutons ni de ce qui est `aria-hidden`. Vérifié aussi dans Chrome sans tête sur le DOM de la mesure du §23.4.
+- §23.5 : réglages sans la couleur du travail (`ya-settings.css`, `ya-providers.css`) : focus `--ya-focus`, état d'une ligne `--ya-muted`, point « connecté » `--ya-done` sans halo, curseur du thème. « Latest » dans la règle du verre de la saisie (`ya-screen.css`), survol teinté.
+- Q-FI5 : `SettingsMcp.tsx`, « Ready » pour tout service utilisable.
+
+**Écarts au plan, signalés** :
+- **Piste de l'interrupteur allumé** : l'encre à 30 %, pas `--ya-tint-strong`, qui est déjà la piste de l'interrupteur éteint (le test du ticket 31 exige deux fonds différents). Le test e2e des finitions vérifie une piste différente de celle de l'éteint, et le pouce à l'encre.
+- **Constat corrigé** : `ya-providers.css:145` est la bordure de l'indicateur d'attente des réglages, pas celle du code d'appareil. Passée en `--ya-muted`.
+- **« Ready » partout** : le pont ne dit jamais si un serveur a été lancé (`connected` = utilisable, `crates/pa-daemon/src/acp/ya_resources.rs:429-450`). Un service du catalogue avec identifiant enregistré (jeton, OAuth) affiche donc aussi « Ready », au lieu de « Connected ». Un serveur déclaré sans identifiant affichait déjà « Ready ».
+- **Copie d'un diff** : le moins de l'écran (U+2212) se copie en « - », une ligne de contexte avec son espace en tête (`data-copy`), comme un diff unifié.
+- **Portée de la copie** : seule une sélection tout entière dans la trace est réécrite. Une sélection qui en sort (bulle, réponse) garde la copie du navigateur.
+- **Tests existants** : les clics sur Providers et Settings passent par « … » (`fromHeader` dans `test/e2e/suite.ts`, `suite-real.ts`).
+
+Préfixe : aucun impact. Webview seulement ; pas de changement du pont, du prompt système ni des définitions de tools ; aucun fichier upstream.

@@ -333,6 +333,17 @@ export function IconArrowDown(props: IconProps) {
 }
 
 /** A clock whose rim turns back, arrowhead at the gap: the conversations before. */
+/** yusAgent (ticket 48, finitions §23.2) : « … », le menu de l'en-tête. */
+export function IconMore(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="6" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
 export function IconHistory(props: IconProps) {
   return (
     <Icon {...props}>

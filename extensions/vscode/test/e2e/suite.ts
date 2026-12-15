@@ -169,6 +169,15 @@ async function menuShows(within: string, expected: string[], what: string): Prom
     assert.deepEqual(await names(), expected, what);
   }
 }
+/**
+ * Ticket 48 (finitions §23.2) : un écran de l'en-tête (Providers, Settings) par le menu « … », ou par son
+ * icône tant que le menu n'existe pas.
+ */
+async function fromHeader(label: "Providers" | "Settings"): Promise<void> {
+  const more = await lookNow({ selector: '.topbar button[aria-label="More"]' });
+  if (more.length > 0) await userClicks("More");
+  await userClicks(label);
+}
 /** Le thème de couleurs de VS Code, appliqué à la webview (classe de `body`). */
 async function colorTheme(name: string, bodyClass: string): Promise<void> {
   await vscode.workspace.getConfiguration("workbench").update("colorTheme", name, vscode.ConfigurationTarget.Global);
@@ -562,7 +571,7 @@ const tests: [string, () => Promise<void>][] = [
         await probeInput({ keys: ["Escape"] });
         await probeInput({ keys: ["Escape"] });
       }
-      await userClicks("Providers");
+      await fromHeader("Providers");
       try {
         const marks = await look({ selector: ".ya-settings .badge .logo", style: ["color"] }, 4);
         for (const mark of marks) assert.equal(mark.content, "", "pas d'initiale dans Providers");
@@ -643,7 +652,8 @@ const tests: [string, () => Promise<void>][] = [
       setScenario(control, { models: "catalogue" });
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
-      await userClicks("Settings", "General", "Summary model");
+      await fromHeader("Settings");
+      await userClicks("General", "Summary model");
       try {
         await menuShows(".setting-models", ["Same as the chat model", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-6.2 Sol"], "favoris de Settings");
         await look({ selector: ".setting-models .model-all", text: "All models…" });
@@ -678,7 +688,7 @@ const tests: [string, () => Promise<void>][] = [
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
-      await userClicks("Providers");
+      await fromHeader("Providers");
       await shows("Capture", "écran Providers par le bouton");
       await userClicks("Back");
     },
@@ -686,7 +696,7 @@ const tests: [string, () => Promise<void>][] = [
   [
     "Providers (ticket 40, X5, test 11) : pas d'écran Local ; lignes Anthropic par clé et Claude par abonnement (décision 5 annulée)",
     async () => {
-      await userClicks("Providers");
+      await fromHeader("Providers");
       const screen = await shows("ChatGPT Plus/Pro", "écran Providers");
       assert.ok(screen.includes("Anthropic"), "ligne Anthropic par clé");
       assert.ok(screen.includes("Anthropic (Claude Pro/Max)"), "ligne Claude par abonnement");
@@ -699,7 +709,7 @@ const tests: [string, () => Promise<void>][] = [
     "login (ticket 40, X5, test 10) : écran SignIn, « Open » envoie login_open, Cancel envoie login_cancel",
     async () => {
       const sent = (method: string) => received(control, lastPid()).filter((frame) => frame.method === method);
-      await userClicks("Providers");
+      await fromHeader("Providers");
       await shows("ChatGPT Plus/Pro", "écran Providers");
       await userClicks("ChatGPT Plus/Pro");
       await shows("Sign in with your browser", "écran SignIn");
@@ -715,7 +725,7 @@ const tests: [string, () => Promise<void>][] = [
   [
     "écran Providers stylé (ticket 40, X5) : initiale du badge à part du nom, nom et statut sur deux lignes ; SignIn avec son indicateur d'attente",
     async () => {
-      await userClicks("Providers");
+      await fromHeader("Providers");
       try {
         const screen = await shows("ChatGPT Plus/Pro", "écran Providers");
         const lines = screen.split("\n").map((line) => line.trim());
@@ -789,7 +799,8 @@ const tests: [string, () => Promise<void>][] = [
       await sleep(300);
       assert.deepEqual(screenFrames(), [], "rien lu avant l'ouverture de l'écran (E7)");
       // L'onglet ouvert, sans dépendre de celui où un test précédent a laissé l'écran.
-      await userClicks("Settings", "General");
+      await fromHeader("Settings");
+      await userClicks("General");
       const general = await shows("Compaction", "onglet General");
       for (const label of ["General", "MCP", "Skills", "Retries", "Switching providers", "Usage limits"]) {
         assert.ok(general.includes(label), `${label} affiché`);
@@ -814,7 +825,8 @@ const tests: [string, () => Promise<void>][] = [
     "catalogue MCP (ticket 40, X5, test 13) : Marketplace visible, Add ouvre le formulaire de jeton, _yus/mcp/set_token part",
     async () => {
       // L'onglet MCP directement : l'écran rouvre le dernier onglet ouvert.
-      await userClicks("Settings", "MCP");
+      await fromHeader("Settings");
+      await userClicks("MCP");
       try {
         const mcp = await shows("Marketplace", "catalogue");
         assert.ok(mcp.includes("Linear") && mcp.includes("Zoom"), "services du catalogue");
@@ -839,7 +851,8 @@ const tests: [string, () => Promise<void>][] = [
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
       // L'onglet ouvert est gardé par l'app (le cas précédent finit sur MCP) : General, par un clic.
-      await userClicks("Settings", "General");
+      await fromHeader("Settings");
+      await userClicks("General");
       try {
         const general = await shows("Compaction", "onglet General");
         // Le texte affiché (`innerText`) suit la mise en page : libellé et description sur deux lignes.
@@ -882,7 +895,8 @@ const tests: [string, () => Promise<void>][] = [
       const text = await shows(added, "ligne de l'ajout");
       assert.ok(text.indexOf(added) < text.indexOf("x3 un"), "au-dessus du message");
       assert.deepEqual(noticesOf((await state()).chat.entries.at(-1)), [added]);
-      await userClicks("Settings", "Skills", "Use demo-e2e");
+      await fromHeader("Settings");
+      await userClicks("Skills", "Use demo-e2e");
       await waitFor(
         () => received(control, lastPid()).some((frame) => frame.method === "_yus/skills/set" && (frame.params as { enabled?: boolean }).enabled === false),
         "_yus/skills/set reçu",
@@ -1179,7 +1193,7 @@ const tests: [string, () => Promise<void>][] = [
       await idle();
       // Défilé en haut jusqu'à ce que « Latest » paraisse : un seul défilement, fait avant que le long
       // message soit mis en page, ne bouge rien et laisse la vue au bout (run 49009855077).
-      const request = { selector: ".to-end", style: ["position", "border-top-left-radius", "background-color"] };
+      const request = { selector: ".to-end", style: ["position", "border-top-left-radius"] };
       const [button] = await waitFor(async () => {
         await probeInput({ toTop: true });
         const items = (await probeInput({ look: [request] }))?.looks?.[0]?.items.filter((item) => item.visible) ?? [];
@@ -1189,7 +1203,11 @@ const tests: [string, () => Promise<void>][] = [
       assert.equal(button.style.position, "absolute", "« Latest » ne prend pas de place dans la page");
       assert.ok(button.rect.width >= 28 && button.rect.height >= 28, `« Latest » de ${button.rect.width}×${button.rect.height} px (28 au moins)`);
       assert.ok(parseFloat(button.style["border-top-left-radius"]) >= button.rect.width / 2 - 0.5, `« Latest » rond : rayon ${button.style["border-top-left-radius"]}`);
-      assert.ok(!/rgba\(.*, 0\)$|transparent/.test(button.style["background-color"]), `« Latest » sur un fond : ${button.style["background-color"]}`);
+      // Finitions (§23.5, Q-FI4) : « Latest » en verre, comme la saisie.
+      const GLASS = ["background-image", "box-shadow", "backdrop-filter"];
+      const [glass] = await look({ selector: ".to-end", style: GLASS });
+      const [composer] = await look({ selector: ".composer", style: GLASS });
+      for (const property of GLASS) assert.equal(glass.style[property], composer.style[property], `« Latest » en verre comme la saisie : ${property}`);
       const center = (rect: { left: number; right: number }) => (rect.left + rect.right) / 2;
       assert.ok(Math.abs(center(button.rect) - center(shell.rect)) <= 1, "« Latest » centré sur la conversation");
       assert.ok(button.rect.bottom <= shell.rect.bottom - 4, "« Latest » au-dessus de la saisie");
@@ -1214,7 +1232,7 @@ const tests: [string, () => Promise<void>][] = [
           const expected = STATE_COLORS[theme];
           const [body] = await look({ selector: "body", colors: Object.keys(expected) });
           assert.deepEqual(body.colors, expected, `${theme} : couleurs d'état`);
-          await userClicks("Settings");
+          await fromHeader("Settings");
           try {
             await assertThemeColors(".ya-settings", `${theme}, réglages`);
           } finally {
@@ -1247,7 +1265,8 @@ const tests: [string, () => Promise<void>][] = [
       setScenario(control, {});
       await post({ type: "newChat", draft: { text: "", images: [] } });
       await ready();
-      await userClicks("Settings", "Skills");
+      await fromHeader("Settings");
+      await userClicks("Skills");
       try {
         const [button] = await look({
           selector: ".ya-settings button",
@@ -1300,7 +1319,8 @@ const tests: [string, () => Promise<void>][] = [
       assert.ok(before <= view.rect.left, "puis la bascule");
       assert.ok(orb.rect.left >= 0, "logo dans le panneau");
       let left = view.rect.right;
-      for (const label of ["History", "Providers", "Settings", "New conversation"]) {
+      // Finitions (§23.2, Q-FI1) : Providers et Settings passent dans le menu « … » (« More »).
+      for (const label of ["History", "More", "New conversation"]) {
         const [icon] = await look({ selector: `.topbar button[aria-label="${label}"]` });
         assert.ok(Math.abs(icon.rect.width - size) <= 1 && Math.abs(icon.rect.height - size) <= 1, `${label} : ${icon.rect.width}×${icon.rect.height} px (${size})`);
         assert.ok(icon.rect.left >= left - 0.5, `${label} à droite de ce qui le précède`);
@@ -2839,6 +2859,161 @@ const tests: [string, () => Promise<void>][] = [
         assert.equal((await lookNow({ selector: ".ya-steps.is-details button", text: "Output" })).length, 0, "Details : pas d'Output");
         assert.equal((await lookNow({ selector: ".ya-steps.is-details", text: "\\n" })).length, 0, "aucun repr à l'écran");
       });
+    },
+  ],
+  [
+    "ticket 48 (finitions §23.1, §23.5) : le retour en arrière sous la bulle ne paraît qu'au survol de la bulle ou au clavier ; son panneau aux couleurs des blocs de Details",
+    async () => {
+      setScenario(control, {
+        restorePreview: { available: true, files: [{ status: "M", path: "src/parser.py" }], modifiedOutside: [], uncovered: [] },
+        restoreBefore: { "src/parser.py": { before: BEFORE_PARSER, binary: false } },
+      });
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "métro fini", images: [] });
+      await idle();
+      const RESTORE = "Restore to before this message";
+      const ROW = ".turn .ya-prompt .ya-restore-row";
+      const opacity = async () => (await lookAll({ selector: ROW, style: ["opacity"] }))[0].style.opacity;
+      await probeInput({ focus: "none" });
+      await waitFor(async () => ((await opacity()) === "0" ? true : undefined), `au repos, bouton invisible (opacité ${await opacity()})`, 5000);
+      // Au clavier : le bouton reste dans l'ordre de tabulation, et paraît quand il a le focus.
+      const focused = await probeInput({ focusOn: ".turn .ya-prompt .ya-restore-button" });
+      assert.equal(focused?.active, RESTORE, "le bouton reste atteignable au clavier");
+      await waitFor(async () => ((await opacity()) === "1" ? true : undefined), `au clavier, bouton visible (opacité ${await opacity()})`, 5000);
+      // Le survol ne se joue pas depuis la sonde : la règle est lue dans la feuille ; le geste, au contrôle manuel.
+      const hover = (await probeInput({ rules: [".ya-prompt:hover", ".ya-restore-row"] }))?.rules ?? [];
+      assert.ok(hover.some((rule) => /opacity: 1/.test(rule)), `survol de la bulle et de son bouton : opacité 1 (${JSON.stringify(hover)})`);
+      const touch = (await probeInput({ rules: ["hover: none", ".ya-restore-row"] }))?.rules ?? [];
+      assert.ok(touch.some((rule) => /opacity: 1/.test(rule)), `écran sans survol : toujours visible (${JSON.stringify(touch)})`);
+      await probeInput({ focus: "none" });
+      // Q-FI3 : le panneau ouvert, comme les blocs de Details (bordure --ya-line, coins de 10 px, fond --ya-well).
+      await userClicks(RESTORE);
+      try {
+        const [panel] = await look({ selector: ".turn .ya-restore", style: ["border-top-color", "border-top-left-radius", "background-color"], colors: ["--ya-line", "--ya-well"] });
+        assert.equal(panel.style["border-top-color"], panel.colors["--ya-line"], "panneau : bordure --ya-line");
+        assert.equal(panel.style["border-top-left-radius"], "10px", "panneau : coins de 10 px");
+        assert.equal(panel.style["background-color"], panel.colors["--ya-well"], "panneau : fond --ya-well");
+      } finally {
+        await userClicks("Cancel");
+      }
+    },
+  ],
+  [
+    "ticket 48 (finitions §23.2, Q-FI1) : en-tête allégé : History et New conversation en icônes ; Providers et Settings dans le menu « … », au clavier aussi",
+    async () => {
+      await defaultScenario();
+      const icons = await look({ selector: ".topbar-actions > button", attrs: ["aria-label"] }, 3);
+      assert.deepEqual(icons.map((icon) => icon.attrs["aria-label"]), ["History", "More", "New conversation"], "trois boutons dans l'en-tête");
+      await userClicks("More");
+      const items = await look({ selector: '.more-menu [role="menuitem"]' }, 2);
+      assert.deepEqual(items.map((item) => item.content), ["Providers", "Settings"], "le menu « … »");
+      await userClicks("Providers");
+      try {
+        await shows("Providers", "écran Providers");
+        await look({ selector: ".ya-settings" });
+      } finally {
+        await userClicks("Back");
+      }
+      await userClicks("More", "Settings");
+      try {
+        await shows("General", "écran Settings");
+      } finally {
+        await userClicks("Back");
+      }
+      // Au clavier : le focus sur la première entrée, ↓ passe à la suivante, Échap ferme et rend le focus à « … ».
+      await userClicks("More");
+      await waitFor(async () => ((await probe())?.active === "Providers" ? true : undefined), "menu ouvert : focus sur Providers", 3000);
+      assert.equal((await probeInput({ keys: ["ArrowDown"] }))?.active, "Settings", "↓ : Settings");
+      await probeInput({ keys: ["Escape"] });
+      await waitFor(async () => ((await lookNow({ selector: ".more-menu" })).length === 0 ? true : undefined), "Échap ferme le menu", 3000);
+      assert.equal((await probe())?.active, "More", "Échap rend le focus à « … »");
+    },
+  ],
+  [
+    "ticket 48 (finitions §23.4, Q-FI2) : une sélection copiée depuis le bloc Code de Details donne le texte brut seul (pas de version HTML), sans le bouton, une ligne par étape",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "trace", images: [] });
+      await idle();
+      const CODE = "r = await bash('python t.py')\nprint(r.output)\nprint(r.exit_code)";
+      const PRINT = 'Traceback (most recent call last):\n  File "t.py", line 1, in <module>\nZeroDivisionError: division by zero\n1';
+      await inDetails(async () => {
+        const step = ".ya-steps.is-details .ya-step:last-of-type";
+        assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
+        await look({ selector: `${step} .ya-step-code > pre:first-child` });
+        // La copie : l'événement `copy` de la page, avec son presse-papiers. Le vrai presse-papiers ne se remplit
+        // pas depuis le test : la commande Copier de VS Code le laissait vide (run 49518887489), et
+        // `execCommand("copy")` est refusé sans geste de l'utilisateur (run 49519740502). Ce que la page écrit
+        // dans l'événement est ce que le navigateur copie ; le collage réel, au contrôle manuel.
+        const copy = async (from: string, to?: string) => {
+          const done = await probeInput({ select: { from, to }, copy: true });
+          assert.ok(done?.executed && done.copied, `copie jouée sur la sélection de ${from}`);
+          return { text: done.copied.text, page: done.copied };
+        };
+        // Le premier `pre` du bloc : le code (le second, ce que la cellule imprime ; run 49520649531).
+        const code = await copy(`${step} .ya-step-code > pre:first-child`);
+        assert.deepEqual(code.page?.types, ["text/plain"], `texte brut seul, sans version HTML (vue par la page : ${JSON.stringify(code.page)})`);
+        assert.equal(code.text, CODE, "le code : le texte brut, ligne après ligne");
+        const block = await copy(`${step} .ya-step-code`);
+        assert.ok(block.text.startsWith(`${CODE}\n${PRINT}`), `le bloc : le code, puis ce que la cellule imprime : ${JSON.stringify(block.text)}`);
+        assert.equal(block.text.trimEnd(), `${CODE}\n${PRINT}`, `le bloc : rien d'autre (pas le bouton) : ${JSON.stringify(block.text)}`);
+        const [title] = await look({ selector: `${step} .ya-step-title` });
+        const row = await copy(`${step} .ya-step-row`);
+        assert.ok(!row.text.includes("\n"), `la ligne de l'étape sur une ligne : ${JSON.stringify(row.text)}`);
+        assert.ok(row.text.startsWith(title.text.trim()), `la ligne commence par son titre : ${JSON.stringify(row.text)}`);
+        assert.ok(!/\b(Code|Output)\b/.test(row.text), `sans le texte des liens : ${JSON.stringify(row.text)}`);
+      });
+    },
+  ],
+  [
+    "ticket 48 (finitions §23.5, Q-FI3, Q-FI5) : réglages à l'accent neutre (interrupteur à l'encre, focus du thème), point « connecté » vert sans halo ; « Ready » pour un service utilisable",
+    async () => {
+      await defaultScenario();
+      // Un service du catalogue ajouté par jeton : utilisable, jamais lancé.
+      await post({ type: "mcpSetToken", id: "zoom", token: "zoom-finitions-e2e" });
+      await waitFor(
+        () => received(control, lastPid()).some((frame) => frame.method === "_yus/mcp/set_token" && (frame.params as { id?: string }).id === "zoom"),
+        "_yus/mcp/set_token envoyée",
+      );
+      try {
+        for (const [themeName, bodyClass, theme] of [
+          ["Default Dark Modern", "vscode-dark", "dark"],
+          ["Default Light Modern", "vscode-light", "light"],
+        ] as const) {
+          await colorTheme(themeName, bodyClass);
+          await fromHeader("Settings");
+          try {
+            await userClicks("General");
+            const [knob] = await look({ selector: ".ya-settings .switch.is-on .switch-knob", style: ["background-color"], colors: ["--ya-ink", "--ya-work-text"] });
+            assert.equal(knob.style["background-color"], knob.colors["--ya-ink"], `${theme} : interrupteur allumé, pouce à l'encre`);
+            // Écart au §23.5, signalé : la piste allumée est l'encre à 30 % ; --ya-tint-strong est déjà celle de l'interrupteur éteint.
+            const [track] = await look({ selector: ".ya-settings .switch.is-on", style: ["background-color"], colors: ["--ya-tint-strong"] });
+            assert.notEqual(track.style["background-color"], track.colors["--ya-tint-strong"], `${theme} : interrupteur allumé, piste autre que celle de l'éteint`);
+            await userClicks("MCP");
+            const [zoom] = await look({ selector: ".ya-settings .row", text: "Zoom" });
+            // Le texte affiché (le nom, puis l'état dessous) ; `content` les colle (« ZoomReady », run 49522259768).
+            assert.ok(/\bReady\b/.test(zoom.text) && !/Connected/.test(zoom.text), `${theme} : « Ready » pour un service utilisable : ${JSON.stringify(zoom.text)}`);
+            const [dot] = await look({ selector: ".ya-settings .badge.is-on", pseudo: "::after", style: ["background-color", "box-shadow"], colors: ["--ya-done"] });
+            assert.equal(dot.style["background-color"], dot.colors["--ya-done"], `${theme} : point « connecté » vert (--ya-done)`);
+            // Une seule ombre (x, y, flou, étalement), de flou nul : l'anneau seul (run 49523166331 : l'expression d'avant lisait mal l'ordre).
+            const lengths = dot.style["box-shadow"].match(/-?[\d.]+px/g) ?? [];
+            assert.ok(lengths.length === 4 && lengths[2] === "0px", `${theme} : point sans halo : ${dot.style["box-shadow"]}`);
+          } finally {
+            await userClicks("Back");
+          }
+        }
+        const rules = (await probeInput({ rules: [".ya-settings"] }))?.rules ?? [];
+        assert.ok(rules.length > 50, `règles des réglages lues (${rules.length})`);
+        const accents = rules.filter((rule) => /--ya-(accent|work)/.test(rule));
+        assert.deepEqual(accents, [], "aucune règle des réglages à la couleur du travail (accent)");
+        const outlines = rules.filter((rule) => /outline: (?!none|0)/.test(rule) && !rule.includes("--ya-focus"));
+        assert.deepEqual(outlines, [], "les contours de focus des réglages : ceux du thème (--ya-focus)");
+      } finally {
+        await colorTheme("Default Dark Modern", "vscode-dark");
+      }
     },
   ],
 ];

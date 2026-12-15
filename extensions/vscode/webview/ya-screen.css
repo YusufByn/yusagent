@@ -107,6 +107,31 @@
   top: calc(100% - 4px);
 }
 
+/* Finitions (§23.2, Q-FI1) : le menu « … » (Providers, Settings), comme celui de l'historique : sous les
+   icônes, aligné à droite à 12 px du bord, verre du menu, coins de 16 px, lignes de 34 px. */
+.topbar .more-menu {
+  top: calc(100% - 4px);
+  right: 12px;
+  left: auto;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(160px, calc(100% - 24px));
+  max-width: calc(100% - 24px);
+  padding: 6px;
+  border: 1px solid var(--ya-line);
+  border-radius: 16px;
+  background: var(--vscode-menu-background, var(--ya-raised));
+  box-shadow: var(--ya-glass-shadow);
+}
+
+.more-menu .menu-row {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  text-align: left;
+}
+
 /* Panneau étroit (Q2 ajoute trois icônes aux maquettes, dessinées à 420 px) : sous 381 px, le nom
    s'efface (le logo reste ; la barre de titre de VS Code dit déjà « yusAgent ») et l'en-tête se resserre ;
    sous 301 px, les icônes passent à 28 px. Rien ne sort du panneau. */
@@ -303,16 +328,23 @@
   background: none;
 }
 
+/* Finitions (§23.5, Q-FI4) : « Latest » en verre (règle ci-dessous) ; au survol, teinté, sans la couleur du travail. */
+.icon-button.to-end:hover:not(:disabled) {
+  color: var(--ya-text);
+  background: linear-gradient(var(--ya-tint-strong), var(--ya-tint-strong)), var(--ya-glass);
+}
+
 /* La saisie en verre : coins de 18 px, flou ; puces de 26 px ; bouton rond de 32 px. */
 .composer-shell {
   padding: 0 12px 10px;
 }
 
 /* Le verre, une seule règle (PR logo, retours) : la saisie, la liste du kernel et le bloc de réponse
-   de l'agent ; chacun garde son rayon et ses marges. */
+   de l'agent ; chacun garde son rayon et ses marges. Finitions (Q-FI4) : « Latest » aussi. */
 .composer,
 .kernel-stack,
-.ya-answer {
+.ya-answer,
+.icon-button.to-end {
   border: 1px solid var(--ya-line);
   background: var(--ya-glass);
   box-shadow: var(--ya-glass-shadow);

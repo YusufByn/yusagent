@@ -2,12 +2,13 @@ import { useFeatures } from "./ya-features"; // yusAgent
 import { PermissionBox } from "./ya-permission"; // yusAgent (PR 3)
 import { StateBlock, useScreenState, useView, ViewContext, ViewSwitch } from "./ya-state"; // yusAgent (ticket 48, PR B, PR C)
 import { Logo } from "./ya-logo"; // yusAgent (ticket 48, PR logo)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AgentState, ChatState, HistoryState, KernelState, Provider, SessionState } from "../src/protocol";
 import { Transcript } from "./Chat";
 import { Composer, type Draft, type ImageSettings } from "./Composer";
 import { HistoryMenu } from "./History";
-import { IconCross, IconHistory, IconNewChat, IconPlug, IconRestart, IconSliders } from "./icons";
+import { IconCross, IconHistory, IconMore, IconNewChat, IconRestart } from "./icons";
+import { MoreMenu } from "./ya-more"; // yusAgent (ticket 48, finitions §23.2)
 import { post } from "./vscode";
 import { Wordmark } from "./Wordmark";
 
@@ -56,6 +57,9 @@ export function Status({
   history: HistoryState;
 }) {
   const [browsing, setBrowsing] = useState(false);
+  // yusAgent (ticket 48, finitions §23.2) : le menu « … » ouvert, et son bouton (le focus y revient à Échap).
+  const [more, setMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
   // yusAgent (ticket 48, PR B) : vue Simple / Details (webview seulement) et état de l'écran.
   const [view, setView] = useView();
   const state = useScreenState(chat);
@@ -64,6 +68,7 @@ export function Status({
   // The agent lists the conversations: the menu closes when it stops.
   useEffect(() => {
     if (agent.kind !== "ready") setBrowsing(false);
+    if (agent.kind !== "ready") setMore(false);
   }, [agent.kind]);
   // A saved conversation coming back: the agent restarts on it, then replays it.
   const kind = agent.kind === "failed" ? "failed" : chat.loading || agent.kind === "starting" ? "starting" : null;
@@ -104,29 +109,21 @@ export function Status({
             <IconHistory />
             {history.unread && <span className="icon-dot" />}
           </button>
+          {/* yusAgent (ticket 48, finitions §23.2, Q-FI1) : Providers et Settings dans le menu « … ». */}
           <button
-            className="icon-button"
+            ref={moreButton}
+            className={more ? "icon-button is-open" : "icon-button"}
             type="button"
-            aria-label="Providers"
-            hidden={!features.providers}
-            data-tip="Providers"
+            aria-label="More"
+            hidden={!features.providers && !features.settings}
+            aria-haspopup="menu"
+            aria-expanded={more}
+            data-tip={more ? undefined : "More"}
             data-tip-side="below"
-            disabled={agent.kind !== "ready"}
-            onClick={onProviders}
+            data-menu-trigger="more"
+            onClick={() => setMore(!more)}
           >
-            <IconPlug />
-          </button>
-          <button
-            className="icon-button"
-            type="button"
-            aria-label="Settings"
-            hidden={!features.settings}
-            data-tip="Settings"
-            data-tip-side="below"
-            disabled={agent.kind !== "ready"}
-            onClick={onSettings}
-          >
-            <IconSliders />
+            <IconMore />
           </button>
           <button
             className="icon-button"
@@ -142,6 +139,16 @@ export function Status({
           </button>
         </div>
         {browsing && <HistoryMenu history={history} draft={draft} onClose={() => setBrowsing(false)} />}
+        {more && (
+          <MoreMenu
+            trigger={moreButton}
+            onClose={() => setMore(false)}
+            entries={[
+              { label: "Providers", hidden: !features.providers, disabled: agent.kind !== "ready", run: onProviders },
+              { label: "Settings", hidden: !features.settings, disabled: agent.kind !== "ready", run: onSettings },
+            ]}
+          />
+        )}
       </header>
       {state && <StateBlock state={state} />}
       <ViewContext.Provider value={view}>

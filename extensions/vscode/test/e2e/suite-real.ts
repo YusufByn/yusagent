@@ -705,7 +705,7 @@ const x3Tests: [string, () => Promise<void>][] = [
       // Le premier prompt construit la session : ce que le modèle sait part de là.
       await post({ type: "send", text: "x3 un", images: [] });
       await idle();
-      await userClicks("Settings", "Skills");
+      await userClicks("More", "Settings", "Skills");
       await post({ type: "createSkill", name: "demo-x3", description: "Demo skill." });
       await shows("demo-x3", "skill créé dans la liste");
       await userClicks("Back");
@@ -714,7 +714,7 @@ const x3Tests: [string, () => Promise<void>][] = [
       const added = "Skills updated: added demo-x3. Sent to the agent.";
       const text = await shows(added, "ligne de l'ajout");
       assert.ok(text.indexOf(added) < text.indexOf("x3 deux"), "au-dessus du message");
-      await userClicks("Settings", "Skills", "Use demo-x3", "Back");
+      await userClicks("More", "Settings", "Skills", "Use demo-x3", "Back");
       await post({ type: "send", text: "x3 trois", images: [] });
       await idle();
       const removed = "Skills updated: removed demo-x3. Sent to the agent.";

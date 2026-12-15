@@ -142,7 +142,7 @@
   width: 10px;
   height: 10px;
   margin: 0 1.5px;
-  border: 1.25px solid var(--ya-accent);
+  border: 1.25px solid var(--ya-muted); /* ticket 48 (finitions, Q-FI3) : l’attente en neutre */
   border-right-color: transparent;
   border-radius: 50%;
   animation: ya-spin 800ms linear infinite;
@@ -194,7 +194,7 @@
 }
 
 .ya-settings .link:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
+  outline: 2px solid var(--ya-focus); /* ticket 48 (finitions, Q-FI3) : le focus du thème */
   outline-offset: 3px;
   border-radius: 4px;
 }
