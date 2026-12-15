@@ -2432,3 +2432,44 @@ Aucun impact attendu : seule la webview change (CSS, `Status.tsx`, `Chat.tsx`, `
 - **Tests existants** : les clics sur Providers et Settings passent par « … » (`fromHeader` dans `test/e2e/suite.ts`, `suite-real.ts`).
 
 Préfixe : aucun impact. Webview seulement ; pas de changement du pont, du prompt système ni des définitions de tools ; aucun fichier upstream.
+
+### 23.10 Suite de la CI et contrôle (15/12)
+
+- Run 49522259768 (`9449a96e6`, code poussé) : e2e 88/89, vrai binaire 25/25. Seul échec : le test « Ready » lisait `content` (`textContent`), où le nom et l'état sont collés (« ZoomReady ») ; il lit maintenant le texte affiché (`text`), commit `4fdee6a9f`. Le code n'a pas changé.
+- Run 49523166331 (`4fdee6a9f`) : e2e 88/89, vrai binaire 25/25. Seul échec : le test du point « sans halo » lisait mal l'ordre des longueurs de `box-shadow` (valeur juste : `… 0px 0px 0px 2px`, un anneau sans flou) ; il vérifie maintenant une seule ombre, de flou nul, commit `dd3ef17bc`. Le code n'a pas changé.
+- Run 49523878158 (`dd3ef17bc`) : e2e 89/89, vrai binaire 25/25, unitaires 180/180. .vsix de 351 066 octets, sha256 `021902c968cd5d864fa65829588a2a2922e7311e0c15679b5219ff1b4f63d093`, installé par `install-vsix.sh 49523878158` dans un dossier isolé (« successfully installed », même sha256 du `main.css` dans le .vsix et installé).
+- **Décision de Yusuf** : pas de `xdotool` ni de changement de `ya-extension.yml` pour lire le vrai presse-papiers en CI ; le collage réel se vérifie au contrôle. Écarts du §23.9 acceptés.
+- **Contrôle de Yusuf : conforme.** Horloge au survol, en-tête (History, « … », New conversation), copie en texte brut (vérifiée en collant dans claude.ai), réglages, « Latest » en verre, « Ready », pas de « 0 steps », en sombre et en clair.
+- PR #113 fusionnée (`9daa47d50`), avec les 17 checks requis verts sur `dd3ef17bc`, vérifiés par `gh pr checks 113 --required`.
+
+## 24. Clôture du ticket 48 (15/12)
+
+**Le ticket 48 est clos.** Ses PR, toutes fusionnées avec les checks requis verts sur leur dernier commit :
+
+| PR | Branche | Contenu | Fusion |
+|---|---|---|---|
+| #102 | `ya-48-design` | PR A : jetons du thème, couleurs d'état, polices, défauts connus (§9) | `a53985ead`, 12/12 |
+| #103 | `ya-48-design-b` | PR B : écran (en-tête, bloc d'état, saisie en verre, carte de permission, historique) (§10) | `3021af480`, 12/12 |
+| #104 | `ya-48-design-c` | PR C1 : la ligne des étapes (Simple) | `d7375f193`, 13/12 |
+| #105 | `ya-48-design-c2` | PR C2 : le tour fini en Simple (repli, fichiers du tour, Undo) | `3fc719540`, 13/12 |
+| #106 | `ya-48-design-c3` | PR C3 : vue Details en variante A | `b969de540`, 13/12 |
+| #107 | `ya-48-doc-c3` | doc après C3 | `09aa9eccf`, 13/12 |
+| #108 | `ya-48-logo` | PR logo : logo de l'en-tête, icônes de VS Code (§17, §18) | `412dc03ed`, 13/12 |
+| #109 | `ya-48-rejeu` | PR E : rejeu d'un tour arrêté pendant une cellule (§19) | `ef0fd8e5f`, 14/12 |
+| #110 | `ya-48-usage` | PR D : jetons et cache par tour (§20) | `1da3ee99b`, 14/12 |
+| #111 | `ya-48-reflexion` | réflexion visible (§21) | `7aba4d53a`, 14/12 |
+| #112 | `ya-48-logos` | glyphes des fournisseurs, modèles favoris (§22) | `bc7ee1ffd`, 15/12 |
+| #113 | `ya-48-finitions` | finitions (§23) | `9daa47d50`, 15/12 |
+
+Source : `gh pr list --repo YusufByn/yusagent --state merged --json number,headRefName,mergedAt,mergeCommit` ; contenus d'après le titre de chaque PR (`gh pr view <n> --json title`).
+
+**Préfixe de prompt** : inchangé par tout le ticket. Seuls la webview, l'hôte de l'extension et des trames du pont vers le client ont changé (PR D, PR E) ; rien n'entre dans le prompt système, les définitions de tools ou les requêtes au modèle.
+
+**Restent ouverts, hors du ticket 48** (§23.6) :
+- « The turn is over » pendant un réveil : texte du pont (`crates/pa-daemon/src/acp/ya_turns/steer.rs`, `OVER`) ;
+- jeton MCP sans écran et serveur HTTP sans identifiant : ticket du login (C4) ;
+- origine perdue d'un prompt du TUI après une annonce : pont ;
+- interrupteur de réflexion par session pour openai-codex (§21, Q-R1) : non demandé ;
+- terminal, Windows/WSL, Zed, clés dans `SecretStorage`, `.vsix` par plateforme : YA-16 et suivants ;
+- sens du ✓ du panneau du kernel (ticket 47, branche `ya-47-coche-commande`) : non mentionné au contrôle du 15/12, reste ouvert ;
+- vus au contrôle du 15/12 : arrêt d'une commande d'arrière-plan par l'utilisateur pris pour un plantage, et serveur relancé avec `nohup` hors de « Running servers » : ticket 52.
