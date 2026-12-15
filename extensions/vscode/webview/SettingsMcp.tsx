@@ -326,8 +326,9 @@ function status(server: McpServer | undefined): ReactNode {
     case "disabled":
       return "Off";
     case "connected":
-      // Nothing to sign in to: the agent reaches it when it needs it.
-      return server.source === "user" && !server.signedIn ? "Ready" : <span className="row-status">Connected</span>;
+      // yusAgent (ticket 48, finitions, Q-FI5) : « connected » du pont veut dire utilisable, pas joint ;
+      // l'agent le lance quand il en a besoin. « Ready » partout, identifiant enregistré ou non.
+      return <span className="row-status">Ready</span>;
     case "pending":
       return <span className="row-status">Signed in</span>;
     case "not_connected":

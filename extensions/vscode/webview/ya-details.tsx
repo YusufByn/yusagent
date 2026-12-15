@@ -143,7 +143,10 @@ function DetailsStep({ step, seg, live }: { step: ToolStep; seg: ReactNode; live
               )}
               {block.lines.map(([sign, text], line) => (
                 <div key={line} className={sign === "+" ? "ya-diff-line is-add" : sign === "-" ? "ya-diff-line is-del" : "ya-diff-line"}>
-                  <span className="ya-diff-sign">{sign === "+" ? "+" : sign === "-" ? "−" : ""}</span>
+                  {/* Finitions (§23.4) : le moins de l'écran (U+2212) se copie en « - », une ligne de contexte avec son espace. */}
+                  <span className="ya-diff-sign" data-copy={sign === "+" ? "+" : sign === "-" ? "-" : " "}>
+                    {sign === "+" ? "+" : sign === "-" ? "−" : ""}
+                  </span>
                   {sign === "…" ? "…" : text || " "}
                 </div>
               ))}

@@ -69,7 +69,8 @@ export function StateBlock({ state }: { state: NonNullable<ReturnType<typeof tur
           <span className={state.running ? "ya-shimmer" : undefined}>{state.eyebrow}</span>
         </p>
         <p className="ya-state-title">{state.title}</p>
-        <p className="ya-state-detail">{state.detail}</p>
+        {/* Finitions (§23.3) : un tour sans étape n'écrit rien sous son titre. */}
+        {state.detail !== "" && <p className="ya-state-detail">{state.detail}</p>}
       </div>
       <div className={state.running ? "ya-state-bar is-running" : "ya-state-bar"} aria-hidden="true">
         <i />

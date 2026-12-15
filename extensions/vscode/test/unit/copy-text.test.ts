@@ -16,7 +16,12 @@ function el(name: string, attrs: Record<string, string>, ...children: (CopyNode 
     getAttribute: (key) => attrs[key] ?? null,
   };
 }
-const fragment = (...children: CopyNode[]): CopyNode => ({ nodeType: 11, nodeName: "#document-fragment", textContent: null, childNodes: children });
+const fragment = (...children: CopyNode[]): CopyNode => ({
+  nodeType: 11,
+  nodeName: "#document-fragment",
+  textContent: null,
+  childNodes: children,
+});
 
 const CODE = "r = await bash('python t.py')\nfor x in y:\n    print(x)  # liste";
 const coloured = el(
@@ -69,7 +74,8 @@ test("la ligne d'une étape : une seule ligne, sans icône (aria-hidden) ni lien
 });
 
 test("deux étapes : une ligne chacune", () => {
-  const step = (title: string) => el("li", { class: "ya-step" }, el("div", { class: "ya-step-row" }, el("span", {}, title), " ", el("span", {}, "0.2s")));
+  const step = (title: string) =>
+    el("li", { class: "ya-step" }, el("div", { class: "ya-step-row" }, el("span", {}, title), " ", el("span", {}, "0.2s")));
   assert.equal(plainText(fragment(el("ol", { class: "ya-steps" }, step("ls"), step("pytest -q")))), "ls 0.2s\npytest -q 0.2s");
 });
 

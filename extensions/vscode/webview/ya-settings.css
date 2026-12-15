@@ -147,7 +147,7 @@
 }
 
 .ya-settings .row-body.is-button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
+  outline: 2px solid var(--ya-focus); /* ticket 48 (finitions, Q-FI3) : le focus du thème */
   outline-offset: -2px;
 }
 
@@ -193,8 +193,9 @@
   margin-right: 7px;
 }
 
+/* Ticket 48 (finitions, Q-FI3) : l'état d'une ligne en texte discret ; la couleur du travail est aux états du tour. */
 .ya-settings .row-status {
-  color: color-mix(in srgb, var(--ya-accent) 90%, transparent);
+  color: var(--ya-muted);
 }
 
 .ya-settings .row-form {
@@ -224,11 +225,10 @@
   width: 8px;
   height: 8px;
   content: "";
-  background: var(--ya-accent);
+  /* Ticket 48 (finitions, Q-FI3) : « connecté » en vert, sans halo. */
+  background: var(--ya-done);
   border-radius: 50%;
-  box-shadow:
-    0 0 0 2px var(--ya-raised),
-    0 0 8px color-mix(in srgb, var(--ya-accent) 60%, transparent);
+  box-shadow: 0 0 0 2px var(--ya-raised);
 }
 
 .ya-settings .actions {
@@ -248,7 +248,6 @@
   border: 0;
   border-radius: 12px;
   outline: none;
-  caret-color: var(--ya-accent);
   box-shadow:
     0 0 0 1px var(--ya-line),
     inset 0 1px 0 var(--ya-highlight);
@@ -381,12 +380,14 @@
     background-color 220ms var(--ya-soft);
 }
 
+/* Ticket 48 (finitions, Q-FI3) : allumé, une commande neutre : piste et pouce à l'encre (éteint : piste
+   --ya-tint-strong, pouce --ya-muted, à gauche). */
 .ya-settings .switch.is-on {
-  background: color-mix(in srgb, var(--ya-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--ya-ink) 30%, transparent);
 }
 
 .ya-settings .switch.is-on .switch-knob {
-  background: var(--ya-accent);
+  background: var(--ya-ink);
   translate: 14px 0;
 }
 
@@ -396,7 +397,7 @@
 }
 
 .ya-settings .switch:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
+  outline: 2px solid var(--ya-focus); /* ticket 48 (finitions, Q-FI3) : le focus du thème */
   outline-offset: 2px;
 }
 
@@ -545,7 +546,7 @@
 }
 
 .ya-settings .tab:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
+  outline: 2px solid var(--ya-focus); /* ticket 48 (finitions, Q-FI3) : le focus du thème */
   outline-offset: -1px;
 }
 
@@ -612,7 +613,7 @@
 }
 
 .ya-settings .choice-option:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ya-accent) 50%, transparent);
+  outline: 2px solid var(--ya-focus); /* ticket 48 (finitions, Q-FI3) : le focus du thème */
   outline-offset: 1px;
 }
 
