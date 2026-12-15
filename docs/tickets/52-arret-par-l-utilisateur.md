@@ -170,7 +170,7 @@ Le kernel marque un arrêt demandé par l'action `kill` ; le cœur change le tex
    - La seconde évite de montrer un `await bash("ls")` lu entre son résultat et la fin de son shell.
    - Une commande montrée s'arrête par la croix, tout son groupe compris (mesuré au §2.1), avec le traitement ci-dessus.
 
-**Limite** : un arrêt après le dernier appel au modèle d'un tour encore occupé suit le chemin upstream. La ligne attend en file, et la boucle du worker ouvre un tour pour elle (`queue.rs:522-524`), donc un réveil. La fenêtre est courte : la réponse finale est déjà en cours. Je propose de la laisser, et de la noter au ticket.
+**Limite** : un arrêt après le dernier appel au modèle d'un tour encore occupé suit le chemin upstream. La ligne attend en file ; je déduis, sans l'avoir vérifié dans le code, que la boucle du worker ouvre alors un tour pour elle, donc un réveil. À vérifier au code, et à couvrir par un test si c'est le cas. La fenêtre est courte : la réponse finale est déjà en cours. Je propose de la laisser, et de la noter au ticket.
 
 **Préfixe et cache** : le prompt système et les définitions de tools sont inchangés.
 - Au repos : une ligne d'une vingtaine de jetons (estimation) s'ajoute à l'historique devant le prochain message. Aucun appel en plus ; le préfixe en cache est gardé.
