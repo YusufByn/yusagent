@@ -2401,3 +2401,34 @@ Aucun impact attendu : seule la webview change (CSS, `Status.tsx`, `Chat.tsx`, `
 - **Q-FI4, « Latest »** : en verre comme la saisie ?
 - **Q-FI5** : « connected » remplacé par « ready » pour un service utilisable mais pas joint ? Ou laissé.
 
+
+### 23.9 Décisions de Yusuf (15/12) et code
+
+**Réponses** : Q-FI1 oui ; Q-FI2 collé dans le chat de claude.ai, qui lit la version HTML (seconde hypothèse du §23.4) : texte brut seul, sans le bouton, test e2e rouge qui lit le presse-papiers ; Q-FI3 oui, panneau de retour en arrière aligné aussi ; Q-FI4 oui ; Q-FI5 « Ready » ; le ✓ du panneau du kernel (ticket 47) au contrôle de Yusuf.
+
+**Tests rouges** (commit `43da6ce64`, PR #113) :
+- unitaires : 8 sur 180 en échec, chacun sur son assertion (`plainText`, bouchon ; `stepsLine` donnait « 0 steps ») ;
+- e2e, run 49518887489 : 83 sur 89. Cinq rouges sur leur assertion (« Latest » : `background-image` ; en-tête : « trois boutons » et `aria-label="More"` absent ; retour en arrière : `.ya-prompt .ya-restore-row` absent ; réglages : « pouce à l'encre »). La copie, rouge pour une autre raison : presse-papiers vide après la commande Copier de VS Code.
+- **Écart, signalé : le test de copie ne lit pas le vrai presse-papiers.** Deux essais :
+  - par la commande Copier de VS Code (`editor.action.clipboardCopyAction`, la vue ayant reçu le focus) : presse-papiers inchangé (run 49518887489) ;
+  - par `document.execCommand("copy")` dans la page, l'appel que fait cette commande dans une webview : refusé, `false` (run 49519740502, commit `29b614a9f`). Chromium refuse d'écrire dans le presse-papiers sans geste de l'utilisateur ; chez l'utilisateur, la touche Cmd+C dans la page en donne un.
+  - Le test joue donc l'événement `copy` de la page avec son propre presse-papiers (`DataTransfer`) et lit ce que la page y écrit : types et texte, ce que le navigateur copie. Sans gestionnaire, le texte de la sélection (`toString()`). Run 49520649531 (commit `7c026ab77`) : rouge, mais sur le sélecteur du test (`.ya-step-code pre` prenait aussi le `pre` de l'impression) ; corrigé (`> pre:first-child`), rouge repris au commit `4ca93901e` (run 49521367852 : `types: []`, copie non empêchée, sur l'assertion « texte brut seul »). Dans ce run, les six tests e2e sont rouges, chacun sur son assertion. Le collage réel (chat de claude.ai) reste au contrôle manuel.
+  - Piste pour lire le vrai presse-papiers en CI : une vraie frappe Ctrl+C sous xvfb (`xdotool`), qui demande de changer `ya-extension.yml`. Non fait, à décider.
+
+**Code** :
+- §23.1 : `.ya-prompt` autour de la bulle et de son bouton (`webview/Chat.tsx`) ; `ya-restore.css` : opacité 0 au repos, 1 au survol de `.ya-prompt` et quand le focus y est, toujours 1 sans survol (`hover: none`). Le panneau aux couleurs des blocs de Details (bordure `--ya-line`, coins de 10 px, fond `--ya-well`), titres en `--ya-muted`, alerte en `--ya-wait-text`, chemins en mono.
+- §23.2 : `webview/ya-more.tsx` (nouveau, menu « … » d'après celui de l'historique : `Popover`, ↑ ↓, focus sur la première entrée, rendu à « … » à Échap), `IconMore`, `Status.tsx`. Chaque entrée garde son état (masquée sans la méthode du pont, grisée tant que l'agent n'est pas prêt) ; « … » disparaît si les deux le sont.
+- §23.3 : `stepsLine` vide sans étape ni fichier ; `StateBlock` n'écrit pas de ligne vide.
+- §23.4 : `src/ya/copy-text.ts` (`plainText`, sur le DOM cloné de la sélection) et `webview/ya-copy.ts` (gestionnaire `copy` du document). Une sélection dans la trace (`.ya-steps`, Simple ou Details) donne le texte brut seul : texte des `pre` tel quel, une ligne par bloc, rien des boutons ni de ce qui est `aria-hidden`. Vérifié aussi dans Chrome sans tête sur le DOM de la mesure du §23.4.
+- §23.5 : réglages sans la couleur du travail (`ya-settings.css`, `ya-providers.css`) : focus `--ya-focus`, état d'une ligne `--ya-muted`, point « connecté » `--ya-done` sans halo, curseur du thème. « Latest » dans la règle du verre de la saisie (`ya-screen.css`), survol teinté.
+- Q-FI5 : `SettingsMcp.tsx`, « Ready » pour tout service utilisable.
+
+**Écarts au plan, signalés** :
+- **Piste de l'interrupteur allumé** : l'encre à 30 %, pas `--ya-tint-strong`, qui est déjà la piste de l'interrupteur éteint (le test du ticket 31 exige deux fonds différents). Le test e2e des finitions vérifie une piste différente de celle de l'éteint, et le pouce à l'encre.
+- **Constat corrigé** : `ya-providers.css:145` est la bordure de l'indicateur d'attente des réglages, pas celle du code d'appareil. Passée en `--ya-muted`.
+- **« Ready » partout** : le pont ne dit jamais si un serveur a été lancé (`connected` = utilisable, `crates/pa-daemon/src/acp/ya_resources.rs:429-450`). Un service du catalogue avec identifiant enregistré (jeton, OAuth) affiche donc aussi « Ready », au lieu de « Connected ». Un serveur déclaré sans identifiant affichait déjà « Ready ».
+- **Copie d'un diff** : le moins de l'écran (U+2212) se copie en « - », une ligne de contexte avec son espace en tête (`data-copy`), comme un diff unifié.
+- **Portée de la copie** : seule une sélection tout entière dans la trace est réécrite. Une sélection qui en sort (bulle, réponse) garde la copie du navigateur.
+- **Tests existants** : les clics sur Providers et Settings passent par « … » (`fromHeader` dans `test/e2e/suite.ts`, `suite-real.ts`).
+
+Préfixe : aucun impact. Webview seulement ; pas de changement du pont, du prompt système ni des définitions de tools ; aucun fichier upstream.
