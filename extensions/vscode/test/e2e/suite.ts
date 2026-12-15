@@ -2938,13 +2938,13 @@ const tests: [string, () => Promise<void>][] = [
         const step = ".ya-steps.is-details .ya-step:last-of-type";
         assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
         await look({ selector: `${step} .ya-step-code pre` });
-        // La copie de VS Code (Cmd+C) : la vue a le focus, puis la commande Copier, qui passe par la page.
-        await vscode.commands.executeCommand("yusagent.chat.focus");
-        await sleep(300);
+        // La copie de la page, celle de la commande Copier de VS Code dans une webview (`execCommand("copy")`).
+        // Run rouge 49518887489 : par `editor.action.clipboardCopyAction`, le presse-papiers restait vide sous
+        // xvfb (hypothèse non vérifiée : la vue n'y a pas le focus, la commande ne passe pas par la page).
         const copy = async (from: string, to?: string) => {
           await vscode.env.clipboard.writeText("(rien)");
-          await probeInput({ select: { from, to } });
-          await vscode.commands.executeCommand("editor.action.clipboardCopyAction");
+          const done = await probeInput({ select: { from, to }, copy: true });
+          assert.equal(done?.executed, true, `execCommand("copy") a copié la sélection de ${from}`);
           const text = await waitFor(async () => {
             const read = await vscode.env.clipboard.readText();
             return read !== "(rien)" ? read : undefined;

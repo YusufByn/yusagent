@@ -735,6 +735,8 @@ export type Probe = {
    * navigateur, lus après ses gestionnaires. `null` : aucune copie.
    */
   copied: { prevented: boolean; types: string[]; text: string } | null;
+  /** Ticket 48 (finitions §23.4) : l'issue du dernier `copy` (`execCommand` a copié ou non). */
+  executed?: boolean;
   /** Ticket 48 (finitions) : les règles des feuilles demandées par `ProbeInput.rules`. */
   rules?: string[];
 };
@@ -824,6 +826,11 @@ export type ProbeInput = {
    * `from` à la fin du dernier de `to` (sinon de `from`). Le focus quitte d'abord la zone de message.
    */
   select?: { from: string; to?: string };
+  /**
+   * Ticket 48 (finitions §23.4) : la copie de la sélection par la page (`document.execCommand("copy")`),
+   * l'appel que fait la commande Copier de VS Code dans une webview ; son issue dans `Probe.copied`.
+   */
+  copy?: boolean;
   /**
    * Ticket 48 (finitions) : les règles des feuilles de la page dont le texte contient chacun de ces
    * morceaux (`cssText`, précédé de la condition d'un `@media`), dans `Probe.rules`.

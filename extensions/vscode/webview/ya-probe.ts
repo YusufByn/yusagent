@@ -15,6 +15,7 @@ const COMPOSER = "textarea.composer-input";
 let clicked: Probe["clicked"];
 /** Ticket 48 (finitions §23.4) : la dernière copie, lue après les gestionnaires de la page (fenêtre, phase de remontée). */
 let copied: Probe["copied"] = null;
+let executed: boolean | undefined;
 window.addEventListener("copy", (event) => {
   const data = event.clipboardData;
   copied = { prevented: event.defaultPrevented, types: data ? Array.from(data.types) : [], text: data?.getData("text/plain") ?? "" };
@@ -77,6 +78,7 @@ function probe(look?: ProbeLook[], rules?: string[]): Probe {
   return {
     active: active && active !== document.body ? (active.getAttribute("aria-label") ?? active.textContent?.trim() ?? null) : null,
     copied,
+    executed,
     ...(rules && { rules: rulesWith(rules) }),
     viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
     theme: document.body.className,
@@ -274,7 +276,7 @@ function clickElement(button: HTMLElement | undefined): Probe["clicked"] {
   return "clicked";
 }
 
-function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen, kernelClick, toEnd, toTop, loadFonts, width, focusOn, select }: ProbeInput): void {
+function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen, kernelClick, toEnd, toTop, loadFonts, width, focusOn, select, copy }: ProbeInput): void {
   // Ticket 48 (finitions §23.1) : comme la touche Tab jusqu'à cet élément.
   if (focusOn !== undefined) Array.from(document.querySelectorAll<HTMLElement>(focusOn)).at(-1)?.focus();
   // Ticket 48 (finitions §23.4) : une sélection à la souris ; la zone de message garderait sinon la copie pour elle.
@@ -292,6 +294,8 @@ function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen
       selection.addRange(range);
     }
   }
+  // Ticket 48 (finitions §23.4) : comme la commande Copier de VS Code, qui appelle `execCommand("copy")` dans la page.
+  if (copy) executed = document.execCommand("copy");
   // Ticket 48 (PR B, contrôle de Yusuf) : un panneau étroit, sans redimensionner la vue.
   if (width !== undefined) document.body.style.maxWidth = width === null ? "" : `${width}px`;
   // Ticket 48 : comme un texte qui utilise ces polices ; leur état se lit ensuite dans `Probe.fonts`.
