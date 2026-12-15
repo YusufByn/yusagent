@@ -2994,7 +2994,8 @@ const tests: [string, () => Promise<void>][] = [
             assert.notEqual(track.style["background-color"], track.colors["--ya-tint-strong"], `${theme} : interrupteur allumé, piste autre que celle de l'éteint`);
             await userClicks("MCP");
             const [zoom] = await look({ selector: ".ya-settings .row", text: "Zoom" });
-            assert.ok(/\bReady\b/.test(zoom.content) && !/Connected/.test(zoom.content), `${theme} : « Ready » pour un service utilisable : ${zoom.content}`);
+            // Le texte affiché (le nom, puis l'état dessous) ; `content` les colle (« ZoomReady », run 49522259768).
+            assert.ok(/\bReady\b/.test(zoom.text) && !/Connected/.test(zoom.text), `${theme} : « Ready » pour un service utilisable : ${JSON.stringify(zoom.text)}`);
             const [dot] = await look({ selector: ".ya-settings .badge.is-on", pseudo: "::after", style: ["background-color", "box-shadow"], colors: ["--ya-done"] });
             assert.equal(dot.style["background-color"], dot.colors["--ya-done"], `${theme} : point « connecté » vert (--ya-done)`);
             assert.ok(!/ 0px 0px [1-9][\d.]*px( |$|,)/.test(dot.style["box-shadow"]), `${theme} : point sans halo : ${dot.style["box-shadow"]}`);
