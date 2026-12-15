@@ -727,6 +727,16 @@ export type Probe = {
   theme: string;
   fonts: { family: string; weight: string; status: string }[];
   looks?: Look[];
+  /** Ticket 48 (finitions §23.1, §23.2) : le nom de l'élément qui a le focus (`aria-label`, sinon son texte). */
+  active: string | null;
+  /**
+   * Ticket 48 (finitions §23.4) : la dernière copie vue par la page depuis le dernier `select` : ce que
+   * la page a mis dans le presse-papiers (types et texte brut) et si elle a empêché la copie du
+   * navigateur, lus après ses gestionnaires. `null` : aucune copie.
+   */
+  copied: { prevented: boolean; types: string[]; text: string } | null;
+  /** Ticket 48 (finitions) : les règles des feuilles demandées par `ProbeInput.rules`. */
+  rules?: string[];
 };
 
 /**
@@ -807,6 +817,18 @@ export type ProbeInput = {
    * comme un panneau étroit ; `null` la rend au panneau.
    */
   width?: number | null;
+  /** Ticket 48 (finitions §23.1) : le focus sur le dernier élément de ce sélecteur, comme à la touche Tab. */
+  focusOn?: string;
+  /**
+   * Ticket 48 (finitions §23.4) : une sélection, comme à la souris, du début du premier élément de
+   * `from` à la fin du dernier de `to` (sinon de `from`). Le focus quitte d'abord la zone de message.
+   */
+  select?: { from: string; to?: string };
+  /**
+   * Ticket 48 (finitions) : les règles des feuilles de la page dont le texte contient chacun de ces
+   * morceaux (`cssText`, précédé de la condition d'un `@media`), dans `Probe.rules`.
+   */
+  rules?: string[];
 };
 
 export type WebviewMessage =

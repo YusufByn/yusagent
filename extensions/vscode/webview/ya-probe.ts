@@ -13,6 +13,12 @@ const BOX = ".ya-permission";
 const COMPOSER = "textarea.composer-input";
 
 let clicked: Probe["clicked"];
+/** Ticket 48 (finitions §23.4) : la dernière copie, lue après les gestionnaires de la page (fenêtre, phase de remontée). */
+let copied: Probe["copied"] = null;
+window.addEventListener("copy", (event) => {
+  const data = event.clipboardData;
+  copied = { prevented: event.defaultPrevented, types: data ? Array.from(data.types) : [], text: data?.getData("text/plain") ?? "" };
+});
 /** Ticket 31 : le dernier clic de la sonde sur un bouton de la boîte, avec son état à cet instant. */
 let boxClick: { name: string; disabled: boolean } | undefined;
 
@@ -47,9 +53,31 @@ function press(keys: string[]): void {
   for (const key of keys) target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 }
 
-function probe(look?: ProbeLook[]): Probe {
+/** Ticket 48 (finitions) : les règles dont le texte contient tous les morceaux, `@media` compris. */
+function rulesWith(parts: string[]): string[] {
+  const found: string[] = [];
+  const walk = (rules: CSSRuleList, context: string) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSMediaRule) walk(rule.cssRules, `@media ${rule.conditionText} `);
+      else if (parts.every((part) => `${context}${rule.cssText}`.includes(part))) found.push(`${context}${rule.cssText}`);
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      walk(sheet.cssRules, "");
+    } catch {
+      // Une feuille d'une autre origine ne se lit pas : il n'y en a pas dans la page.
+    }
+  }
+  return found;
+}
+
+function probe(look?: ProbeLook[], rules?: string[]): Probe {
   const active = document.activeElement;
   return {
+    active: active && active !== document.body ? (active.getAttribute("aria-label") ?? active.textContent?.trim() ?? null) : null,
+    copied,
+    ...(rules && { rules: rulesWith(rules) }),
     viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
     theme: document.body.className,
     fonts: Array.from(document.fonts).map((face) => ({ family: face.family.replace(/^["']|["']$/g, ""), weight: face.weight, status: face.status })),
@@ -246,7 +274,24 @@ function clickElement(button: HTMLElement | undefined): Probe["clicked"] {
   return "clicked";
 }
 
-function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen, kernelClick, toEnd, toTop, loadFonts, width }: ProbeInput): void {
+function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen, kernelClick, toEnd, toTop, loadFonts, width, focusOn, select }: ProbeInput): void {
+  // Ticket 48 (finitions §23.1) : comme la touche Tab jusqu'à cet élément.
+  if (focusOn !== undefined) Array.from(document.querySelectorAll<HTMLElement>(focusOn)).at(-1)?.focus();
+  // Ticket 48 (finitions §23.4) : une sélection à la souris ; la zone de message garderait sinon la copie pour elle.
+  if (select) {
+    copied = null;
+    (document.activeElement as HTMLElement | null)?.blur();
+    const first = document.querySelector(select.from);
+    const last = Array.from(document.querySelectorAll(select.to ?? select.from)).at(-1);
+    const selection = window.getSelection();
+    if (first && last && selection) {
+      const range = document.createRange();
+      range.setStartBefore(first);
+      range.setEndAfter(last);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  }
   // Ticket 48 (PR B, contrôle de Yusuf) : un panneau étroit, sans redimensionner la vue.
   if (width !== undefined) document.body.style.maxWidth = width === null ? "" : `${width}px`;
   // Ticket 48 : comme un texte qui utilise ces polices ; leur état se lit ensuite dans `Probe.fonts`.
@@ -291,9 +336,10 @@ function act({ type, focus, keys, click, userClick: clickText, within, atBoxOpen
 
 onHostMessage((message) => {
   if (message.type === "probe") post({ type: "probeResult", probe: probe() });
+  // Ticket 48 (finitions) : `rules` se lit dans la réponse de `probeInput`.
   if (message.type === "probeInput") {
     act(message.input);
     // Laisse React traiter l'action avant de lire la page.
-    setTimeout(() => post({ type: "probeResult", probe: probe(message.input.look) }), 50);
+    setTimeout(() => post({ type: "probeResult", probe: probe(message.input.look, message.input.rules) }), 50);
   }
 });

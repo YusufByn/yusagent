@@ -75,3 +75,11 @@ test("C3, retour 1 du contrôle : le compteur de Working part du début du tour 
   const running = turnState(turn({ started: now - 6_000, items: [tool({ status: "running", cell: { kind: "shell", files: [], command: "pytest -q" } })] }), now - 427_000, now);
   assert.equal(running?.detail, "Step 1 · 0:06");
 });
+
+test("finitions (§23.3) : un tour sans étape ni fichier n'écrit rien sous le titre (pas de « 0 steps »)", () => {
+  assert.equal(stepsLine(turn({ state: "done", items: [] })), "", "stepsLine : vide pour 0 étape");
+  assert.equal(turnState(turn({ state: "done", ms: 2_000, items: [] }), 0, 0)?.detail, "", "Done sans étape");
+  assert.equal(turnState(turn({ state: "cancelled", ms: 2_000, items: [] }), 0, 0)?.detail, "", "Stopped sans étape");
+  assert.equal(turnState(turn({ state: "failed", items: [] }), 0, 0)?.detail, "", "Failed sans erreur ni étape");
+  assert.equal(turnState(turn({ state: "done", ms: 2_000, items: [tool({})] }), 0, 0)?.detail, "1 step", "une étape : inchangé");
+});
