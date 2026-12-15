@@ -225,3 +225,25 @@ T44 à T46 et R1 à R4 tournent en CI : tests Rust de `ci.yml`, et suite du runt
 
 - binaire de la branche, installé avec `install-bin.sh`, que je lance d'abord moi-même (règle 13) ;
 - .vsix inchangé.
+
+## 6. Vérification de la limite du tour occupé (avant les tests)
+
+Accord de Yusuf sur le §5, avec deux précisions. D'abord, l'avis d'une commande attendue ne part que pour un arrêt par l'utilisateur, avec un test garde. Ensuite, vérifier la limite du tour occupé dans le code avant les tests.
+
+**Ce que fait le code** :
+- Un avis admis pendant un tour va dans la file `steering` du worker (`crates/pa-daemon/src/worker/queue.rs:551-552`).
+- La sonde `queued_steering_probe` rend vrai dès que cette file n'est pas vide (`crates/pa-daemon/src/worker.rs:336-345`).
+- Les crochets `should_stop_after_turn` et `should_stop_before_turn` arrêtent alors la boucle après la réponse en cours et ses tools (`crates/pa-core/src/session_engine/engine.rs:981-998`, `crates/pa-agent/src/agent_loop/run.rs:132-161`).
+- Le runner ouvre ensuite un tour pour la ligne (`crates/pa-daemon/src/worker/turn.rs:62`). Le test upstream `the_async_completion_notice_delivery_keeps_the_live_note` le décrit (`crates/pa-daemon/src/worker/turn_stream_tests/queue.rs:849-893`).
+
+**Correction du plan** : le §5.2, point 3, disait que la ligne partait « avec le prochain appel au modèle du tour en cours ». C'est faux.
+- La ligne **coupe le tour** et **ouvre son propre tour**. Le modèle la voit tout de suite.
+- Si la réponse coupée demandait des tools, l'appel de ce nouveau tour remplace celui que le tour aurait fait : pas d'appel en plus. L'extension montre pourtant un tour à part, un réveil.
+
+**La limite** : un arrêt pendant la réponse finale (sans tools) réveille l'agent.
+- Le tour se termine de lui-même, la ligne reste dans `steering`, et le runner ouvre un tour pour elle : un appel de plus.
+- C'est déclenchable de façon déterministe : un modèle scripté dont la dernière réponse a `delayMs` (usage déjà présent : `crates/pa-daemon/src/overflow_compaction.rs:857`), avec l'arrêt pendant ce délai.
+
+**Le chemin du ticket 39 n'y échappe pas** : le message mis dans la file de l'agent (`Agent::steer`) est relevé après chaque réponse, même finale. S'il est là, il relance un appel au modèle (`run.rs:49`, `:163-177`).
+
+**La correction** demande un fichier upstream hors du tableau du §5.3. Au règlement du tour (`crates/pa-daemon/src/worker/turn.rs:1090-1102`), une ligne `[command-stopped]` encore en file après un tour fini sur une réponse sans tools irait dans la boîte du tour suivant, au lieu d'ouvrir un tour. Arrêt pour décision de Yusuf.
