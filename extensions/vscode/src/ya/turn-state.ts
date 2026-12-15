@@ -72,11 +72,12 @@ export function changedFiles(turn: Turn): string[] {
   return [...files];
 }
 
-/** « 5 steps · 1 file changed » ; sans fichier, les étapes seules. */
+/** « 5 steps · 1 file changed » ; sans fichier, les étapes seules ; sans étape ni fichier, rien (finitions §23.3). */
 export function stepsLine(turn: Turn): string {
   // PR C2 (Q-C2-4) : une cellule qui modifie puis relance compte pour deux étapes, comme la ligne.
   const steps = turn.items.reduce((sum, item) => sum + (item.kind === "tool" ? (cellParts(item)?.length ?? 1) : 0), 0);
   const files = changedFiles(turn).length;
+  if (steps === 0 && files === 0) return "";
   const head = `${steps} step${steps === 1 ? "" : "s"}`;
   return files > 0 ? `${head} · ${files} file${files === 1 ? "" : "s"} changed` : head;
 }
