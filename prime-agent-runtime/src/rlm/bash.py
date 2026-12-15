@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, NoReturn, cast
 
-from . import _winjob, ya_hints, ya_kernel_rows, ya_timeout
+from . import _winjob, ya_hints, ya_kernel_rows, ya_timeout, ya_user_stop
 
 _IS_POSIX = os.name == "posix"
 
@@ -898,7 +898,7 @@ class BashHandle:
             # The cell may do other work before awaiting this handle. Do not classify
             # it as detached until that whole cell has crossed its completion barrier.
             await cell_finished.wait()
-            if self._awaited_by_creating_cell or self._result_consumed or not repl.is_active():
+            if ya_user_stop.quiet(self) or not repl.is_active():
                 return
             command = _capped(self.command)
             reply = await repl.host_request(
@@ -1335,7 +1335,7 @@ class PersistentBashHandle(BashHandle):
             result = await self._wait()
             if self._creating_cell_finished is not None:
                 await self._creating_cell_finished.wait()
-            if self._awaited_by_creating_cell or self._result_consumed or not repl.is_active():
+            if ya_user_stop.quiet(self) or not repl.is_active():
                 return
             command = _capped(self.command)
             reply = await repl.host_request(
@@ -1933,6 +1933,8 @@ def activity_request(action: str, activity_id: str | None = None, lines: int = 5
     if action == "kill":
         if handle._reaped:
             return {"activityId": activity_id, "killed": False}
+        # yusAgent (YA-18, ticket 52): a stop by the user (panel, TUI) says so (`ya_user_stop`).
+        ya_user_stop.mark(handle)
         handle.kill()
         return {"activityId": activity_id, "killed": True}
     raise ValueError("Unknown kernel bash action")

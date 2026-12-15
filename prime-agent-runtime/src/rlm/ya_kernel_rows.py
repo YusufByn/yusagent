@@ -11,15 +11,27 @@ of ``activity_request`` (``rlm/bash.py``), as Unharnessed's runtime lists them
 - ``killed``: stopped before it ended on its own. The runtime knows a command stopped at its time
   limit (``ya_timeout``); the bridge adds the ones the panel stopped.
 
+YA-18, ticket 52 (``docs/tickets/52-arret-par-l-utilisateur.md``, §5.2, point 5): a command its
+cell awaited whose group still runs ``RUNS_ON_SECONDS`` after its result (an awaited
+``nohup … &``) is ``background`` too, so that the panel shows and stops it. The delay keeps out an
+awaited one-shot read between its result and its shell's end. A command the user stopped is
+``killed``.
+
 Listed in ``docs/fork-changes.md``.
 """
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING
+
+from . import ya_user_stop
 
 if TYPE_CHECKING:
     from .bash import BashHandle
+
+#: How long after its result an awaited command's group must still run to be shown.
+RUNS_ON_SECONDS = 1.0
 
 
 def background(handle: BashHandle) -> bool:
@@ -27,7 +39,10 @@ def background(handle: BashHandle) -> bool:
     if getattr(handle, "_ya_background", False):
         return True
     if handle._awaited_by_creating_cell:
-        return False
+        if not _runs_on(handle):
+            return False
+        handle._ya_background = True  # type: ignore[attr-defined]
+        return True
     cell_finished = handle._creating_cell_finished
     left = cell_finished is None or cell_finished.is_set()
     if left:
@@ -35,6 +50,15 @@ def background(handle: BashHandle) -> bool:
     return left
 
 
+def _runs_on(handle: BashHandle) -> bool:
+    """Whether ``handle``'s group still runs ``RUNS_ON_SECONDS`` after its result."""
+    result = handle._result
+    if result is None or handle._reaped:
+        return False
+    return time.monotonic() - (handle._started + result.duration) >= RUNS_ON_SECONDS
+
+
 def killed(handle: BashHandle) -> bool:
-    """Whether ``handle``'s command was stopped at its time limit (``ya_timeout``)."""
-    return getattr(handle, "_ya_timed_out", None) is not None
+    """Whether ``handle``'s command was stopped at its time limit (``ya_timeout``) or by the user
+    (``ya_user_stop``)."""
+    return getattr(handle, "_ya_timed_out", None) is not None or ya_user_stop.stopped(handle)

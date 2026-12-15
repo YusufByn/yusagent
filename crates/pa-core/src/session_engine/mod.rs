@@ -59,6 +59,8 @@ pub mod usage_log;
 pub(crate) mod ya_bash_notice_batch;
 // yusAgent (YA-09): the notice of a command stopped by its `bash(timeout=...)`.
 pub(crate) mod ya_bash_timeout;
+// yusAgent (YA-18, ticket 52): the line of a command the user stopped.
+pub mod ya_command_stopped;
 // yusAgent (YA-03): kernel crash during a cell, restart and notice.
 pub(crate) mod ya_kernel_restart;
 // yusAgent (YA-11, ticket 20): permissions of the tool calls (`permissions`, global setting).

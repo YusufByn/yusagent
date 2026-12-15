@@ -247,3 +247,39 @@ Accord de Yusuf sur le §5, avec deux précisions. D'abord, l'avis d'une command
 **Le chemin du ticket 39 n'y échappe pas** : le message mis dans la file de l'agent (`Agent::steer`) est relevé après chaque réponse, même finale. S'il est là, il relance un appel au modèle (`run.rs:49`, `:163-177`).
 
 **La correction** demande un fichier upstream hors du tableau du §5.3. Au règlement du tour (`crates/pa-daemon/src/worker/turn.rs:1090-1102`), une ligne `[command-stopped]` encore en file après un tour fini sur une réponse sans tools irait dans la boîte du tour suivant, au lieu d'ouvrir un tour. Arrêt pour décision de Yusuf.
+
+## 7. Code (PR #114)
+
+Accord de Yusuf : corriger la limite, avec `crates/pa-daemon/src/worker/turn.rs` comme 5ᵉ fichier upstream (au plus 5 lignes). Il demandait de vérifier d'abord qu'on sait, à cet endroit, si la dernière réponse demandait des tools.
+
+**Vérification** : le règlement du tour ne garde pas la raison d'arrêt de la dernière réponse (`turn.rs:1075-1102`), et le moteur n'a pas de méthode qui la donne (`crates/pa-daemon/src/engine.rs`, trait `SessionEngine`).
+- Le fichier de session tenu par le worker (`core.store`) contient déjà les lignes du tour à cet endroit : chaque message y est écrit pendant le tour, sous le verrou du worker (`turn.rs:614-621`).
+- Sa dernière ligne de message dit si le tour a été coupé après des tools (résultat de tool, ou réponse `stopReason: "toolUse"`) ou s'il a fini sur une réponse finale (`session_store/view.rs:82-107`).
+- Il suffit de 2 lignes dans `turn.rs`.
+
+**Écarts au plan** :
+- Le module du worker s'appelle `ya_stopped`, et non `ya_command_stopped`. Avec ce nom, l'appel de `worker.rs` tient sur une ligne après rustfmt : 4 lignes au lieu de 5, comme dans le tableau du §5.3.
+- Lignes upstream : 5 modifiées et 11 ajoutées, dans 5 fichiers (tableau du §5.3, plus les 2 de `turn.rs`).
+- La PR a été ouverte en brouillon, puis passée en prêt pour lancer la CI complète : `ci.yml` saute ses jobs lourds sur une PR en brouillon (`.github/workflows/ci.yml:124-447`). C'est ce qu'avait fait la PR #98 du ticket 43.
+
+**Tests vus rouges en CI, avant le code** :
+- **Run 49549591046** (`179067a34`) :
+  - T44 (réveil), T46 (commande non listée), T47 (réveil), R1 (pas de `stoppedByUser`) et R2 (`background: False`) sont rouges sur leur assertion.
+  - Deux défauts des tests :
+    - T45 s'arrête avant son assertion : les lignes du panneau n'ont pas de pid (`crates/pa-daemon/src/acp/ya_turns/kernel.rs:527-546`) ;
+    - T41 et son témoin positif cassent : l'id d'appel de mon modèle local était numéroté globalement, donc deux sessions n'avaient plus les mêmes requêtes.
+  - Instabilités, sans rapport avec le ticket :
+    - `test_concurrent_subprocess_creates_all_land` (`prime-agent-runtime/test/test_harness.py:555`) : deuxième échec, après celui du ticket 43 (`docs/tickets/43-retour-arriere.md:1010`), qui le désignait comme candidat à « Instabilité probable » ;
+    - `rpc_compact_flush_is_bounded_against_a_stalled_reader` (`rpc_mode_e2e.rs:1399`) : symptôme déjà listé (`docs/fork-changes.md`, « Instabilité probable : `rpc_mode_e2e` »).
+- **Run 49552325525** (`5affac0f5`, tests corrigés seuls) :
+  - rouges sur leur assertion : T44 (`:1381`, réveil), T45 (`:1420`, ligne absente de la requête après la cellule), T46 (`:617`, commande non listée), T47 (`:1471`, réveil), R1 et R2 ;
+  - verts : les gardes T48 et R3 à R5, ainsi que T41 et son témoin positif.
+
+### 7.1 Points ouverts
+
+- **Instabilité à décider** : faut-il ajouter `test_concurrent_subprocess_creates_all_land` (deux échecs, même ligne) aux sections « Instabilité probable » de `docs/fork-changes.md` ? Ce serait à Yusuf de le décider, car cela autoriserait une relance.
+
+- **Libellé** (note de Yusuf) : pendant un tour, l'extension affiche le tour ouvert par la ligne comme « a background command ended », alors que c'est l'utilisateur qui a arrêté la commande. C'est le libellé seulement ; l'extension n'est pas changée dans cette PR (`extensions/vscode/webview/Chat.tsx:50`, `extensions/vscode/src/chat.ts:53`).
+- **Fenêtre résiduelle** : entre le moment où `ya_stopped::route` voit la session occupée et le verrou de `admit_kernel_notice` (`crates/pa-daemon/src/worker/queue.rs:546`), le tour peut se régler. La ligne prend alors le chemin d'une session au repos, donc un réveil. La fenêtre est le temps entre deux prises de verrou ; elle n'est pas reproductible à coup sûr.
+- **Journal de reprise** : quand `park_after_final_answer` retire une ligne de `steering`, il n'écrit pas de point de reprise. Après un plantage du worker juste à ce moment, la ligne pourrait revenir comme un avis.
+- Le TUI n'a pas de code propre : son arrêt passe par la même action `kill`. Je n'ai pas vérifié comment il affiche la ligne `ya-command-stopped` dans sa transcription.

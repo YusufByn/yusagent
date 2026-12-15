@@ -122,8 +122,8 @@ fn validate_completion(data: &Value) -> anyhow::Result<KernelNotice> {
         .get("exitCode")
         .and_then(Value::as_i64)
         .ok_or_else(|| anyhow::anyhow!("bash.completed exitCode must be an integer"))?;
-    // yusAgent (YA-09): a command stopped by its `timeout` says so (`ya_bash_timeout`).
-    super::ya_bash_timeout::mark_timeout(
+    // yusAgent (YA-09, YA-18): stopped by its `timeout` or by the user, it says so.
+    super::ya_command_stopped::mark_reasons(
         KernelNotice::bash_completion(consumed.pid, &consumed.command, exit_code),
         data,
     )

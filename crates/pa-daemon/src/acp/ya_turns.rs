@@ -86,6 +86,8 @@ struct AgentTurn {
     announced: bool,
     /// Stop reached this turn: it ends with no boundary and no envelope.
     stopped: bool,
+    /// yusAgent (YA-18, ticket 52): the turn's first message was a stopped command's line.
+    after_stop: bool,
 }
 
 /// The completion envelope of an ended turn, published off the event loop (it reads the daemon).
@@ -124,6 +126,7 @@ impl AgentTurns {
             turn_id,
             announced: false,
             stopped: false,
+            after_stop: false,
         });
     }
 
@@ -145,9 +148,20 @@ impl AgentTurns {
         };
         let kind = event_type(event);
         let start = if kind == Some("message_start") {
-            origin_of(event.get("message").unwrap_or(&Value::Null))
+            let message = event.get("message").unwrap_or(&Value::Null);
+            // yusAgent (YA-18, ticket 52): a stopped command's line leaves the origin to the next
+            // message: a prompt of another client (the TUI) stays a prompt.
+            if is_stopped_line(message) && !turn.after_stop {
+                turn.after_stop = true;
+                return;
+            }
+            if turn.after_stop {
+                start_after_stop(message)
+            } else {
+                origin_of(message)
+            }
         } else if has_updates || kind == Some("agent_end") {
-            TurnStartMeta::new("wake", None)
+            TurnStartMeta::new("wake", turn.after_stop.then_some("bash"))
         } else {
             return;
         };
@@ -216,6 +230,7 @@ impl AgentTurns {
             turn_id,
             announced: true,
             stopped: false,
+            after_stop: false,
         });
     }
 
@@ -407,6 +422,11 @@ pub(crate) fn origin_of(message: &Value) -> TurnStartMeta {
                 Some(ASYNC_BASH_COMPLETION_CUSTOM_TYPE) => Some("bash"),
                 Some(HEARTBEAT_PROMPT_CUSTOM_TYPE) => Some("heartbeat"),
                 Some(pa_core::goals::GOAL_CONTEXT_CUSTOM_TYPE) => Some("goal"),
+                // yusAgent (YA-18, ticket 52): the turn a stopped command's line opens (label of
+                // a background command's end: note of the ticket, no change of the extension).
+                Some(pa_core::session_engine::ya_command_stopped::COMMAND_STOPPED_TYPE) => {
+                    Some("bash")
+                }
                 _ => None,
             };
             TurnStartMeta::new("wake", kind)
@@ -416,6 +436,25 @@ pub(crate) fn origin_of(message: &Value) -> TurnStartMeta {
         }
         Some("user") => TurnStartMeta::new("prompt", None),
         _ => TurnStartMeta::new("wake", None),
+    }
+}
+
+/// yusAgent (YA-18, ticket 52): whether `message` is the line of a command the user stopped.
+fn is_stopped_line(message: &Value) -> bool {
+    message.get("role").and_then(Value::as_str) == Some("custom")
+        && message.get("customType").and_then(Value::as_str)
+            == Some(pa_core::session_engine::ya_command_stopped::COMMAND_STOPPED_TYPE)
+}
+
+/// yusAgent (YA-18, ticket 52): the origin of a turn whose first message was a stopped command's
+/// line, from the message after it: a prompt stays a prompt (the line rode it), anything else is
+/// the line's own turn.
+fn start_after_stop(message: &Value) -> TurnStartMeta {
+    let start = origin_of(message);
+    if start.origin == "prompt" {
+        start
+    } else {
+        TurnStartMeta::new("wake", Some("bash"))
     }
 }
 
@@ -470,6 +509,26 @@ mod tests {
         assert_eq!(origin_of(&quota), TurnStartMeta::new("wake", Some("quota")));
         let tui = json!({ "role": "user", "content": "bonjour" });
         assert_eq!(origin_of(&tui), TurnStartMeta::new("prompt", None));
+    }
+
+    /// U2 (YA-18, ticket 52). A stopped command's line: its own turn is a background command's
+    /// wake; ahead of a prompt of another client (the TUI), the turn stays a prompt.
+    #[test]
+    fn a_stopped_command_line_leaves_the_origin_to_the_next_message() {
+        let line = json!({ "role": "custom", "customType": "ya-command-stopped",
+            "content": "[command-stopped] The user stopped the background command \"x\" (pid 1)." });
+        assert!(is_stopped_line(&line));
+        assert!(!is_stopped_line(
+            &json!({ "role": "custom", "customType": "async_bash_completion" })
+        ));
+        assert_eq!(origin_of(&line), TurnStartMeta::new("wake", Some("bash")));
+        let tui = json!({ "role": "user", "content": "bonjour" });
+        assert_eq!(start_after_stop(&tui), TurnStartMeta::new("prompt", None));
+        let answer = json!({ "role": "assistant", "content": [] });
+        assert_eq!(
+            start_after_stop(&answer),
+            TurnStartMeta::new("wake", Some("bash"))
+        );
     }
 
     #[test]

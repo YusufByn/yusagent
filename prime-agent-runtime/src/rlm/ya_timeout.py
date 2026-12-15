@@ -70,8 +70,12 @@ def _expire(handle: BashHandle, seconds: float) -> None:
     handle.kill()
 
 
-def notice_fields(handle: BashHandle) -> dict[str, float]:
+def notice_fields(handle: BashHandle) -> dict[str, float | bool]:
     """Extra fields of the `bash.completed` notice: `timeoutSeconds` for a command stopped by its
-    limit, nothing otherwise."""
+    limit, and (YA-18, ticket 52) `stoppedByUser` for one the user stopped (`ya_user_stop`)."""
+    from . import ya_user_stop
+
     seconds = getattr(handle, "_ya_timed_out", None)
-    return {} if seconds is None else {"timeoutSeconds": seconds}
+    fields: dict[str, float | bool] = {} if seconds is None else {"timeoutSeconds": seconds}
+    fields.update(ya_user_stop.notice_fields(handle))
+    return fields
