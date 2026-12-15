@@ -762,6 +762,22 @@ Sur le même code Rust, `ci.yml` était vert au commit `4cf300489` (run 49124421
 
 Si ce test retombe avec le même symptôme : relancer le shard une fois, seul et sans push, et noter le run ici et dans la PR.
 
+## Instabilité probable : `test_concurrent_subprocess_creates_all_land` (YA-18, ticket 52)
+
+`prime-agent-runtime/test/test_harness.py`, test `HarnessStateTest.test_concurrent_subprocess_creates_all_land` (`:528`), job `runtime suite (python 3.11)` de `ci.yml`. Test d'upstream : commit `97b4a03ff` (« make on-disk sync and locking match each file's durability class (#3380) »), présent dans `upstream/main` (`test_harness.py:577`).
+
+| Run | Commit | Tentative | Résultat |
+|---|---|---|---|
+| PR #97 (ticket 43) | `e1b6c4d34` | 1 | échec, `test_harness.py:555` |
+| PR #97 (ticket 43) | `e1b6c4d34` | 2 (job 140561850267) | réussi, aucun changement de code |
+| 49549591046 (job 152560059687) | `179067a34` (PR #114) | 1 | échec, `AssertionError: 1 != 0` à `:555` ; commit sans code du runtime (`git diff --stat 9daa47d50 179067a34 -- prime-agent-runtime/src` vide) |
+
+**Symptôme** : un des huit sous-processus écrivains sort avec le code 1 (`self.assertEqual(worker.wait(), 0)`, `:555`). Au ticket 43 : verrou de l'état du harness non obtenu entre sous-processus.
+
+Le test n'appelle que `HarnessState.create` (`rlm/harness.py`, qui n'importe pas `bash`). `import rlm.harness` charge le paquet `rlm`, dont `__init__.py:11` importe `.bash` : la ligne d'import `bash.py:27` s'exécute, mais aucune fonction modifiée du ticket 52 (`bash.py:901`, `:1338`, `:1936-1937`) n'est appelée.
+
+Si ce test retombe avec le même symptôme : relancer le job une fois, seul et sans push, et noter le run ici et dans la PR.
+
 ## CI : comparaison de frames avec le binaire TS (YA-01)
 
 Le shard 1 de `ci.yml` téléchargeait la release `v0.9.8` depuis `${GITHUB_REPOSITORY}`. Le fork n'a pas de release, l'étape échouait et faisait échouer tout le shard.

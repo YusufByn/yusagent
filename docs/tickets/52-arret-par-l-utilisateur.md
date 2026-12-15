@@ -291,9 +291,33 @@ Run **49555720217** (`72be17dc7`, le code) :
 
 ### 7.1 Points ouverts
 
-- **Instabilité à décider** : faut-il ajouter `test_concurrent_subprocess_creates_all_land` (deux échecs, même ligne) aux sections « Instabilité probable » de `docs/fork-changes.md` ? Ce serait à Yusuf de le décider, car cela autoriserait une relance.
+- **Instabilité** : `test_concurrent_subprocess_creates_all_land` est ajouté aux « Instabilité probable » de `docs/fork-changes.md` (décision de Yusuf du 15/12/2026), après vérification : test upstream, deux échecs avant le code de cette PR, hors du code modifié dans `bash.py`.
 
-- **Libellé** (note de Yusuf) : pendant un tour, l'extension affiche le tour ouvert par la ligne comme « a background command ended », alors que c'est l'utilisateur qui a arrêté la commande. C'est le libellé seulement ; l'extension n'est pas changée dans cette PR (`extensions/vscode/webview/Chat.tsx:50`, `extensions/vscode/src/chat.ts:53`).
+- **Libellé** (corrigé après le contrôle du 15/12, §7.3) : pendant un prompt de l'extension, le tour ouvert par la ligne appartient à ce prompt (`crates/pa-daemon/src/acp/ya_turns.rs:118-121`). Il n'y a donc pas de tour « a background command ended ». Ce libellé ne paraît que si le tour en cours n'a pas été lancé par l'extension (prompt du TUI) (`extensions/vscode/webview/Chat.tsx:50`, `extensions/vscode/src/chat.ts:53`).
 - **Fenêtre résiduelle** : entre le moment où `ya_stopped::route` voit la session occupée et le verrou de `admit_kernel_notice` (`crates/pa-daemon/src/worker/queue.rs:546`), le tour peut se régler. La ligne prend alors le chemin d'une session au repos, donc un réveil. La fenêtre est le temps entre deux prises de verrou ; elle n'est pas reproductible à coup sûr.
-- **Journal de reprise** : quand `park_after_final_answer` retire une ligne de `steering`, il n'écrit pas de point de reprise. Après un plantage du worker juste à ce moment, la ligne pourrait revenir comme un avis.
+- **Limite connue, ligne en mémoire seulement** (acceptée par Yusuf le 15/12/2026) : une ligne `[command-stopped]` qui attend dans la boîte du tour suivant n'existe qu'en mémoire (`crates/pa-core/src/session_engine/admission.rs:207-212`), ni dans le journal de reprise ni dans le fichier de session. Elle est perdue si le daemon ou le worker redémarre avant le message suivant (arrêt au repos, ou arrêt pendant une réponse finale). C'est le même comportement que les autres lignes de la boîte, par exemple l'avis de redémarrage du kernel (`crates/pa-core/src/session_engine/ya_kernel_restart.rs`). Elle n'est jamais envoyée deux fois : après un redémarrage, il en reste au plus une copie, et une ligne envoyée est dans le fichier de session.
+- **Retour rare en réveil** : le règlement du tour retire la ligne de `steering`, puis écrit le point de reprise `Settle` (`crates/pa-daemon/src/worker/turn.rs:1162-1167`). Un plantage entre les deux la fait revenir une fois à la reprise, et elle ouvre un tour.
 - Le TUI n'a pas de code propre : son arrêt passe par la même action `kill`. Je n'ai pas vérifié comment il affiche la ligne `ya-command-stopped` dans sa transcription.
+
+### 7.3 CI finale, contrôle de Yusuf, merge
+
+**CI** :
+- Run `ci` 49555720217 (`72be17dc7`) : en plus de T46 (§7.2), `tui_prompt_stash_survives_the_agents_view_handoff` rouge (`interactive_daemon_e2e.rs:424`, socket du superviseur refusé), même symptôme que l'instabilité listée (`docs/fork-changes.md`, « Instabilité probable : `interactive_daemon_e2e` (T08) ») ; le push suivant a tout relancé, sans relance manuelle.
+- Run `ci` 49559543267 (`d188ea22f`) : vert. Verts : T44 à T48, U1 (`ya_command_stopped`), U2 (`ya_turns`), T41 et son témoin, la suite du runtime (R1 à R5).
+- Check requis `secret guard (macos-15)` (run 49559543333, job 152595179661) : annulé après 15 min sans runner (aucun runner attribué, aucune étape, de 14:10:40 à 14:25:41 UTC). Relance du job seul, sans push, avec l'accord de Yusuf, notée dans la PR (https://github.com/YusufByn/yusagent/pull/114#issuecomment-7738359194) : verte (job 152609900726). 17/17 checks requis verts sur `d188ea22f`.
+
+**Binaire de la branche** : build macOS 49559530219, vert ; `bash bench/smoke/tools/install-bin.sh 49559530219 d188ea22fcab3ee9c4e8dee496125520bfdd634a` lancé par Claude : sommes OK, installé dans `~/.cache/yusagent-bin/d188ea22fcab3ee9c4e8dee496125520bfdd634a`.
+
+**Contrôle de Yusuf (15/12/2026)** : étapes 4 (arrêt au repos : pas de réveil, pas de relance, le modèle sait que c'est l'utilisateur), 5 (`await bash("nohup … &")` visible, croix, port fermé) et 6 conformes.
+
+L'étape 6 a d'abord été signalée : arrêt du serveur pendant `sleep 15; python3 test_calc.py`, un seul tour, réponse sans un mot sur l'arrêt. Le fichier de session (`~/.yusagent/sessions/01a27a1d-7bd9-730c-a7aa-8b9866f560a3.jsonl`, gpt-6-luna) l'explique :
+- la ligne `ya-command-stopped` (pid 42748) est entrée dans l'historique à 14:43:40.495, 9 ms après le résultat de la cellule (40.486), et avant le 2ᵉ appel au modèle, dont elle est le parent : 2 appels dans le tour, comme sans arrêt, ce que vérifie T45 ;
+- l'avis part au moment de l'arrêt, pas à la fin de la cellule : mesure sur le kernel seul (serveur persistant ou non, cellule `await bash` ou `asyncio.sleep`, arrêt à 2 s), avis à 2,08 s, fin de la cellule à 6,0 s ;
+- l'étape n'apparaît pas comme un tour à part : le pont rattache au prompt en cours le tour ouvert par la ligne (§7.1, libellé) ;
+- le modèle a eu la ligne, mais ne l'a pas citée ; il la cite à l'appel suivant (« d'après la notification précédente »). Texte de la ligne gardé tel quel (décision de Yusuf : pas de changement sans mesure).
+
+**Merge** : PR #114 fusionnée le 15/12/2026 à 14:57:42 UTC, en commit de merge, avec `--match-head-commit d188ea22fcab3ee9c4e8dee496125520bfdd634a`. **`main` = `4a8de4264b8a5f5a3dd96f6bc653a7e6d4deee63`.**
+
+**Build macOS de `main`** : run `ya-build-macos-arm64` 49569512270, lancé à la main (`workflow_dispatch`) sur `4a8de4264`, vert. `bash bench/smoke/tools/install-bin.sh 49569512270 4a8de4264b8a5f5a3dd96f6bc653a7e6d4deee63` lancé par Claude : somme OK, installé dans `~/.cache/yusagent-bin/4a8de4264b8a5f5a3dd96f6bc653a7e6d4deee63`, `--version` = `0.10.2-continuous.4a8de4264b8a5f5a3dd96f6bc653a7e6d4deee63`.
+
+**Ticket clos.** Suite : ticket 53 (`docs/tickets/53-corrections-affichage.md`), corrections d'affichage vues à ce contrôle (bouton d'envoi collé à « Medium » en fenêtre large ; étape d'une commande arrêtée par l'utilisateur affichée « error » au lieu de « stopped »).
