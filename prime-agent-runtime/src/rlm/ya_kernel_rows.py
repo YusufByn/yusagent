@@ -11,18 +11,20 @@ of ``activity_request`` (``rlm/bash.py``), as Unharnessed's runtime lists them
 - ``killed``: stopped before it ended on its own. The runtime knows a command stopped at its time
   limit (``ya_timeout``); the bridge adds the ones the panel stopped.
 
-YA-18, ticket 52 (``docs/tickets/52-arret-par-l-utilisateur.md``, §5.2, point 5): a command its
-cell awaited whose group still runs ``RUNS_ON_SECONDS`` after its result (an awaited
-``nohup … &``) is ``background`` too, so that the panel shows and stops it. The delay keeps out an
-awaited one-shot read between its result and its shell's end. A command the user stopped is
-``killed``.
+YA-18, ticket 52 (``docs/tickets/52-arret-par-l-utilisateur.md``, §5.2, point 5, and §7.2): a
+command its cell awaited whose group still holds another process than its shell after its result
+(an awaited ``nohup … &``) is ``background`` too, so that the panel shows and stops it. An awaited
+one-shot read between its result and its shell's end has no other process: it is never shown. The
+group is read with ``pgrep -g`` only for an awaited command with a result whose shell is not reaped
+yet, until it is shown. A command the user stopped is ``killed``.
 
 Listed in ``docs/fork-changes.md``.
 """
 
 from __future__ import annotations
 
-import time
+import os
+import subprocess
 from typing import TYPE_CHECKING
 
 from . import ya_user_stop
@@ -30,8 +32,6 @@ from . import ya_user_stop
 if TYPE_CHECKING:
     from .bash import BashHandle
 
-#: How long after its result an awaited command's group must still run to be shown.
-RUNS_ON_SECONDS = 1.0
 
 
 def background(handle: BashHandle) -> bool:
@@ -51,11 +51,17 @@ def background(handle: BashHandle) -> bool:
 
 
 def _runs_on(handle: BashHandle) -> bool:
-    """Whether ``handle``'s group still runs ``RUNS_ON_SECONDS`` after its result."""
-    result = handle._result
-    if result is None or handle._reaped:
+    """Whether ``handle``'s group holds another process than its shell after its result."""
+    if handle._result is None or handle._reaped or os.name != "posix":
         return False
-    return time.monotonic() - (handle._started + result.duration) >= RUNS_ON_SECONDS
+    try:
+        listed = subprocess.run(
+            ["pgrep", "-g", str(handle._pid)], capture_output=True, text=True, timeout=2, check=False
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    members = {int(pid) for pid in listed.split() if pid.isdigit()}
+    return bool(members - {handle._pid})
 
 
 def killed(handle: BashHandle) -> bool:

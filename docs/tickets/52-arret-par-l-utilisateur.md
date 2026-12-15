@@ -275,6 +275,20 @@ Accord de Yusuf : corriger la limite, avec `crates/pa-daemon/src/worker/turn.rs`
   - rouges sur leur assertion : T44 (`:1381`, réveil), T45 (`:1420`, ligne absente de la requête après la cellule), T46 (`:617`, commande non listée), T47 (`:1471`, réveil), R1 et R2 ;
   - verts : les gardes T48 et R3 à R5, ainsi que T41 et son témoin positif.
 
+### 7.2 CI du code et correction de la règle de « Running servers »
+
+Run **49555720217** (`72be17dc7`, le code) :
+- **Verts** : T44, T45, T47, la garde T48, T41 et son témoin, et la suite du runtime (R1 à R5 compris).
+- **T46 rouge** (`ya_acp_kernel_e2e.rs:617`) : la commande `nohup` n'est jamais listée.
+  - Avec la règle du §5.2, point 5 (une seconde après le résultat), la lecture de fin de cellule ne la montre pas encore.
+  - Le pont ne relit ensuite les commandes que si l'une tourne déjà (`crates/pa-daemon/src/acp/ya_turns/kernel.rs:390-392`). Plus personne ne la relit donc.
+- **`tui_prompt_stash_survives_the_agents_view_handoff` rouge** (`interactive_daemon_e2e.rs:424`, socket du superviseur refusé) : même symptôme et même ligne que l'instabilité listée (`docs/fork-changes.md`, « Instabilité probable : `interactive_daemon_e2e` (T08) »). Sans rapport avec le ticket ; le push suivant relance tout, donc pas de relance.
+
+**Correction (écart au plan, module du fork seulement)** : le délai d'une seconde est remplacé par un test immédiat. Une commande attendue est montrée si son groupe contient encore un autre processus que son shell après son résultat (`pgrep -g`).
+- Un `await bash("true")` lu entre son résultat et la fin de son shell n'a pas d'autre processus : il n'est jamais montré.
+- `pgrep` ne tourne que pour une commande attendue, avec un résultat, dont le shell n'est pas récolté, et tant qu'elle n'est pas montrée.
+- R2 vérifie maintenant que la commande est listée dès la lecture de fin de cellule, sans attente.
+
 ### 7.1 Points ouverts
 
 - **Instabilité à décider** : faut-il ajouter `test_concurrent_subprocess_creates_all_land` (deux échecs, même ligne) aux sections « Instabilité probable » de `docs/fork-changes.md` ? Ce serait à Yusuf de le décider, car cela autoriserait une relance.

@@ -4,8 +4,8 @@
 Through a real ``python -m rlm.repl``, so that a handle has the cell that made it. The panel and
 the TUI stop a command with the ``kill`` action of ``bash_activity``:
 - R1: its ``bash.completed`` notice carries ``stoppedByUser: true`` and its output says so;
-- R2: an awaited command whose group runs on after its result is listed while it runs; its stop
-  is notified the same way;
+- R2: an awaited command whose group runs on after its result is listed at once (the read at
+  its cell's end); its stop is notified the same way;
 - R3 (guard): a ``kill()`` by the model is not marked;
 - R4 (guard): an awaited one-shot is never listed;
 - R5 (guard): an awaited command whose group ends on its own sends no notice.
@@ -100,8 +100,7 @@ class UserStopTest(unittest.TestCase):
         events = self.execute(f"from rlm import bash\nr = await bash({command!r})\nprint(r.output)")
         printed = "".join(event.get("text", "") for event in events if event.get("event") == "stdout")
         self.kill_later(printed)
-        time.sleep(1.5)
-        row = self.rows()[command]
+        row = self.rows()[command]  # at once: the read at a cell's end must show it
         self.assertEqual(row["status"], "running", row)
         self.assertTrue(row["background"], f"a group that runs on after its result is listed: {row}")
         self.stop(row)

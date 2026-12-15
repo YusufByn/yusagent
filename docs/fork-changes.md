@@ -2005,7 +2005,7 @@ Constat, plan et vérifications : `docs/tickets/52-arret-par-l-utilisateur.md` (
 - Une commande arrêtée par l'utilisateur, par la croix du panneau ou par le TUI (action `kill` du kernel), donne au modèle la ligne `[command-stopped] The user stopped the background command "<commande>" (pid N).`.
 - Session au repos : la ligne part avec le prochain message, sans réveil.
 - Tour en cours : la ligne coupe le tour après sa réponse et ses tools, puis ouvre son propre tour (chemin upstream des avis). Si le tour a fini sur une réponse finale, elle attend le prochain message.
-- Une commande attendue dont le groupe tourne encore une seconde après son résultat (`nohup … &`) apparaît dans « Running servers » et s'arrête par la croix.
+- Une commande attendue dont le groupe contient encore un autre processus que son shell après son résultat (`nohup … &`) apparaît dans « Running servers » et s'arrête par la croix.
 
 | Fichier | Nature | Changement | Ticket |
 | --- | --- | --- | --- |
@@ -2016,7 +2016,7 @@ Constat, plan et vérifications : `docs/tickets/52-arret-par-l-utilisateur.md` (
 | `crates/pa-daemon/src/worker/turn.rs` | modif. (fichier upstream, 2 lignes ajoutées, `:1090-1091`) | Au règlement du tour, sous le verrou, avant `more_queued` : `ya_stopped::park_after_final_answer` (accord de Yusuf pour ce 5ᵉ fichier, §6). | YA-18 (ticket 52) |
 | `prime-agent-runtime/src/rlm/ya_user_stop.py` | nouveau (fork) | Marque de l'action `kill`, ligne `[yusagent: stopped by the user]` dans la sortie, champ `stoppedByUser` de l'avis, `quiet`. | YA-18 (ticket 52) |
 | `prime-agent-runtime/src/rlm/ya_timeout.py` | modif. (fork) | `notice_fields` ajoute `stoppedByUser`. | YA-18 (ticket 52) |
-| `prime-agent-runtime/src/rlm/ya_kernel_rows.py` | modif. (fork) | `background` : une commande attendue dont le groupe tourne encore `RUNS_ON_SECONDS` (1 s) après son résultat ; `killed` : aussi pour un arrêt par l'utilisateur. | YA-18 (ticket 52) |
+| `prime-agent-runtime/src/rlm/ya_kernel_rows.py` | modif. (fork) | `background` : une commande attendue dont le groupe contient encore un autre processus que son shell après son résultat (`pgrep -g`, seulement tant que la commande n'est pas montrée et que son shell n'est pas récolté) ; `killed` : aussi pour un arrêt par l'utilisateur. | YA-18 (ticket 52) |
 | `crates/pa-core/src/session_engine/ya_command_stopped.rs` | nouveau (fork) | Le texte accepté, le type `ya-command-stopped`, `mark_reasons`, `mark_stopped`, `is_stopped_row` ; tests U1. | YA-18 (ticket 52) |
 | `crates/pa-daemon/src/worker/ya_stopped.rs` | nouveau (fork) | `route` : au repos, la ligne va à la boîte du tour suivant du moteur (`AgentSession::queue_next_turn_row`) ; occupé, le chemin upstream. `park_after_final_answer` : si la dernière ligne de message de la session n'est ni un résultat de tool ni une réponse `toolUse`, les lignes encore dans `steering` vont à la boîte au lieu d'ouvrir un tour. | YA-18 (ticket 52) |
 | `crates/pa-daemon/src/acp/ya_turns.rs` | modif. (fork) | Le tour qu'ouvre une ligne est un réveil `bash` ; une ligne en tête d'un message du TUI le laisse « prompt » ; test U2. | YA-18 (ticket 52) |
