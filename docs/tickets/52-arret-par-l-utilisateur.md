@@ -134,3 +134,94 @@ Le premier lancement de la session (ligne 14) passe `timeout=1` à un serveur `p
 - Une seule session observée en détail ; les comptes viennent des sessions de cette machine.
 - La mesure du §2.1 est faite sur le runtime du dépôt, hors du kernel (sans cellule) ; le comportement du groupe et du `wait` est celui du code du handle, le même dans le kernel.
 - Aucun appel à un modèle.
+
+## 5. Réponses de Yusuf et plan (15/12/2026)
+
+Réponses : Q1 option B, plus le cas d'un arrêt pendant un tour ; Q2 texte accepté tel quel, sans « do not restart it » ; Q3 même traitement pour tout arrêt qui ne vient pas du modèle ; Q4 oui ; Q5 le délai reste au ticket 46 ; Q6 rien pour l'instant. Le point de clôture du ticket 48 (`58456a5d7`) part dans la PR de ce ticket.
+
+### 5.1 Les arrêts qui ne viennent pas du modèle
+
+| Arrêt | Ce que le modèle voit aujourd'hui | Plan |
+|---|---|---|
+| Croix du panneau (extension) | `[bash-done … exit:-15]` sans raison, réveil | traitement du §5.2 |
+| Arrêt dans le TUI (vue des commandes) | le même : le TUI envoie la même action `KillKernelBash` (`crates/pa-tui/src/session_ui/bash.rs:401`) | le même traitement, **sans code dans le TUI** : la marque est posée par l'action `kill` du kernel |
+| Délai dépassé | `Killed: still running after its N s timeout.` (YA-09) | inchangé (ticket 46) |
+| Stop d'un tour | la commande attendue par la cellule est tuée (`bash.py:1031`) ; la cellule finit annulée, pas d'avis `[bash-done]` (résultat lu par la cellule) | inchangé : le modèle voit l'interruption |
+
+### 5.2 Le traitement
+
+Le kernel marque un arrêt demandé par l'action `kill` ; le cœur change le texte de l'avis ; le worker décide, sous le verrou de la session, entre la ligne du tour suivant et la ligne du tour en cours.
+
+1. **Kernel.**
+   - L'action `kill` marque le handle avant `handle.kill()`.
+   - Une ligne s'ajoute à sa sortie : `[yusagent: stopped by the user]`.
+   - L'avis `bash.completed` porte `stoppedByUser: true`.
+   - Il est envoyé même pour une commande attendue par sa cellule (cas du §2.2), qui aujourd'hui n'en a pas.
+2. **Cœur.**
+   - L'avis d'un arrêt par l'utilisateur prend le texte accepté : `[command-stopped] The user stopped the background command "<commande>" (pid N).`.
+   - Son type devient `ya-command-stopped` : ni le rejeu ni le direct n'en font le début d'un réveil.
+   - Le même texte vaut pour les deux cas. Pour une commande attendue (cas du §2.2), `exit:` serait le code du shell (0 pour `… & echo $!`) et tromperait le modèle.
+3. **Worker (daemon)**, sous le verrou de la session, comme l'admission des avis (`crates/pa-daemon/src/worker/queue.rs:546-556`) :
+   - **session au repos** : la ligne va dans la boîte du tour suivant du moteur (`AgentSession::queue_next_turn_row`, `crates/pa-core/src/session_engine/admission.rs:207`). Pas de réveil. Elle part avec le prochain message, devant lui, et le worker l'écrit dans le fichier de session avec les lignes de tête du tour.
+   - **tour en cours** : la ligne suit le chemin upstream des avis (`TurnPolicy::Queued`). Elle part avec le prochain appel au modèle du tour en cours, le plus souvent après la fin de la cellule en cours.
+4. **Bridge.** Une ligne `ya-command-stopped` en tête d'un tour ne fixe pas son origine (`crates/pa-daemon/src/acp/ya_turns.rs:147`, module du fork). Un message du TUI reste un « prompt », pas un réveil.
+5. **« Running servers » (Q4).**
+   - Une commande attendue par sa cellule, dont le groupe tourne encore une seconde après son résultat, est montrée, puis le reste. La règle vit dans `ya_kernel_rows.background`, module du fork.
+   - La seconde évite de montrer un `await bash("ls")` lu entre son résultat et la fin de son shell.
+   - Une commande montrée s'arrête par la croix, tout son groupe compris (mesuré au §2.1), avec le traitement ci-dessus.
+
+**Limite** : un arrêt après le dernier appel au modèle d'un tour encore occupé suit le chemin upstream. La ligne attend en file, et la boucle du worker ouvre un tour pour elle (`queue.rs:522-524`), donc un réveil. La fenêtre est courte : la réponse finale est déjà en cours. Je propose de la laisser, et de la noter au ticket.
+
+**Préfixe et cache** : le prompt système et les définitions de tools sont inchangés.
+- Au repos : une ligne d'une vingtaine de jetons (estimation) s'ajoute à l'historique devant le prochain message. Aucun appel en plus ; le préfixe en cache est gardé.
+- Pendant un tour : la ligne prend la place de l'avis `[bash-done]` qui partait déjà avec l'appel suivant. Il n'y a donc pas d'appel en plus ; seul le texte change, dans l'historique.
+- Commande attendue arrêtée (§2.2) : elle n'avait pas d'avis ; elle a maintenant cette ligne.
+
+### 5.3 Fichiers
+
+Fichiers upstream (à lister dans `docs/fork-changes.md`) :
+
+| Fichier:ligne | Changement | Lignes |
+|---|---|---|
+| `prime-agent-runtime/src/rlm/bash.py:27` | import de `ya_user_stop` ajouté à la ligne existante | 1 modifiée |
+| `prime-agent-runtime/src/rlm/bash.py:901` | un arrêt par l'utilisateur est notifié même si la cellule a attendu ou lu le résultat (`_notify_background_completion`) | 1 modifiée |
+| `prime-agent-runtime/src/rlm/bash.py:1338` | la même condition, chemin des shells persistants (`PersistentBashHandle._notify_completion`) | 1 modifiée |
+| `prime-agent-runtime/src/rlm/bash.py:1936` | `ya_user_stop.mark(handle)` avant `handle.kill()`, avec un commentaire | 2 ajoutées |
+| `crates/pa-core/src/session_engine/bash_notices.rs:125-126` | `ya_bash_timeout::mark_timeout` remplacé par `ya_command_stopped::mark_reasons` (délai, puis arrêt), commentaire compris | 2 modifiées |
+| `crates/pa-core/src/session_engine/mod.rs:61` | déclaration du module, avec son commentaire | 2 ajoutées |
+| `crates/pa-daemon/src/worker.rs:51` | `mod ya_command_stopped;` | 1 ajoutée |
+| `crates/pa-daemon/src/worker.rs:637` | dans le sink des avis, avant `admit_kernel_notice` : `let Some(notice) = ya_command_stopped::route(…) else { return; };`, avec un commentaire | 4 ajoutées (estimation après rustfmt) |
+
+Total : 5 lignes modifiées et 9 ajoutées, dans 4 fichiers upstream.
+
+Fichiers du fork :
+- `prime-agent-runtime/src/rlm/ya_user_stop.py` (nouveau) : marque, ligne de sortie, champ de l'avis.
+- `ya_timeout.py` : `notice_fields` ajoute le champ.
+- `ya_kernel_rows.py` : règle du §5.2, point 5 ; `killed` vrai aussi pour un arrêt par l'utilisateur.
+- `crates/pa-core/src/session_engine/ya_command_stopped.rs` (nouveau) : texte, type, `mark_reasons`, tests unitaires.
+- `crates/pa-daemon/src/worker/ya_command_stopped.rs` (nouveau) : `route`, sous le verrou de la session.
+  - Si la session du moteur est prise à l'instant, la ligne y est déposée par une tâche du runtime du moteur.
+- `crates/pa-daemon/src/acp/ya_turns.rs` : origine du tour.
+- `docs/fork-changes.md` et `.changes/ya-52-arret-utilisateur.md`.
+
+Pas de changement de l'extension ni du TUI.
+
+### 5.4 Tests, vus rouges puis verts
+
+Un premier commit ne contient que les tests, poussé dans la PR en brouillon : la CI les montre rouges. Le code vient ensuite.
+
+| Test | Fichier | Ce qu'il vérifie |
+|---|---|---|
+| T44 | `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` (vrai binaire, vrai kernel, modèle local `anthropic-messages`) | un serveur laissé tourner, arrêté par `_yus/kernel/kill` au repos : **aucun tour** ni requête au modèle pendant 5 s ; au message suivant, la requête porte `[command-stopped] The user stopped the background command "…" (pid N).` juste devant le texte de l'utilisateur, une seule fois ; prompt système et tools identiques à la requête d'avant |
+| T45 | même fichier | arrêt **pendant un tour** (la deuxième cellule du tour attend 4 s) : la requête suivante du même tour porte la ligne ; pas de tour en plus après la fin du tour |
+| T46 | même fichier | `r = await bash("nohup python3 -m http.server … & echo $!")` : la commande apparaît dans la liste, `running`, avec son port ; la croix l'arrête, le port se ferme ; le message suivant porte la ligne |
+| R1 à R4 | `prime-agent-runtime/test/test_ya_user_stop.py` | R1 : l'action `kill` donne `stoppedByUser` et la ligne de sortie ; R2 : la même chose pour une commande attendue dont le groupe tourne encore ; R3 (garde) : un `handle.kill()` du modèle ne porte pas la marque ; R4 (garde) : un `await bash("echo hi")` n'est jamais montré |
+| U1 | `ya_command_stopped.rs` (pa-core) | texte exact et type de la ligne ; un avis sans le champ reste inchangé ; une valeur invalide est refusée |
+| U2 | `ya_turns.rs` | un tour dont la première ligne est `ya-command-stopped`, suivie du message de l'utilisateur, est annoncé comme « prompt » |
+
+T44 à T46 et R1 à R4 tournent en CI : tests Rust de `ci.yml`, et suite du runtime (`ci.yml:455-459`). Aucun appel à un vrai modèle.
+
+### 5.5 Contrôle par Yusuf
+
+- binaire de la branche, installé avec `install-bin.sh`, que je lance d'abord moi-même (règle 13) ;
+- .vsix inchangé.
