@@ -49,6 +49,7 @@ use turn::TurnRunner;
 mod commands;
 // yusAgent (YA-19, ticket 39): a message into the running run.
 mod ya_steer;
+mod ya_stopped;
 
 pub use env::{
     strip_inherited_worker_env, WORKER_ACTIVE_SESSION_ID_ENV, WORKER_CWD_ENV,
@@ -634,6 +635,10 @@ impl Worker {
                     if engine.session_is_closed() {
                         return;
                     }
+                    // yusAgent (YA-18, ticket 52): a command the user stopped wakes nothing.
+                    let Some(notice) = ya_stopped::route(&notice_core, &engine, notice) else {
+                        return;
+                    };
                     admit_kernel_notice(
                         &notice_recovery,
                         &notice_core,

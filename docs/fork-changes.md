@@ -1999,6 +1999,32 @@ Constat, plan et réponses : `docs/tickets/48-design.md` §21. Le pont envoie le
 
 **Préfixe** : inchangé. **Coût en direct** : deux trames de plus par bloc de réflexion. **Lignes upstream** : 4 (`mod.rs` +2, `daemon.rs` +2 nettes).
 
+## Arrêt d'une commande par l'utilisateur (YA-18, ticket 52)
+
+Constat, plan et vérifications : `docs/tickets/52-arret-par-l-utilisateur.md` (§5 à §7).
+- Une commande arrêtée par l'utilisateur, par la croix du panneau ou par le TUI (action `kill` du kernel), donne au modèle la ligne `[command-stopped] The user stopped the background command "<commande>" (pid N).`.
+- Session au repos : la ligne part avec le prochain message, sans réveil.
+- Tour en cours : la ligne coupe le tour après sa réponse et ses tools, puis ouvre son propre tour (chemin upstream des avis). Si le tour a fini sur une réponse finale, elle attend le prochain message.
+- Une commande attendue dont le groupe contient encore un autre processus que son shell après son résultat (`nohup … &`) apparaît dans « Running servers » et s'arrête par la croix.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `prime-agent-runtime/src/rlm/bash.py` | modif. (fichier upstream, 3 lignes modifiées et 2 ajoutées) | Import de `ya_user_stop` (`:27`) ; la condition de l'avis des deux chemins (`_notify_background_completion`, `:901` ; `PersistentBashHandle._notify_completion`, `:1338`) passe par `ya_user_stop.quiet` : une commande attendue ou lue n'a toujours pas d'avis, sauf si l'utilisateur l'a arrêtée ; `ya_user_stop.mark(handle)` et son commentaire avant `handle.kill()` dans l'action `kill` (`:1936-1937`). | YA-18 (ticket 52) |
+| `crates/pa-core/src/session_engine/bash_notices.rs` | modif. (fichier upstream, 2 lignes modifiées, `:125-126`) | `validate_completion` passe l'avis par `ya_command_stopped::mark_reasons` (délai, puis arrêt par l'utilisateur) au lieu de `ya_bash_timeout::mark_timeout`. | YA-18 (ticket 52) |
+| `crates/pa-core/src/session_engine/mod.rs` | modif. (fichier upstream, 2 lignes ajoutées, `:62-63`) | `pub mod ya_command_stopped;` et son commentaire. | YA-18 (ticket 52) |
+| `crates/pa-daemon/src/worker.rs` | modif. (fichier upstream, 5 lignes ajoutées, `:52`, `:638-641`) | `mod ya_stopped;` ; dans le sink des avis du kernel, avant `admit_kernel_notice`, `ya_stopped::route` : au repos, la ligne va à la boîte du tour suivant et rien n'est admis. | YA-18 (ticket 52) |
+| `crates/pa-daemon/src/worker/turn.rs` | modif. (fichier upstream, 2 lignes ajoutées, `:1090-1091`) | Au règlement du tour, sous le verrou, avant `more_queued` : `ya_stopped::park_after_final_answer` (accord de Yusuf pour ce 5ᵉ fichier, §6). | YA-18 (ticket 52) |
+| `prime-agent-runtime/src/rlm/ya_user_stop.py` | nouveau (fork) | Marque de l'action `kill`, ligne `[yusagent: stopped by the user]` dans la sortie, champ `stoppedByUser` de l'avis, `quiet`. | YA-18 (ticket 52) |
+| `prime-agent-runtime/src/rlm/ya_timeout.py` | modif. (fork) | `notice_fields` ajoute `stoppedByUser`. | YA-18 (ticket 52) |
+| `prime-agent-runtime/src/rlm/ya_kernel_rows.py` | modif. (fork) | `background` : une commande attendue dont le groupe contient encore un autre processus que son shell après son résultat (`pgrep -g`, seulement tant que la commande n'est pas montrée et que son shell n'est pas récolté) ; `killed` : aussi pour un arrêt par l'utilisateur. | YA-18 (ticket 52) |
+| `crates/pa-core/src/session_engine/ya_command_stopped.rs` | nouveau (fork) | Le texte accepté, le type `ya-command-stopped`, `mark_reasons`, `mark_stopped`, `is_stopped_row` ; tests U1. | YA-18 (ticket 52) |
+| `crates/pa-daemon/src/worker/ya_stopped.rs` | nouveau (fork) | `route` : au repos, la ligne va à la boîte du tour suivant du moteur (`AgentSession::queue_next_turn_row`) ; occupé, le chemin upstream. `park_after_final_answer` : si la dernière ligne de message de la session n'est ni un résultat de tool ni une réponse `toolUse`, les lignes encore dans `steering` vont à la boîte au lieu d'ouvrir un tour. | YA-18 (ticket 52) |
+| `crates/pa-daemon/src/acp/ya_turns.rs` | modif. (fork) | Le tour qu'ouvre une ligne est un réveil `bash` ; une ligne en tête d'un message du TUI le laisse « prompt » ; test U2. | YA-18 (ticket 52) |
+| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | modif. (test du fork, ticket 43) | Modèle local scriptable (`Reply`, `ModelServer::start_with`) ; T44 à T48. | YA-18 (ticket 52) |
+| `prime-agent-runtime/test/test_ya_user_stop.py` | nouveau (test du fork) | R1 à R5. | YA-18 (ticket 52) |
+
+**Préfixe** : prompt système et tools inchangés ; une ligne de plus dans l'historique pour chaque arrêt par l'utilisateur. **Lignes upstream** : 5 modifiées et 11 ajoutées dans 5 fichiers.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

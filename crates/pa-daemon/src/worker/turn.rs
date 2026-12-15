@@ -1087,6 +1087,8 @@ impl TurnRunner {
                     lane_items.push_front(item);
                 }
             }
+            // yusAgent (YA-18, ticket 52): after a final answer, a stopped command's line waits.
+            super::ya_stopped::park_after_final_answer(&mut core);
             let more_queued = !core.steering.is_empty() || !core.follow_up.is_empty();
             // Publish the note clear and idle transition atomically to
             // roster readers, which capture core then the engine note.
