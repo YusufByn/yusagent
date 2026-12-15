@@ -2943,7 +2943,7 @@ const tests: [string, () => Promise<void>][] = [
       await inDetails(async () => {
         const step = ".ya-steps.is-details .ya-step:last-of-type";
         assert.equal((await probeInput({ userClick: "Code", within: step }))?.clicked, "clicked");
-        await look({ selector: `${step} .ya-step-code pre` });
+        await look({ selector: `${step} .ya-step-code > pre:first-child` });
         // La copie : l'événement `copy` de la page, avec son presse-papiers. Le vrai presse-papiers ne se remplit
         // pas depuis le test : la commande Copier de VS Code le laissait vide (run 49518887489), et
         // `execCommand("copy")` est refusé sans geste de l'utilisateur (run 49519740502). Ce que la page écrit
@@ -2953,9 +2953,10 @@ const tests: [string, () => Promise<void>][] = [
           assert.ok(done?.executed && done.copied, `copie jouée sur la sélection de ${from}`);
           return { text: done.copied.text, page: done.copied };
         };
-        const code = await copy(`${step} .ya-step-code pre`);
-        assert.equal(code.text, CODE, "le code : le texte brut, ligne après ligne");
+        // Le premier `pre` du bloc : le code (le second, ce que la cellule imprime ; run 49520649531).
+        const code = await copy(`${step} .ya-step-code > pre:first-child`);
         assert.deepEqual(code.page?.types, ["text/plain"], `texte brut seul, sans version HTML (vue par la page : ${JSON.stringify(code.page)})`);
+        assert.equal(code.text, CODE, "le code : le texte brut, ligne après ligne");
         const block = await copy(`${step} .ya-step-code`);
         assert.ok(block.text.startsWith(`${CODE}\n${PRINT}`), `le bloc : le code, puis ce que la cellule imprime : ${JSON.stringify(block.text)}`);
         assert.equal(block.text.trimEnd(), `${CODE}\n${PRINT}`, `le bloc : rien d'autre (pas le bouton) : ${JSON.stringify(block.text)}`);
