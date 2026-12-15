@@ -323,6 +323,8 @@ fn answer_request(
     }
     let body: Value = serde_json::from_slice(&data[head_end..]).unwrap_or(Value::Null);
     let reply = respond(&body);
+    // The call id depends on the request only (T41 compares two sessions on one server).
+    let turn = body["messages"].as_array().map_or(0, Vec::len);
     let count = {
         let mut bodies = bodies.lock().unwrap();
         bodies.push(body);
@@ -332,7 +334,7 @@ fn answer_request(
     std::thread::sleep(reply.delay);
     let (block, delta, stop) = if let Some(code) = reply.code {
         (
-            json!({ "type": "tool_use", "id": format!("toolu_ya43_panel_{count}"),
+            json!({ "type": "tool_use", "id": format!("toolu_ya43_panel_{turn}"),
                 "name": "python_repl", "input": {} }),
             json!({ "type": "input_json_delta",
                 "partial_json": json!({ "code": code }).to_string() }),
@@ -1277,14 +1279,25 @@ fn ticket52_reply(body: &Value) -> Reply {
     Reply { code, delay }
 }
 
-/// The text the model gets for a command the user stopped (Q2, accepted as is).
-fn stopped_text(row: &Value) -> String {
+/// Whether `text` is the line the model gets for the command of `row` stopped by the user (Q2,
+/// accepted as is). The panel's rows carry no pid: any number.
+fn is_stopped_text(text: &str, row: &Value) -> bool {
     let command = row["command"].as_str().expect("a command");
-    let pid = row["pid"].as_u64().expect("a pid");
-    format!(
-        "[command-stopped] The user stopped the background command {} (pid {pid}).",
+    let head = format!(
+        "[command-stopped] The user stopped the background command {} (pid ",
         serde_json::to_string(command).expect("a JSON string")
-    )
+    );
+    text.strip_prefix(&head)
+        .and_then(|rest| rest.strip_suffix(").").map(str::to_string))
+        .is_some_and(|pid| !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// How many text blocks of `body` are the stopped line of `row`.
+fn stopped_lines(body: &Value, row: &Value) -> usize {
+    texts(body)
+        .iter()
+        .filter(|text| is_stopped_text(text, row))
+        .count()
 }
 
 /// How many text blocks of `body` hold `needle`.
@@ -1330,18 +1343,18 @@ fn wait_server_row(client: &mut Client, from: usize) -> Value {
         .clone()
 }
 
-/// Checks that the request answering the prompt `next` carries the stopped text once, just before
-/// the prompt.
-fn assert_next_carries(body: &Value, stopped: &str) {
+/// Checks that the request answering the prompt `next` carries the stopped line of `row` once,
+/// just before the prompt.
+fn assert_next_carries(body: &Value, row: &Value) {
     let texts = texts(body);
     let at = texts
         .iter()
-        .position(|text| text.contains(stopped))
-        .unwrap_or_else(|| panic!("the request of `next` carries {stopped:?}: {texts:?}"));
+        .position(|text| is_stopped_text(text, row))
+        .unwrap_or_else(|| panic!("the request of `next` carries the stopped line: {texts:?}"));
     assert_eq!(
-        holding(body, stopped),
+        stopped_lines(body, row),
         1,
-        "the stopped text once: {texts:?}"
+        "the stopped line once: {texts:?}"
     );
     assert_eq!(
         texts.get(at + 1).map(String::as_str),
@@ -1374,7 +1387,7 @@ fn a_command_stopped_while_idle_wakes_nothing_and_rides_the_next_prompt() {
     client.ask(&session_id, "next");
     let requests = model.requests();
     assert_eq!(requests.len(), before + 1, "one request for `next`");
-    assert_next_carries(&requests[before], &stopped_text(&row));
+    assert_next_carries(&requests[before], &row);
     for part in ["system", "tools"] {
         assert_eq!(
             without_cache_marks(&requests[before][part]),
@@ -1405,7 +1418,7 @@ fn a_command_stopped_during_a_turn_rides_the_next_request_without_an_extra_one()
         "the server's cell, the second cell, the answer: no extra request"
     );
     assert_eq!(
-        holding(&requests[2], &stopped_text(&row)),
+        stopped_lines(&requests[2], &row),
         1,
         "the request after the second cell carries the stop: {:?}",
         texts(&requests[2])
@@ -1437,7 +1450,7 @@ fn an_awaited_command_whose_group_runs_on_is_listed_and_stopped() {
     client.ask(&session_id, "next");
     let requests = model.requests();
     assert_eq!(requests.len(), before + 1, "one request for `next`");
-    assert_next_carries(&requests[before], &stopped_text(&row));
+    assert_next_carries(&requests[before], &row);
 }
 
 /// T47. Stopped while the model writes the turn's final answer (sent `TICKET52_LATE` later): no
@@ -1464,7 +1477,7 @@ fn a_command_stopped_during_the_final_answer_wakes_nothing() {
     client.ask(&session_id, "next");
     let requests = model.requests();
     assert_eq!(requests.len(), 3, "one request for `next`");
-    assert_next_carries(&requests[2], &stopped_text(&row));
+    assert_next_carries(&requests[2], &row);
 }
 
 /// T48 (guard). An awaited `nohup sleep 2 & echo $!` that ends on its own: no notice and no request
