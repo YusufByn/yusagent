@@ -36,6 +36,8 @@
 //! T49 (YA-10, ticket 53, `docs/tickets/53-corrections-affichage.md`): a server stopped by the panel,
 //!      then read by a cell: the cell's `_yus/bashRuns` says `stoppedByUser`, so that its step says
 //!      stopped.
+//! T-B1 (YA-18, ticket 51, `docs/tickets/51-skills-indisponibles-kernel.md`): the kernel venv has
+//!      the repo's Python skills: no request of a session says one is unavailable.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -1552,5 +1554,43 @@ fn a_result_the_user_stopped_says_so_in_the_cell_that_reads_it() {
     assert_eq!(
         run["stoppedByUser"], true,
         "the record of a result the user stopped says so: {run}"
+    );
+}
+
+/// T-B1's cell: one that only needs the kernel up.
+const TICKET51_CELL: &str = "print('booted')";
+
+/// T-B1's answers: the cell for a prompt that says `start`, a text block otherwise.
+fn ticket51_reply(body: &Value) -> Reply {
+    Reply {
+        code: asks_for_the_cell(body).then(|| TICKET51_CELL.to_string()),
+        delay: Duration::ZERO,
+    }
+}
+
+/// T-B1 (YA-18, ticket 51, PR B). The kernel these e2e run on has every Python skill of the repo:
+/// no request of a session carries `[python-skills-unavailable]`. The first prompt runs a cell, and
+/// a cell waits for the kernel's start, which reports the broken imports before it ends
+/// (`provisioner.rs`): a notice, when there is one, is in the next-turn mailbox before the second
+/// prompt is admitted, so it rides the first or the second prompt whatever the boot's timing.
+#[test]
+fn no_request_says_a_python_skill_is_unavailable() {
+    let model = ModelServer::start_with(ticket51_reply);
+    let mut client = Client::spawn_model(&model);
+    let sent = two_prompts(&model, &mut client, "next");
+    assert_eq!(
+        sent.len(),
+        3,
+        "the cell's call, its answer, the second prompt: {sent:?}"
+    );
+    let unavailable: Vec<String> = sent
+        .iter()
+        .flat_map(texts)
+        .filter(|text| text.contains("[python-skills-unavailable]"))
+        .collect();
+    assert_eq!(
+        unavailable,
+        Vec::<String>::new(),
+        "no request says a Python skill is unavailable"
     );
 }

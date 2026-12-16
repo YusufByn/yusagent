@@ -104,3 +104,27 @@ En sombre et en clair :
 
 1. Option A pour le point 2, avec les 3 fichiers upstream du tableau (`bash.py`, `shared.rs`, `ipython.rs`) ?
 2. Pour le point 1, le test statique de la feuille de style plus ton contrôle manuel suffisent-ils, faute de moteur de mise en page dans les tests ?
+
+## 5. Code et clôture (16/12/2026)
+
+- **Décisions de Yusuf** :
+  - option A pour le point 2 (`bash.py`, `shared.rs`, `ipython.rs`) ; blame vérifié : ce sont des lignes du fork du ticket 24 (`8c6d8d85d`) ;
+  - pour le point 1, test statique de la feuille de style et contrôle manuel ;
+  - écarts acceptés : la clé `stoppedByUser` est toujours présente (booléen) dans `details.bashRuns` ; pas de test unitaire Rust séparé (T49 couvre la chaîne) ; `min-width: 0` retiré de l'espaceur.
+- **Tests seuls** (`716c1c1e8`), rouges en CI sur leur assertion :
+  - ya-extension 49749050875 : les 3 tests du ticket 53 rouges, 180 verts ;
+  - ci 49749050924 : R6 rouge, R7 vert ; T49 rouge (`ya_acp_kernel_e2e.rs:1552`).
+- **Code** (`f264882d6`, doc `01ef4e08a`) : ci 49751290008 vert, ya-extension 49751290007 vert ; 17/17 checks requis verts.
+- **Build de branche** 49751279982 :
+  - 1er essai annulé sans runner (job 153263066492, 08:14:39 → 08:29:39 UTC) ; relance du job seul avec l'accord de Yusuf, notée en PR, verte (job 153275551040) ;
+  - `install-bin.sh 49751279982 01ef4e08a…` lancé par Claude : somme OK, `--version` = `0.10.2-continuous.01ef4e08a…` ;
+  - le build des tests seuls (49749017893) avait aussi été annulé sans runner.
+- **.vsix** : `install-vsix.sh 49751290007` lancé par Claude dans un dossier isolé : 351 100 octets, sha256 `118d3d8f…`, `main.css` installé identique au .vsix (`20d9a051…`), règle `.composer-spacer{flex:none;margin-left:auto}`.
+- **Contrôle de Yusuf** (16/12/2026), en sombre et en clair : conforme.
+  - bouton d'envoi calé à droite en fenêtre large, et dans la boîte en panneau étroit ;
+  - étape d'une commande arrêtée par la croix puis lue par `h.poll()` : « stopped », en gris ;
+  - garde `bash("false")` : « error », en rouge.
+- **Merge** : PR #115 fusionnée le 16/12/2026 à 08:56:03 UTC, commit de merge, `--match-head-commit 01ef4e08ab5c1a9cf267834a9158fcb0fda555b9` ; `main` = `f1b6bb73729225b118fae1d3d13cc657f8c44575`.
+- **Build macOS de `main`** : run 49758312343 (`workflow_dispatch`) sur `f1b6bb737`, vert (job 153286599393). `install-bin.sh 49758312343 f1b6bb737…` lancé par Claude : somme OK, installé dans `~/.cache/yusagent-bin/f1b6bb73729225b118fae1d3d13cc657f8c44575`, `--version` = `0.10.2-continuous.f1b6bb737…`.
+
+Ticket 53 clos.
