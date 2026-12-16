@@ -10,9 +10,9 @@
 //!   file on a branch of its own, and the kernel keeps what it holds. The announcement rows
 //!   (`ya-resources-changed`) of the abandoned turns come back first (the tracker of what the
 //!   model was told lives in memory, Q-I2), with the other next-turn rows still true after the
-//!   rewind (YA-18, ticket 51, answer 5: `next_turn::still_true_after_rewind`), then the fixed
-//!   text (D2). PR 3a, L-b (answer Q-P4,
-//!   answer 10 reopened): these rows are written to the session file at the rewind, children of
+//!   rewind (YA-18, ticket 51, answer 5: `next_turn::still_true_after_rewind`), each with its
+//!   own custom type, content, display and details, then the fixed text (D2). PR 3a, L-b
+//!   (answer Q-P4, answer 10 reopened): these rows are written to the session file at the rewind, children of
 //!   `to`, without a broadcast, so the leaf is written and survives a resume; the rebuilt context
 //!   carries them to the model. The next agent-loop call journals
 //!   `invalidation: {"cause": "rewind"}`;
@@ -77,16 +77,32 @@ fn text_of(content: Option<&Value>) -> String {
     }
 }
 
-/// An announcement entry of the abandoned turns, to ride the next turn again.
+/// A row entry of the abandoned turns, to ride the next turn again: the entry's custom type,
+/// content (a string or blocks, as written), display and details (YA-18, ticket 51: any type of
+/// `next_turn::still_true_after_rewind`, no longer the announcements of ticket 31 only). The
+/// timestamp is the rewind's: the entry's fields carry none.
 fn row_of(fields: &Value) -> CustomMessage {
-    custom_row(
-        pa_core::session_engine::ya_resource_notice::CUSTOM_TYPE,
+    let mut row = custom_row(
+        fields
+            .get("customType")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
         text_of(fields.get("content")),
         fields
             .get("details")
             .filter(|details| !details.is_null())
             .cloned(),
-    )
+    );
+    if let Some(content) = fields
+        .get("content")
+        .and_then(|content| serde_json::from_value(content.clone()).ok())
+    {
+        row.content = content;
+    }
+    if let Some(display) = fields.get("display").and_then(Value::as_bool) {
+        row.display = display;
+    }
+    row
 }
 
 /// yusAgent (YA-18, ticket 51, answer 5): the rows of the abandoned entries still true after the
