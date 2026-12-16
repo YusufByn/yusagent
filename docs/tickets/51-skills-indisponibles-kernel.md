@@ -262,3 +262,236 @@ Les contrôles de cycle de vie d'upstream mettent déjà les sources des skills 
 - **T-B1** (`crates/pa-cli/tests/ya_acp_kernel_e2e.rs`, `no_request_says_a_python_skill_is_unavailable`) : un premier prompt dont le modèle local lance une cellule `print('booted')`, puis un deuxième prompt. Aucune des trois requêtes ne doit contenir `[python-skills-unavailable]`.
   - **Pourquoi c'est déterministe** : la cellule attend la fin du démarrage du kernel, et le rappel `on_unavailable_skills` est appelé dans ce démarrage (`provisioner.rs:1246-1263`). La ligne est donc dans la boîte au plus tard avant l'admission du deuxième prompt. Elle part avec le premier ou le deuxième, quelle que soit l'heure.
 - **Correctif B1** (`.github/workflows/ci.yml`) : une étape après « Bootstrap the kernel venv ». Elle installe en éditable chaque `skills/*/pyproject.toml` du dépôt dans `${HOME}/.yusagent/kernel-venv`, avec le runtime du dépôt dans la même commande, comme `sync_python_skills` (`venv.rs:202-218`).
+- **T-B1 rouge d'abord** (prouvé) : run `ci` 49775180767, commit `d0685368a`, shard 6/8. Seul échec du binaire (« 15 passed; 1 failed »), à l'assertion `ya_acp_kernel_e2e.rs:1591`. La ligne `[python-skills-unavailable]` cite les 8 modules, « No module named … ». Commande : `gh api --allow-escape-sequences repos/YusufByn/yusagent/actions/jobs/153344072241/logs`. Le même run a un échec d'infrastructure sans rapport : le job `windows cross-check` à l'étape « Install the mingw-w64 cross toolchain », avant toute compilation. Rien n'a été relancé : le push du correctif refait le run.
+- **Écart avec l'estimation du §5** : l'étape de `ci.yml` fait 14 lignes, commentaire compris, et non « environ +4 ». La liste des skills est lue dans `skills/*/pyproject.toml` (réponse 2), avec une garde si elle est vide.
+- Contrôle local du bloc `run` (venv jetable du scratchpad, `uv pip install` du runtime et des 8 skills) : les 8 modules s'importent.
+
+## 9. Plan de code de la PR A (16/12/2026, avant code)
+
+Option A2 (réponse 4). Rien n'est codé. Les numéros de ligne sont ceux de `409c6f654`.
+
+### 9.1 Principe
+
+- Une seule lecture de la boîte du tour suivant par livraison : celle du worker, à l'endroit où il écrit déjà ses lignes de tête (`crates/pa-daemon/src/worker/turn.rs:1036-1048`).
+- Le worker reçoit **toutes** les lignes de la boîte qu'il n'a pas encore écrites, dans l'ordre de la boîte. Il les écrit et les diffuse par `EngineEvent::CustomMessage` (`turn.rs:634-646`, `:837`), comme l'annonce du ticket 31 aujourd'hui.
+- L'admission du démon ne prend que les lignes déjà écrites. Hors démon, rien ne change.
+- L'annonce du ticket 31 devient une ligne de la boîte parmi les autres. La comparaison du disque la met déjà dans la boîte (`crates/pa-core/src/session_engine/ya_resource_notice.rs:443`), puis la rend au worker par un second chemin (`crates/pa-daemon/src/agent_engine/session_engine_impl.rs:1117-1123`). Ce second chemin disparaît : la ligne arrive au worker dans la copie de la boîte, à sa place.
+
+### 9.2 État et opérations (pa-core, code du fork)
+
+**Nouveau sous-module** `crates/pa-core/src/session_engine/ya_resource_notice/next_turn.rs`, déclaré dans `ya_resource_notice.rs` comme `rewind`. Aucune ligne dans `session_engine/mod.rs`.
+
+**État** : deux champs ajoutés à `Tracker` (`ya_resource_notice.rs:92-100`, struct du fork), donc aucun champ ajouté à `AgentSession` :
+- `worker_writes: bool` : le worker du démon écrit les lignes de la boîte ;
+- `written: usize` : les `written` premières lignes de la boîte sont dans le fichier du worker.
+
+**Invariant** : les `written` premières lignes de la boîte sont dans le fichier, dans cet ordre ; les suivantes n'y sont pas.
+
+**Verrous** : la boîte (`pending_next_turn_rows`, un `Mutex`) puis le `Tracker`, toujours dans cet ordre. Aujourd'hui, aucun code ne prend les deux à la fois : `ya_compare_resources` relâche le `Tracker` avant `queue_next_turn_row` (`ya_resource_notice.rs:425-443`).
+
+**Opérations** :
+
+| Méthode (`AgentSession`, fork) | Appelée par | Effet |
+|---|---|---|
+| `ya_worker_writes_next_turn_rows()` | le démon, à la construction de la session | `worker_writes = true` |
+| `ya_take_resource_notice()` (existante, rend désormais `Vec<CustomMessage>`) | le worker, `turn.rs:1041`, par `ya_resource_notice` du moteur | jeton du ticket 35 (`delivery_compared`) et comparaison du disque, inchangés. Puis, sous les deux verrous, rend `boîte[written..]` (copie) et fixe `written = len`. |
+| `ya_take_next_turn_rows()` | l'admission, `admission.rs:48` et `:149` | `worker_writes` faux : `take_next_turn_rows()`, inchangé. Vrai : sous les deux verrous, retire `boîte[..written]` et remet `written = 0`. Même conversion que `take_next_turn_rows` (`admission.rs:243-252`). |
+| `ya_forget_written_rows()` | le retour en arrière du démon (§9.9) | retire `boîte[..written]`, puis `written = 0` |
+
+- Un ajout dans la boîte se fait toujours en fin de liste : `queue_next_turn_row` (`admission.rs:205-211`) et `adopt_next_turn_rows` (`:215-239`). L'invariant tient donc.
+- `ya_queue_rewind_rows` (`ya_resource_notice/rewind.rs:29-37`) retire des lignes du milieu, mais seul son test l'appelle depuis L-b (`rewind.rs:97-98`). Il n'est pas touché. Il sera retiré dans une PR de nettoyage, si tu le veux.
+
+### 9.3 Fichiers
+
+| Fichier | Nature | Changement |
+|---|---|---|
+| `crates/pa-core/src/session_engine/admission.rs:48`, `:149` | upstream, **2 lignes modifiées** | `self.take_next_turn_rows()` devient `self.ya_take_next_turn_rows()` |
+| `crates/pa-core/src/session_engine/ya_resource_notice.rs` | fork | `mod next_turn;` ; deux champs de `Tracker` ; `ya_take_resource_notice` rend la copie de la boîte ; docs du module (ticket 51) |
+| `crates/pa-core/src/session_engine/ya_resource_notice/next_turn.rs` | fork, nouveau | les opérations du §9.2, et leurs tests unitaires |
+| `crates/pa-daemon/src/engine.rs:424-428` | upstream, méthode du fork (ticket 31) | `fn ya_resource_notice(&self) -> Vec<Value>`, corps `Vec::new()` : 2 lignes du fork modifiées. Plus une méthode du fork, `ya_next_turn_rows_rewound(&self) {}` : +4 lignes, doc comprise. |
+| `crates/pa-daemon/src/agent_engine/session_engine_impl.rs:1115-1123` | upstream, implémentation du fork | rend la copie convertie en `Value`, vide avant la construction. Plus l'implémentation de `ya_next_turn_rows_rewound` : `core.session.ya_forget_written_rows()` sous le verrou de la session, environ +6. |
+| `crates/pa-daemon/src/agent_engine/lifecycle.rs:1280-1282` | upstream, bloc du fork (YA-03) | +2 lignes (commentaire et appel), dans le `.inspect` qui suit la construction : `engine.session.ya_worker_writes_next_turn_rows()` |
+| `crates/pa-daemon/src/worker/turn.rs:1040` | upstream, commentaire du fork | le commentaire dit « les lignes de la boîte du moteur ». Le code `parked.extend(engine.ya_resource_notice())` reste tel quel : `extend` prend un `Vec` comme un `Option`. |
+| `crates/pa-daemon/src/ya_permissions/rewind.rs` | fork | filtre de la remise en file (§9.9), appel de `ya_next_turn_rows_rewound` |
+| `crates/pa-daemon/src/acp/ya_turns.rs`, `ya_history.rs` | fork | lignes « passagères » (§9.7) |
+
+`run_once.rs` n'est pas touché : son `_ => {}` reste (option A1 écartée).
+
+### 9.4 (a) Le fichier a les lignes de la requête, dans le même ordre, une fois
+
+- **Requête** d'un prompt : `[empreinte ?] + boîte[..written] + prompt` (`admission.rs:144-150`). Pour un message injecté (suite de goal, `[bash-done]`) : `[empreinte ?] + boîte[..written] + ligne injectée` (`:44-49`).
+- **Fichier** : les lignes de tête du worker, à savoir `pending_next_turn` du worker (inchangé, hors requête) puis `boîte[written_avant..written]`. Ensuite la ligne acceptée, user ou injectée, écrite dans `run_prompt` (`session_engine_impl.rs:1420-1440`), donc après les lignes de tête. Pour un `/goal` qui lance une suite : la ligne de suite (`session_engine_impl.rs:1385-1391`), elle aussi après les lignes de tête.
+- **Une fois** :
+  - Annonce du ticket 31 : elle n'arrive plus au worker que dans la copie de la boîte. L'ancien second chemin est retiré (§9.1). Une écriture.
+  - Lignes du retour en arrière : depuis L-b, elles ne passent pas par la boîte. Elles sont écrites au retour (`crates/pa-daemon/src/ya_permissions/rewind.rs:181-183`) et vont au modèle par le contexte reconstruit (`:189`). La copie ne peut pas les contenir : pas de doublon.
+  - Une ligne déjà écrite n'est jamais rendue une seconde fois au worker : `boîte[written..]`.
+- **Ordre** : la copie suit l'ordre de la boîte, que l'admission reprend tel quel (`drain(..written)`).
+- **Hors périmètre, inchangé** : la ligne d'empreinte du harness (`admission.rs:44-46`, `:144-146`) n'est pas dans la boîte. Sous le démon, elle n'est pas écrite (même `_ => {}`), comme aujourd'hui. Elle n'existe que si `harness_refinements_enabled` (`harness_digest.rs:463`). Je n'ai pas vérifié si c'est le cas sous le démon : c'est un autre ticket si besoin.
+- **Résidu accepté (à valider, Q2)** : une livraison sans admission, c'est-à-dire une commande de session sans tour (`session_engine_impl.rs:1370-1395`), ou une admission refusée avant la prise (image refusée, « Agent is already processing »).
+  - Les lignes déjà écrites restent dans la boîte et partent avec l'admission suivante.
+  - Le fichier a alors `[A] [ce qu'a écrit la commande] [B] [prompt]`, et la requête `[A B prompt]`. Ce n'est un écart de contexte que si la commande écrit une entrée de contexte entre les deux, par exemple une compaction.
+  - L'annonce du ticket 31 a le même résidu aujourd'hui.
+
+### 9.5 (b) Une ligne qui arrive entre la lecture du worker et l'admission
+
+- Elle est ajoutée en fin de boîte, après `written` : l'admission ne la prend pas (`drain(..written)`) et `written` repasse à 0.
+- Elle reste dans la boîte. À la livraison suivante, le worker la reçoit, l'écrit, puis l'admission la prend.
+- Elle ne part donc jamais sans être écrite. Elle part un tour plus tard que si elle était arrivée avant la lecture.
+- Cas de `[python-state-restored]` ou `[python-skills-unavailable]` déposés par l'amorçage pendant ce court intervalle : deux prises de verrou, sans appel au modèle.
+- Test : T-A4 (§9.10).
+
+### 9.6 (c) Premier message d'une session ou d'une reprise
+
+**Ce qui se passe aujourd'hui** :
+- `ya_resource_notice` rend `None` tant que le moteur n'est pas construit (`session_engine_impl.rs:1117-1118`) ;
+- la construction est lancée à `session/new` en tâche de fond (`crates/pa-daemon/src/worker/create.rs:638-648`) ;
+- au premier prompt, si elle n'a pas fini, `run_prompt` construit la session paresseusement (`crates/pa-daemon/src/agent_engine/turn/run_loop.rs:212-226`), puis l'admission prend toute la boîte, sans écriture.
+
+**Avec A2** :
+1. `worker_writes` est fixé dans le `.inspect` de la construction (`lifecycle.rs:1279-1282`), avant qu'aucune admission ne voie la session. C'est déduit : `.inspect` s'applique au résultat avant que l'appelant ne le range. Ce sera vérifié au code.
+2. Construction finie avant la lecture du worker : cas normal du §9.4.
+3. Construction pas finie à la lecture du worker : le worker ne reçoit rien et `written` vaut 0. L'admission du premier message voit `worker_writes` vrai et `written = 0` : elle **ne prend aucune ligne de la boîte**. Les lignes déposées pendant la construction attendent la livraison suivante : erreurs de model prompts (`engine.rs:773-780`), `[python-state-restored]` ou `[python-skills-unavailable]` si l'amorçage a déjà fini (`engine.rs:541-573`). Cette livraison les écrit puis les envoie.
+4. `[python-state-restored]` à la reprise :
+   - la ligne arrive quand la restauration du kernel finit, de façon asynchrone (`engine.rs:544-557`) ;
+   - si elle arrive avant la lecture du worker d'une livraison, elle est écrite et part avec cette livraison ; sinon, avec la suivante ;
+   - le premier message n'attend ni le kernel ni la restauration, ni même la construction : la lecture du worker ne bloque pas (`self.session.blocking_lock()` ne couvre que le clone de l'`Arc`, `session_engine_impl.rs:1118`, ticket 35).
+- **Effet visible** : une ligne déposée pendant la construction part avec le deuxième message au lieu du premier, si le premier arrive avant la fin de la construction. Aujourd'hui, elle part avec le premier mais n'est jamais écrite.
+- **Option écartée** : construire la session dans la lecture du worker, pour écrire dès le premier message. Elle déplacerait la construction, et ses erreurs, hors de `run_prompt`.
+
+### 9.7 (d) Affichage
+
+Une ligne écrite par le worker est diffusée en `message_start` puis `message_end`, avec `role: "custom"` (`turn.rs:837`).
+
+**Extension VS Code (pont ACP)** :
+- **Texte de la ligne** : rien ne s'affiche, ni en direct ni au rejeu, pour `python_skills_unavailable`, `ipython_state_restored`, `model_prompt_error` et `ya-command-stopped`. En direct, `wire_events` ignore un `message_start` qui n'est pas d'un assistant (`crates/pa-daemon/src/acp/wire_events.rs:75-84`), et `ya_notice` ne traite que l'annonce du ticket 31 (`ya_notice.rs:18-26`). Au rejeu, la branche `custom` ne produit pas de mise à jour pour ces types (`ya_history.rs:337-355`). C'est le cas aujourd'hui aussi.
+- **Étiquette du tour en direct** : un tour lancé par le client ACP lui appartient, et `ya_turns` n'annonce rien (`ya_turns.rs:118-121`). Un tour lancé ailleurs (prompt du TUI, prompt planifié, suite de goal, `[bash-done]`) prend son origine du **premier** `message_start` (`ya_turns.rs:148-161`). Une ligne de la boîte en tête donnerait `wake` sans type au lieu de `prompt`, `goal` ou `bash`.
+  - **Correctif** (fork) : une liste de lignes « passagères » (`python_skills_unavailable`, `ipython_state_restored`, `model_prompt_error`). Une telle ligne en tête laisse l'origine au message suivant : `announce` rend la main sans annoncer, comme pour la ligne d'arrêt du ticket 52 (`:154-157`), mais sans `after_stop`. Le test est fait avant celui de la ligne d'arrêt, pour qu'une passagère après une ligne d'arrêt ne prenne pas l'origine.
+  - `ya-command-stopped` garde la logique du ticket 52, prévue pour une ligne écrite (`:441-459`).
+- **Étiquette du tour au rejeu** :
+  - Une ligne `custom` après un tour fini devient `pending_wake`, et seule la première compte (`ya_history.rs:349-351`).
+  - Une passagère suivie d'une suite de goal ou d'un `[bash-done]` donnerait `wake` sans type.
+  - **Correctif** (fork) : une passagère est sautée comme les lignes du retour (`:346-348`).
+  - Devant un prompt, rien ne change : le `user` efface `pending_wake` (`:321-322`).
+- **Suite de goal** : déjà écrite par le worker (`session_engine_impl.rs:1385-1391`), A2 ne la change pas. En direct, sur un tour lancé ailleurs, `turnStart` `wake`/`goal` (`ya_turns.rs:424`), y compris derrière une passagère grâce au correctif. Au rejeu, `wake`/`goal` (`ya_history.rs:412-416`), même chose. Elle n'est pas remise en file au retour (réponse 5).
+- **Annonce du ticket 31** : inchangée pour l'extension (ligne de notice en direct et au rejeu). Sur un tour lancé ailleurs, elle donne déjà `wake` sans type, aujourd'hui. L'ajouter aux passagères corrigerait cela, mais ce serait hors de la demande : Q3.
+
+**TUI attaché au démon** :
+- **En direct**, le décodeur ajoute la ligne au `message_start` (`crates/pa-tui/src/snapshot/decoder.rs:244-246`). **Au rejeu**, la même fonction est appelée (`decoder.rs:501`). Une ligne `display: false` n'affiche rien (`crates/pa-tui/src/custom_message/mod.rs:171-177`).
+
+| Type | `display` | TUI, en direct et au rejeu, après A | Aujourd'hui |
+|---|---|---|---|
+| `python_skills_unavailable` | vrai (`skills_unavailable_notice.rs:43`) | ligne « prompt injecté » (`custom_message/mod.rs:209-218`) | rien : ni diffusée ni écrite |
+| `ipython_state_restored` | vrai (`state_restore_notice.rs:59`) | ligne « prompt injecté » | rien |
+| `model_prompt_error` | vrai (`model_prompts.rs:268`) | statut d'avertissement (`custom_message/mod.rs:197-200`) | rien |
+| `ya-command-stopped` (au repos) | vrai, hérité de la ligne `[bash-done]` (`messages.rs:229`) | panneau générique `[ya-command-stopped]` (`custom_message/mod.rs:235`), comme déjà pour la ligne qui ouvre son propre tour | rien sur le chemin au repos |
+| `goal_context` | inchangé | ligne « prompt injecté », inchangée | idem |
+| `ya-resources-changed` | inchangé | panneau générique, inchangé | idem |
+
+Changement visible : le TUI montre désormais ces quatre lignes. C'est voulu par « écrite donc diffusée », et c'est signalé.
+
+### 9.8 (e) `-p` et RPC
+
+- `worker_writes` n'est fixé que par le démon (§9.3, `lifecycle.rs`). Hors démon, `ya_take_next_turn_rows` appelle `take_next_turn_rows`, inchangé.
+- `persist_event` écrit les lignes, comme aujourd'hui (`crates/pa-core/src/session_engine/mod.rs:414-443`).
+- Une session construite hors `create_session_with` n'a pas de `Tracker` (`ya_resource_notice.rs:351-356`), donc pas de `worker_writes` : comportement inchangé.
+
+### 9.9 Retour en arrière (réponse 5)
+
+- **Remise en file** : le filtre de `rewind.rs:148-157`, qui garde aujourd'hui les seules annonces du ticket 31, passe à une liste. La liste est déclarée dans le module du fork `ya_resource_notice/next_turn.rs` :
+  - `ya-resources-changed` (inchangé) ;
+  - `python_skills_unavailable` ;
+  - `ipython_state_restored` ;
+  - `model_prompt_error` ;
+  - `ya-command-stopped`.
+- Même mécanisme qu'aujourd'hui : les lignes du tour abandonné sont écrites comme enfants de `to` (`:181-183`) et vont au modèle par le contexte reconstruit. Pas de nouveau mécanisme.
+- `goal_context` n'est pas dans la liste (republiée par le ticket 43).
+- **Lignes écrites mais pas encore envoyées** (résidu du §9.4) : après `branch_to`, `rewind.rs` appelle `self.engine.ya_next_turn_rows_rewound()`, qui retire `boîte[..written]`. Ces lignes sont soit avant `to`, donc restées dans l'historique reconstruit, soit après `to`, donc remises en file par le filtre. Sans ce retrait, elles partiraient une seconde fois avec le tour suivant.
+- Coût : 4 lignes du fork dans `engine.rs`, environ 6 dans `session_engine_impl.rs` (Q2).
+- `navigate_tree` (upstream) n'appelle pas ce retrait. L'extension ne l'utilise pas : résidu noté.
+
+### 9.10 Tests (rouges d'abord, là où c'est possible)
+
+| Test | Niveau | Ce qu'il prouve | Rouge aujourd'hui |
+|---|---|---|---|
+| **T-A1** | e2e, `ya_acp_rewind_e2e.rs` | un skill de test (dossier d'agent temporaire, module qui lève à l'import) donne `[python-skills-unavailable]` à coup sûr. P0 lance une cellule, puis ALPHA, BRAVO, retour avant BRAVO, CHARLIE. La requête de CHARLIE reprend celle de BRAVO jusqu'au point, et la ligne y est une fois. | oui, à l'assertion du préfixe |
+| **T-A2** | e2e, `ya_acp_kernel_e2e.rs` | même début. Le fichier a la ligne sur la branche, avant le prompt qui l'a portée. Après la reprise, la requête suivante la garde à la même place. | oui |
+| **T-A3** | unitaire, `pa-daemon` | une ligne de la boîte et une annonce du ticket 31 sont écrites une fois chacune, avant la ligne du prompt, dans l'ordre de la boîte | oui (la ligne de la boîte n'est pas écrite) |
+| **T-A4** | unitaire, `next_turn.rs` | (b) : une ligne ajoutée après la prise du worker n'est pas prise par l'admission ; elle est rendue à la prise suivante | n'existe pas avant (API nouvelle) |
+| **T-A5** | unitaire, `next_turn.rs` | (c) : `worker_writes` vrai, aucune prise du worker. L'admission ne prend rien, la prise suivante rend la ligne. `worker_writes` faux : l'admission prend tout (-p, RPC). | idem |
+| **T-A6** | unitaire, `rewind.rs` | filtre de remise en file : les cinq types, et pas `goal_context` ; `ya_next_turn_rows_rewound` vide `boîte[..written]` | oui pour les nouveaux types |
+| **T-A7** | unitaires, `ya_turns.rs` et `ya_history_tests.rs` | (d) : une passagère suivie d'une suite de goal ou d'un `[bash-done]` garde `wake`/`goal` ou `wake`/`bash`, en direct et au rejeu. Une passagère devant un prompt du TUI donne `prompt`. | oui |
+| Gardes | e2e | T5b, T7, T9 de `ya_acp_rewind_e2e` ; T44 à T47 et T-B1 de `ya_acp_kernel_e2e` ; tests du ticket 31 (annonce une fois) et du ticket 52 | verts avant et après |
+
+Le module de test du skill qui lève est posé dans le dossier temporaire du test. Il ne change pas la venv de la CI (PR B).
+
+### 9.11 Mesure (réponse 7)
+
+- **Script** : `bench/tools/capture/ya51_prefix.py`, nouveau, bibliothèque standard, `sandbox-exec`, serveur `server.py`, aucun modèle. Il compare deux binaires (`main` et la branche) sur deux scénarios, avec le skill qui lève à l'import posé dans le dossier d'agent :
+  - **retour** : P0 (cellule), ALPHA, BRAVO, retour avant BRAVO, CHARLIE. On mesure le préfixe commun, en octets du corps JSON des messages, entre la requête de BRAVO et celle de CHARLIE.
+  - **reprise** : P0, ALPHA, arrêt du démon, reprise, BRAVO. On mesure le préfixe commun entre la requête d'ALPHA et celle de BRAVO.
+- **Sortie** : `report.json` et `report.md`, avec le préfixe commun, la taille totale, et la position de la ligne dans chaque requête.
+- **Commande** : `DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya51_prefix.py --main <yusagent main> --branch <yusagent branche> --out <dossier neuf>`.
+- Le script est lancé par moi sur les deux binaires avant d'être remis (règle 13). Aucun chiffre avant ce lancement.
+
+### 9.12 Lignes upstream : décompte (estimation)
+
+**Ça ne tient pas dans les 2 lignes prévues.** `admission.rs` reste à 2 lignes modifiées, mais il faut aussi :
+
+| Fichier upstream | Lignes |
+|---|---|
+| `pa-core/src/session_engine/admission.rs` | 2 modifiées (comme prévu) |
+| `pa-daemon/src/engine.rs` | 2 du fork modifiées (`ya_resource_notice`), 4 ajoutées (`ya_next_turn_rows_rewound`) |
+| `pa-daemon/src/agent_engine/session_engine_impl.rs` | environ 5 du fork modifiées, environ 6 ajoutées |
+| `pa-daemon/src/agent_engine/lifecycle.rs` | 2 ajoutées |
+| `pa-daemon/src/worker/turn.rs` | 1 commentaire du fork modifié |
+
+**Total estimé** : environ 10 modifiées (dont 8 déjà du fork) et environ 12 ajoutées, dans 5 fichiers upstream.
+- Sans le retrait au retour (Q2), les 4 lignes ajoutées dans `engine.rs` et les environ 6 de `session_engine_impl.rs` disparaissent. Il ne reste alors qu'environ 2 lignes ajoutées, celles de `lifecycle.rs`.
+- Le reste est dans des fichiers du fork.
+
+### 9.13 Préfixe
+
+- Ni le prompt système ni les définitions de tools ne changent.
+- En session vivante, la requête est la même qu'aujourd'hui. Une exception : une ligne déposée pendant la construction, ou entre la lecture du worker et l'admission, part un tour plus tard (§9.5, §9.6).
+- Après un retour ou une reprise, les lignes de la boîte sont dans l'historique, à leur place. La divergence du §3 disparaît. Elle sera chiffrée par la mesure du §9.11.
+
+### 9.14 Questions avant de coder la PR A
+
+1. Plan du §9 : d'accord pour le coder tel quel ?
+2. Retrait au retour en arrière des lignes écrites mais pas encore envoyées (§9.9) : le garder (4 + environ 6 lignes du fork dans deux fichiers upstream), ou accepter ce résidu, déjà présent pour l'annonce du ticket 31 ?
+3. L'annonce du ticket 31 parmi les passagères de l'étiquette en direct (§9.7) : dans la PR A, ou pas du tout ?
+4. Affichage du TUI : les quatre lignes y deviennent visibles (§9.7). D'accord ?
+
+## 10. Réponses de Yusuf au §9.14 (16/12/2026), et ce qui change dans le plan
+
+1. **Plan du §9 accepté.** Le premier commit de la branche `ya-51-lignes-ecrites` porte le §8, le §9 et ce §10. Viennent ensuite les tests rouges, puis le code.
+   - **Budget upstream** : 10 lignes modifiées et 13 ajoutées au plus, dans les 5 fichiers annoncés (`admission.rs`, `engine.rs`, `session_engine_impl.rs`, `lifecycle.rs`, `turn.rs`). Au-delà, ou dans un autre fichier upstream : arrêt.
+   - **Condition sur la reprise** : montrer dans quelle requête part `[python-state-restored]`, avant et après le correctif, dans deux cas : premier message envoyé dès l'ouverture, et message envoyé une fois le kernel prêt. Dans le second cas, la ligne doit partir avec le premier message. Si elle glisse au deuxième : arrêt.
+2. **Lignes écrites mais pas encore envoyées, au retour** : corrigé autrement que dans le §9.9.
+   - Après un retour, le contexte est reconstruit depuis le fichier. Toute ligne déjà écrite qui attend encore dans la boîte est donc en trop.
+   - Un seul appel du fork, `ya_forget_written_rows()`, juste après `rebuild_branch_context` dans `rebuild_session_context` (`session_engine_impl.rs:811-814`), soit 1 ligne upstream.
+   - Il couvre le retour (`ya_permissions/rewind.rs:233`), la restauration des fichiers (même `ya_rebuild`), la navigation dans l'arbre (`branch_navigation.rs:538`) et `session_navigation.rs:316`.
+   - Ce qui disparaît du §9 : la méthode `ya_next_turn_rows_rewound` du trait (`engine.rs`, +4), son implémentation (environ +6) et son appel dans `rewind.rs`.
+   - **L'approche tient** (vérifié avant de coder) :
+     - une ligne écrite avant `to` est dans l'historique reconstruit ;
+     - une ligne écrite après `to` est remise en file par le filtre (§9.9 : tous les types que le démon met dans la boîte y sont), donc écrite comme enfant de `to`, donc dans l'historique ;
+     - dans les deux cas, la garder aussi dans la boîte l'enverrait deux fois.
+   - **Navigation dans l'arbre** (pas de remise en file) : une ligne écrite sur la branche quittée n'est ni dans l'historique ni dans la boîte. Le fichier et la requête restent d'accord. L'annonce du ticket 31 a déjà ce comportement à la navigation.
+   - **Test** : une ligne en attente, `/compact`, retour en arrière, puis un message ; la ligne est une seule fois dans la requête.
+   - **`ya_queue_rewind_rows`** (`ya_resource_notice/rewind.rs:29`) : seul son propre test l'appelle (`:97-98` ; `grep -rn ya_queue_rewind_rows crates extensions bench scripts`). Elle est retirée avec ce test.
+3. **L'annonce du ticket 31 parmi les passagères** : dans la PR A. Même fonction, même liste, avec son propre test rouge.
+4. **TUI** : les quatre lignes deviennent visibles. Vérifier que `ya-command-stopped`, absent de `custom_message/mod.rs:54-66`, s'affiche proprement.
+
+- **Mesure du préfixe** : avant et après, en octets et en part de la requête, pour un retour et pour une reprise.
+- **Fin** : build macOS de la branche, puis arrêt avec le run et la commande `install-bin.sh` pour le contrôle manuel de Yusuf. Pas de merge.
+
+**Décompte upstream révisé (estimation)** :
+
+| Fichier | Lignes |
+|---|---|
+| `admission.rs` | 2 modifiées |
+| `engine.rs` | 2 modifiées (du fork) |
+| `session_engine_impl.rs` | environ 5 modifiées (du fork), 1 ajoutée |
+| `lifecycle.rs` | 2 ajoutées |
+| `turn.rs` | 1 modifiée (commentaire du fork) |
+| **Total** | **environ 10 modifiées, 3 ajoutées** |
