@@ -41,6 +41,7 @@ use serde_json::{json, Value};
 
 use super::COMMAND;
 use crate::protocol::{response_failure, response_success, DaemonResponse};
+use crate::session_store::SessionEntry;
 use crate::worker::Worker;
 
 /// Unharnessed's refusal while the agent works (`crates/uh-daemon/src/acp/rewind.rs:48-53`).
@@ -86,6 +87,24 @@ fn row_of(fields: &Value) -> CustomMessage {
             .filter(|details| !details.is_null())
             .cloned(),
     )
+}
+
+/// yusAgent (YA-18, ticket 51, answer 5): the rows of the abandoned entries still true after the
+/// rewind (`next_turn::still_true_after_rewind`), the announcements of ticket 31 among them, in
+/// their order.
+fn requeued(abandoned: &[&SessionEntry]) -> Vec<CustomMessage> {
+    abandoned
+        .iter()
+        .filter(|entry| {
+            entry.type_ == "custom_message"
+                && entry
+                    .fields
+                    .get("customType")
+                    .and_then(Value::as_str)
+                    .is_some_and(next_turn::still_true_after_rewind)
+        })
+        .map(|entry| row_of(&entry.fields))
+        .collect()
 }
 
 /// A row as the worker parks it for the next turn's prefix rows (written to the session file).
@@ -148,21 +167,7 @@ impl Worker {
                     let is_rewound = branch[at].type_ == "custom_message"
                         && branch[at].fields.get("customType").and_then(Value::as_str)
                             == Some(REWOUND_TYPE);
-                    // yusAgent (YA-18, ticket 51, answer 5): the rows still true after the
-                    // rewind, the announcements of ticket 31 among them.
-                    let requeued: Vec<CustomMessage> = branch[at + 1..]
-                        .iter()
-                        .filter(|entry| {
-                            entry.type_ == "custom_message"
-                                && entry
-                                    .fields
-                                    .get("customType")
-                                    .and_then(Value::as_str)
-                                    .is_some_and(next_turn::still_true_after_rewind)
-                        })
-                        .map(|entry| row_of(&entry.fields))
-                        .collect();
-                    (requeued, is_rewound)
+                    (requeued(&branch[at + 1..]), is_rewound)
                 };
                 if let Err(error) = store.branch_to(Some(to.as_str())) {
                     return failure(&error.to_string());
@@ -251,5 +256,92 @@ impl Worker {
             self.emit_worker_event(json!({ "type": "goal_update", "goal": goal }));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pa_core::session_engine::ya_resource_notice::next_turn::STILL_TRUE_AFTER_REWIND;
+    use pa_types::ai::UserContent;
+    use pa_types::session::CustomMessage;
+    use serde_json::{json, Value};
+
+    use super::{parked, requeued};
+    use crate::session_store::SessionEntry;
+
+    /// The entry the worker writes for `row` (`persist_custom_row`: customType, content, display,
+    /// details).
+    fn written(n: usize, row: &CustomMessage) -> SessionEntry {
+        let message = parked(row).expect("a parked row");
+        serde_json::from_value(json!({
+            "type": "custom_message",
+            "id": format!("e{n}"),
+            "parentId": null,
+            "timestamp": "2026-12-16T00:00:00.000Z",
+            "customType": message["customType"],
+            "content": message["content"],
+            "display": message.get("display").cloned().unwrap_or(Value::Bool(true)),
+            "details": message.get("details").cloned().unwrap_or(Value::Null),
+        }))
+        .expect("an entry")
+    }
+
+    fn row(custom_type: &str, content: UserContent, display: bool) -> CustomMessage {
+        CustomMessage {
+            custom_type: custom_type.to_string(),
+            content,
+            display,
+            details: Some(json!({ "type": custom_type, "kept": [1, 2] })),
+            timestamp: 1,
+            rest: serde_json::Map::default(),
+        }
+    }
+
+    /// Ticket 51 (Yusuf's control of PR A): each of the five types a rewind writes again keeps
+    /// its custom type, its text and its details (`[python-state-restored]` came back typed
+    /// `ya-resources-changed`).
+    #[test]
+    fn a_requeued_row_keeps_its_type_its_text_and_its_details() {
+        let rows: Vec<CustomMessage> = STILL_TRUE_AFTER_REWIND
+            .iter()
+            .map(|custom_type| {
+                row(
+                    custom_type,
+                    UserContent::Text(format!("[{custom_type}] the line")),
+                    true,
+                )
+            })
+            .collect();
+        let entries: Vec<SessionEntry> = rows
+            .iter()
+            .enumerate()
+            .map(|(n, row)| written(n, row))
+            .collect();
+        let abandoned: Vec<&SessionEntry> = entries.iter().collect();
+        let again = requeued(&abandoned);
+        assert_eq!(again.len(), STILL_TRUE_AFTER_REWIND.len(), "{again:?}");
+        for (back, sent) in again.iter().zip(&rows) {
+            assert_eq!(back.custom_type, sent.custom_type, "{back:?}");
+            assert_eq!(back.content, sent.content, "{back:?}");
+            assert_eq!(back.details, sent.details, "{back:?}");
+            assert_eq!(back.display, sent.display, "{back:?}");
+        }
+    }
+
+    /// Ticket 51 (point 3 of the control): the entry's display and the shape of its content are
+    /// kept too (none of the five types is written with `display: false` or blocks today).
+    #[test]
+    fn a_requeued_row_keeps_its_display_and_its_blocks() {
+        let blocks: UserContent = serde_json::from_value(json!([
+            { "type": "text", "text": "[python-state-restored] first" },
+            { "type": "text", "text": "second" },
+        ]))
+        .expect("text blocks");
+        let sent = row(STILL_TRUE_AFTER_REWIND[2], blocks, false);
+        let entry = written(0, &sent);
+        let again = requeued(&[&entry]);
+        assert_eq!(again.len(), 1, "{again:?}");
+        assert_eq!(again[0].content, sent.content, "{again:?}");
+        assert!(!again[0].display, "{again:?}");
     }
 }

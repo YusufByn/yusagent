@@ -32,7 +32,7 @@ use super::super::{session_message_to_loop, AgentSession, SessionAgentMessage};
 
 /// The rows of the mailbox that stay true after a rewind (the kernel keeps its state): a rewind
 /// writes those of the abandoned turn again, children of the point (answer 5 of ticket 51).
-const STILL_TRUE_AFTER_REWIND: [&str; 5] = [
+pub const STILL_TRUE_AFTER_REWIND: [&str; 5] = [
     super::CUSTOM_TYPE,
     crate::session_engine::skills_unavailable_notice::PYTHON_SKILLS_UNAVAILABLE_CUSTOM_TYPE,
     crate::session_engine::state_restore_notice::IPYTHON_STATE_RESTORED_CUSTOM_TYPE,

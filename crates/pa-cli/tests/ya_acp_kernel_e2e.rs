@@ -1983,7 +1983,7 @@ fn the_restore_notice_rides_the_first_prompt_once_the_kernel_is_ready() {
 fn a_stopped_line_that_rode_the_abandoned_turn_comes_back_once_after_a_rewind() {
     let model = ModelServer::start_with(ticket52_reply);
     let mut client = Client::spawn_model(&model);
-    let (session_id, _) = client.open_session();
+    let (session_id, file) = client.open_session();
     let from = client.seen.len();
     client.ask(&session_id, "serve");
     let row = wait_server_row(&mut client, from);
@@ -2006,6 +2006,23 @@ fn a_stopped_line_that_rode_the_abandoned_turn_comes_back_once_after_a_rewind() 
         1,
         "the line comes back once: {:?}",
         texts(&after)
+    );
+    // Yusuf's control of PR A: the active branch has the line again with its own custom type.
+    let shown = conversation(&file);
+    let stopped = "custom:ya-command-stopped";
+    assert_eq!(
+        shown
+            .iter()
+            .filter(|entry| entry.as_str() == stopped)
+            .count(),
+        1,
+        "the line comes back typed {stopped}: {shown:?}"
+    );
+    assert!(
+        !shown
+            .iter()
+            .any(|entry| entry == "custom:ya-resources-changed"),
+        "no announcement in the branch: {shown:?}"
     );
 }
 
