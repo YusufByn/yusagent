@@ -44,6 +44,7 @@ Branche `ya-51-skills-kernel`, depuis `main` à `f1b6bb737`. Premier commit : le
 - **Deux défauts indépendants**. Il faut les deux, plus un tirage sur le temps, pour que T7 échoue :
   - **D1, CI seulement** : la venv du kernel de la CI n'a aucun skill installé, et les e2e passent `PRIME_AGENT_KERNEL_PYTHON`, qui n'installe jamais rien. Les 8 modules manquent donc **à chaque démarrage de kernel** dans ces tests. Ce n'est pas une course.
   - **D2, produit, usage réel** : sur le chemin du démon (ACP, VS Code), les lignes de la boîte du tour suivant du moteur partent au modèle mais **ne sont jamais écrites dans le fichier de session**. Tout ce qui reconstruit le contexte depuis le fichier les perd : retour en arrière, reprise. Le défaut est aussi dans upstream.
+    - **Déjà noté** : c'est le ticket 34 (`docs/tickets/31-skills-mcp-reglages.md:624`), et le même fond que les chemins A et B du ticket 37 (`docs/tickets/37-annonce-hors-fichier.md`, §5.3 et §7), fermés sans correction le 25/11/2026 (§9). La PR A ferme les deux (réponse 1 de Yusuf, §7 ci-dessous).
   - **Le hasard** : l'heure à laquelle finit l'amorçage du kernel de préchauffage, comparée à l'admission d'ALPHA et de BRAVO.
 - **Usage réel** :
   - D2 touche toutes les lignes de cette boîte : `[python-skills-unavailable]`, `[python-state-restored]`, les erreurs de model prompts et `[command-stopped]` au repos (ticket 52) ;
@@ -226,3 +227,38 @@ Deux défauts indépendants : **deux PR**. B d'abord (elle supprime la ligne en 
 6. Le ticket 52 affirme à tort que la ligne `[command-stopped]` au repos est écrite dans le fichier (`52-arret-par-l-utilisateur.md:165`, `:298`). Je corrige ces deux passages dans un commit de doc de ce ticket, avec un renvoi ici ?
 7. La mesure du préfixe commun après un retour (capture, serveur factice) se fait dans la PR A : d'accord ?
 8. Préfixe des commits de ce ticket : `YA-18` (retour en arrière et kernel, comme le ticket 43) ?
+
+## 7. Réponses de Yusuf au §6 (16/12/2026)
+
+1. **Deux PR, B puis A.** D2 est le ticket 34, déjà noté (`31-skills-mcp-reglages.md:624`, `37-annonce-hors-fichier.md` §5.3 et §7) : renvoi ajouté au résumé. La PR A ferme le ticket 34 et le ticket 37.
+2. **B1, dans `ci.yml` seulement.** L'installeur ne change pas. La liste des skills vient du dossier `skills/` du dépôt, pas d'une liste écrite en dur. Si un test qui cite `PRIME_AGENT_KERNEL_PYTHON` dépendait de l'absence des skills : arrêt et signalement, pas d'adaptation en silence.
+3. **B4 : ticket à part, numéro 54**, constat seulement, pas maintenant (`docs/tickets/54-venv-skills-deux-builds.md`).
+4. **A2.** A1 est écartée : l'ordre du fichier serait faux (ticket 37, §5.3). Avant de coder A : plan de code exact dans ce ticket, puis arrêt. Il répond aux points a à e (même fichier et même ordre que la requête, une seule fois ; ligne arrivée entre le relevé du worker et l'admission ; premier message, moteur pas encore construit ; affichage en direct et au rejeu ; `-p` et RPC inchangés), avec le compte des lignes upstream s'il dépasse les 2 lignes prévues dans `admission.rs`.
+5. **Retour en arrière : oui**, pour les lignes encore vraies après le retour, puisque le kernel est gardé : `python_skills_unavailable`, `ipython_state_restored`, erreurs de model prompts et `ya-command-stopped`. Pas la suite d'objectif (l'objectif est déjà republié, ticket 43). Même filtre que celui des annonces dans `ya_permissions/rewind.rs`, sans nouveau mécanisme.
+6. **Oui** : note datée dans le ticket 52 (`:165` et `:298`), avec renvoi ici. Faite dans ce commit.
+7. **Oui**, dans la PR A, avec le serveur de capture et sans modèle : préfixe commun entre deux requêtes, avant et après le correctif, pour un retour en arrière et pour une reprise.
+8. **`YA-18`** gardé.
+
+## 8. PR B : venv de la CI avec les skills du dépôt
+
+### 8.1 Tests qui citent `PRIME_AGENT_KERNEL_PYTHON` : aucun ne dépend de l'absence des skills
+
+`git grep -l PRIME_AGENT_KERNEL_PYTHON` : 70 fichiers, dont 62 de tests ou de scripts de contrôle. Recherche des marques d'un skill indisponible dans tout le dépôt (`skills-unavailable`, `skills_unavailable`, `No module named`, `UnavailablePythonSkill`, `PrimeAgentUnavailableSkill`, `IMPORT_ERROR_REPORT`), puis lecture des tests trouvés et des contrôles de cycle de vie qui parlent de skills :
+
+| Fichier | Ce qu'il attend | Effet des skills installés |
+|---|---|---|
+| `crates/pa-core/tests/kernel_python_skills_unavailable.rs` | échec d'import de `broken_skill_lane` (chemin `/nonexistent/skill`) et de `json` | aucun : noms absents de `skills/` |
+| `crates/pa-core/tests/kernel_startup_memo.rs:728-731` | `doomed_broken_skill`, chemin `/nonexistent/skill` | aucun |
+| `crates/pa-core/tests/ya_shell_native_kernel.rs:55-60` | `edit` importable (sources mises sur `PYTHONPATH`) | aucun : même code, installé en éditable depuis le même dossier |
+| `prime-agent-runtime/test/test_ya_variables.py` | un faux `_PrimeAgentUnavailableSkill` masqué du panneau | aucun : un module de skill est masqué aussi (`types.ModuleType`) |
+| `scripts/check_restore_notice.py:159-163` | `agent_message` dans `globals()`, `agent_observe` et `rlm_heartbeat` absents (porte headless des skills liés à un contrôleur) | aucun : le test porte sur `name in globals()`, vrai pour un module comme pour un remplaçant, et les deux autres ne sont pas pré-importés |
+| `scripts/check_kernel_env.py:317-323` | un skill `websearch` maison, sans `pyproject.toml`, websearch intégré désactivé | aucun : websearch intégré n'est pas pré-importé |
+| e2e du fork (`ya_prompt_v2_e2e`, `ya_acp_kernel_e2e`) | `edit` sur `PYTHONPATH` | aucun |
+
+Les contrôles de cycle de vie d'upstream mettent déjà les sources des skills sur `PYTHONPATH` (`scripts/lifecycle_lib.py:70-75`, « With a PRIME_AGENT_KERNEL_PYTHON override the product installs no bundled skills into that venv »). C'est la même cause que D1, contournée là-bas.
+
+### 8.2 T-B1, puis le correctif
+
+- **T-B1** (`crates/pa-cli/tests/ya_acp_kernel_e2e.rs`, `no_request_says_a_python_skill_is_unavailable`) : un premier prompt dont le modèle local lance une cellule `print('booted')`, puis un deuxième prompt. Aucune des trois requêtes ne doit contenir `[python-skills-unavailable]`.
+  - **Pourquoi c'est déterministe** : la cellule attend la fin du démarrage du kernel, et le rappel `on_unavailable_skills` est appelé dans ce démarrage (`provisioner.rs:1246-1263`). La ligne est donc dans la boîte au plus tard avant l'admission du deuxième prompt. Elle part avec le premier ou le deuxième, quelle que soit l'heure.
+- **Correctif B1** (`.github/workflows/ci.yml`) : une étape après « Bootstrap the kernel venv ». Elle installe en éditable chaque `skills/*/pyproject.toml` du dépôt dans `${HOME}/.yusagent/kernel-venv`, avec le runtime du dépôt dans la même commande, comme `sync_python_skills` (`venv.rs:202-218`).
