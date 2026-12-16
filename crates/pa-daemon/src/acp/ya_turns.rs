@@ -639,4 +639,50 @@ mod tests {
         assert_eq!(published[1]["terminalQuiescenceExpected"], false);
         assert!(!turns.busy());
     }
+
+    /// yusAgent (YA-18, ticket 51, PR A, §9.7): a row of the engine's next-turn mailbox the worker
+    /// writes ahead of a turn's own message leaves the origin to that message: a `[bash-done]`, a
+    /// goal continuation or a prompt of another client (the TUI).
+    #[tokio::test]
+    async fn a_boot_row_ahead_of_a_turn_leaves_the_origin_to_the_next_message() {
+        let (producer, mut frames) = producer();
+        producer.commit_session_new_response().await;
+        let mut turns = AgentTurns::default();
+        let start = json!({ "type": "agent_start" });
+        let end = json!({ "type": "agent_end", "messages": [] });
+        let row = |kind: &str| {
+            json!({ "type": "message_start", "message":
+                { "role": "custom", "customType": kind, "content": "x" } })
+        };
+        let tui = json!({ "type": "message_start", "message":
+            { "role": "user", "content": [{ "type": "text", "text": "from the TUI" }] } });
+        for rider in [
+            "python_skills_unavailable",
+            "ipython_state_restored",
+            "model_prompt_error",
+        ] {
+            for (next, expected) in [
+                (
+                    row("async_bash_completion"),
+                    json!({ "origin": "wake", "wake": "bash" }),
+                ),
+                (
+                    row("goal_context"),
+                    json!({ "origin": "wake", "wake": "goal" }),
+                ),
+                (tui.clone(), json!({ "origin": "prompt" })),
+            ] {
+                turns.open(&start, &producer, &mut None).await;
+                turns.announce(&start, false, &producer).await;
+                turns.announce(&row(rider), false, &producer).await;
+                turns.announce(&next, false, &producer).await;
+                let _ = turns.close(&end, &producer, None, "daemon-1").await;
+                let published = drain(&mut frames);
+                assert_eq!(
+                    published[0]["turnStart"], expected,
+                    "{rider} then {next}: {published:?}"
+                );
+            }
+        }
+    }
 }
