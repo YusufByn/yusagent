@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { FileEdit, TurnItem } from "../../src/protocol";
+import type { BashRun, FileEdit, TurnItem } from "../../src/protocol";
 import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, turnTally, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
@@ -184,6 +184,18 @@ test("retour 2 (contrôle de C2) : une commande tuée par Stop est « stopped »
   assert.equal(detailText(stepDetail(tool({ status: "failed", stopped: true }), "stopped", false), "stopped"), "stopped");
   const both = tool({ input: "await edit('a.py', 'x', 'y')\nawait bash('sleep 30')", status: "failed", stopped: true, cell: { kind: "edit", files: ["a.py"] }, edits: [edit()], runs: killed });
   assert.deepEqual(cellParts(both)?.map((part) => stepState(part.tool, false)), ["done", "stopped"], "la modification reste finie, la commande arrêtée");
+});
+
+test("ticket 53 : un bash() lu que l'utilisateur a arrêté (croix de « Running servers ») est « stopped », pas « error »", () => {
+  // Le champ vient du pont (`_yus/bashRuns`, `stoppedByUser`) ; l'objet est typé par `as` tant que `BashRun` ne l'a pas.
+  const stopped = { command: "python3 -m http.server 8765", exitCode: -15, output: "\n[yusagent: stopped by the user]\n", durationMs: 139_180, stoppedByUser: true } as BashRun;
+  const read = shell("python3 -m http.server 8765", { runs: [stopped] });
+  assert.equal(stepState(read, false), "stopped");
+  assert.equal(detailText(stepDetail(read, "stopped", false), "stopped"), "stopped", "« stopped », sans « error · 2 min 19 s »");
+  const signal = { command: "sleep 30", exitCode: -15, output: "", durationMs: 4000 };
+  assert.equal(stepState(shell("sleep 30", { runs: [signal] }), false), "error", "garde : le même code sans le champ reste une erreur");
+  const failed = { command: "pytest", exitCode: 1, output: "", durationMs: 1 };
+  assert.equal(stepState(shell("pytest", { runs: [stopped, failed] }), false), "error", "garde : un autre bash() en échec garde « error »");
 });
 
 test("retour 3 (contrôle de C2) : jamais un côté à zéro : « +2 », « −3 », « +2 −1 »", () => {
