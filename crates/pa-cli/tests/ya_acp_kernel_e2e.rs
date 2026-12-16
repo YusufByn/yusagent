@@ -33,6 +33,9 @@
 //!      turn: the request after the running cell carries it, no extra request. T46 an awaited
 //!      `nohup … &` whose group runs on is listed and stopped. T47 during the final answer: no
 //!      extra request. T48 (guard) an awaited `nohup … &` that ends on its own sends nothing.
+//! T49 (YA-10, ticket 53, `docs/tickets/53-corrections-affichage.md`): a server stopped by the panel,
+//!      then read by a cell: the cell's `_yus/bashRuns` says `stoppedByUser`, so that its step says
+//!      stopped.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -1192,13 +1195,14 @@ const TICKET52_LATE: Duration = Duration::from_secs(6);
 /// How long a test watches for a request that must not come.
 const TICKET52_QUIET: Duration = Duration::from_secs(5);
 /// The prompts `ticket52_reply` knows, longest first.
-const TICKET52_PROMPTS: [&str; 6] = [
+const TICKET52_PROMPTS: [&str; 7] = [
     "serve-wait",
     "serve-late",
     "serve",
     "detach-short",
     "detach",
     "next",
+    "read",
 ];
 
 /// The text blocks of a request's messages, tool results included, in order.
@@ -1261,6 +1265,7 @@ fn ticket52_prompt(body: &Value) -> (Option<&'static str>, usize) {
 /// - `serve-wait`: the server, then `TICKET52_WAIT_CELL`, then a text;
 /// - `serve-late`: the server, then a text sent `TICKET52_LATE` later;
 /// - `detach`, `detach-short`: their cell, then a text;
+/// - `read` (ticket 53): `h.poll()`, the result of the server `serve` left running, then a text;
 /// - anything else: a text.
 fn ticket52_reply(body: &Value) -> Reply {
     let (prompt, results) = ticket52_prompt(body);
@@ -1269,6 +1274,7 @@ fn ticket52_reply(body: &Value) -> Reply {
         (Some("serve-wait"), 1) => Some(TICKET52_WAIT_CELL.to_string()),
         (Some("detach"), 0) => Some(TICKET52_DETACH_CELL.to_string()),
         (Some("detach-short"), 0) => Some(TICKET52_SHORT_CELL.to_string()),
+        (Some("read"), 0) => Some("print(h.poll())".to_string()),
         _ => None,
     };
     let delay = if code.is_none() && prompt == Some("serve-late") {
@@ -1507,4 +1513,44 @@ fn an_awaited_command_that_ends_on_its_own_sends_nothing() {
             texts(&requests[before])
         );
     }
+}
+
+/// The record of the server's result in a frame's `_yus/bashRuns` (a cell's `tool_call_update`).
+fn server_run(frame: &Value) -> Option<Value> {
+    frame["params"]["update"]["_meta"]["_yus/bashRuns"]
+        .as_array()?
+        .iter()
+        .find(|run| {
+            run["command"]
+                .as_str()
+                .is_some_and(|command| command.contains("http.server"))
+        })
+        .cloned()
+}
+
+/// T49 (YA-10, ticket 53). A server left running, stopped by the panel, then read by a cell
+/// (`h.poll()`): that cell's `tool_call_update` carries its record in `_yus/bashRuns` with
+/// `stoppedByUser: true`, from which the editor's step says `stopped`, not `error`.
+#[test]
+fn a_result_the_user_stopped_says_so_in_the_cell_that_reads_it() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, _) = client.open_session();
+    let from = client.seen.len();
+    client.ask(&session_id, "serve");
+    let row = wait_server_row(&mut client, from);
+    stop_by_the_panel(&mut client, &session_id, row["id"].as_str().expect("an id"));
+    let from = client.seen.len();
+    client.ask(&session_id, "read");
+    let at = client.wait_within(
+        from,
+        KERNEL_WAIT,
+        "the read cell's record of the server",
+        |frame| server_run(frame).is_some(),
+    );
+    let run = server_run(&client.seen[at]).expect("the record");
+    assert_eq!(
+        run["stoppedByUser"], true,
+        "the record of a result the user stopped says so: {run}"
+    );
 }

@@ -37,6 +37,8 @@ export function bashRuns(meta: unknown): BashRun[] | undefined {
       exitCode: typeof run.exitCode === "number" ? run.exitCode : null,
       output: typeof run.output === "string" ? run.output : "",
       ...(typeof run.durationMs === "number" && { durationMs: run.durationMs }),
+      // Ticket 53 : arrêtée par l'utilisateur, l'étape dit « stopped » (`stepState`).
+      ...(run.stoppedByUser === true && { stoppedByUser: true }),
     });
   }
   return out.length > 0 ? out : undefined;

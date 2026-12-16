@@ -204,7 +204,7 @@ def _run_output(output: str) -> str:
     return output[:head] + marker + output[len(output) - tail:]
 
 
-def _emit_run(command: str, result: "BashResult | None") -> None:
+def _emit_run(command: str, result: "BashResult | None", handle: "BashHandle") -> None:
     """yusAgent (YA-10, ticket 24): the bash-run record of a result the cell read."""
     if result is None:
         return
@@ -218,6 +218,7 @@ def _emit_run(command: str, result: "BashResult | None") -> None:
                     "exitCode": result.exit_code,
                     "output": _run_output(result.output),
                     "durationMs": int(result.duration * 1000),
+                    **ya_user_stop.run_fields(handle),  # yusAgent (YA-10, ticket 53)
                 }
             }
         )
@@ -862,7 +863,7 @@ class BashHandle:
         if notice is not None:
             notice()
         _emit_failed_exit(self._result)
-        _emit_run(self.command, self._result)
+        _emit_run(self.command, self._result, self)
 
     def _schedule_background_completion_notice(self) -> None:
         cell_finished = self._creating_cell_finished

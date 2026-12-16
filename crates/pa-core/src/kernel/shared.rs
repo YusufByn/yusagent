@@ -200,6 +200,8 @@ pub struct KernelBashRun {
     pub exit_code: i64,
     pub output: String,
     pub duration_ms: Option<u64>,
+    /// yusAgent (YA-10, ticket 53): the user stopped the command (`stoppedByUser`).
+    pub stopped_by_user: bool,
 }
 
 /// yusAgent (YA-10, ticket 24): parse a [`YA_BASH_RUN_DISPLAY_MIME`] payload; a malformed one is
@@ -211,6 +213,7 @@ pub fn parse_ya_bash_run_display(payload: &Value) -> Option<KernelBashRun> {
         exit_code: payload.get("exitCode")?.as_i64()?,
         output: payload.get("output")?.as_str()?.to_string(),
         duration_ms: payload.get("durationMs").and_then(Value::as_u64),
+        stopped_by_user: payload.get("stoppedByUser") == Some(&Value::Bool(true)),
     })
 }
 

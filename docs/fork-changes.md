@@ -762,6 +762,22 @@ Sur le même code Rust, `ci.yml` était vert au commit `4cf300489` (run 49124421
 
 Si ce test retombe avec le même symptôme : relancer le shard une fois, seul et sans push, et noter le run ici et dans la PR.
 
+## Instabilité probable : `test_concurrent_subprocess_creates_all_land` (YA-18, ticket 52)
+
+`prime-agent-runtime/test/test_harness.py`, test `HarnessStateTest.test_concurrent_subprocess_creates_all_land` (`:528`), job `runtime suite (python 3.11)` de `ci.yml`. Test d'upstream : commit `97b4a03ff` (« make on-disk sync and locking match each file's durability class (#3380) »), présent dans `upstream/main` (`test_harness.py:577`).
+
+| Run | Commit | Tentative | Résultat |
+|---|---|---|---|
+| PR #97 (ticket 43) | `e1b6c4d34` | 1 | échec, `test_harness.py:555` |
+| PR #97 (ticket 43) | `e1b6c4d34` | 2 (job 140561850267) | réussi, aucun changement de code |
+| 49549591046 (job 152560059687) | `179067a34` (PR #114) | 1 | échec, `AssertionError: 1 != 0` à `:555` ; commit sans code du runtime (`git diff --stat 9daa47d50 179067a34 -- prime-agent-runtime/src` vide) |
+
+**Symptôme** : un des huit sous-processus écrivains sort avec le code 1 (`self.assertEqual(worker.wait(), 0)`, `:555`). Au ticket 43 : verrou de l'état du harness non obtenu entre sous-processus.
+
+Le test n'appelle que `HarnessState.create` (`rlm/harness.py`, qui n'importe pas `bash`). `import rlm.harness` charge le paquet `rlm`, dont `__init__.py:11` importe `.bash` : la ligne d'import `bash.py:27` s'exécute, mais aucune fonction modifiée du ticket 52 (`bash.py:901`, `:1338`, `:1936-1937`) n'est appelée.
+
+Si ce test retombe avec le même symptôme : relancer le job une fois, seul et sans push, et noter le run ici et dans la PR.
+
 ## CI : comparaison de frames avec le binaire TS (YA-01)
 
 Le shard 1 de `ci.yml` téléchargeait la release `v0.9.8` depuis `${GITHUB_REPOSITORY}`. Le fork n'a pas de release, l'étape échouait et faisait échouer tout le shard.
@@ -2024,6 +2040,27 @@ Constat, plan et vérifications : `docs/tickets/52-arret-par-l-utilisateur.md` (
 | `prime-agent-runtime/test/test_ya_user_stop.py` | nouveau (test du fork) | R1 à R5. | YA-18 (ticket 52) |
 
 **Préfixe** : prompt système et tools inchangés ; une ligne de plus dans l'historique pour chaque arrêt par l'utilisateur. **Lignes upstream** : 5 modifiées et 11 ajoutées dans 5 fichiers.
+
+## Corrections d'affichage de l'extension (YA-10, ticket 53)
+
+Constat et plan : `docs/tickets/53-corrections-affichage.md`.
+- Bouton d'envoi calé à droite de la saisie en fenêtre large : l'espaceur de la barre prend la place libre par une marge automatique (le facteur de croissance de 0,001 de la PR #103 ne distribuait que cette fraction de la place).
+- L'étape d'une cellule qui lit le résultat d'une commande arrêtée par l'utilisateur dit « stopped », pas « error » : l'enregistrement du `bash()` lu porte `stoppedByUser`.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `prime-agent-runtime/src/rlm/bash.py` | modif. (fichier upstream, 2 lignes modifiées et 1 ajoutée, sur du code du fork du ticket 24) | `_emit_run` reçoit le handle (`:207`, appel `:866`) et ajoute `ya_user_stop.run_fields` à l'enregistrement `bash-run` (`:221`). | YA-10 (ticket 53) |
+| `crates/pa-core/src/kernel/shared.rs` | modif. (fichier upstream, 3 lignes ajoutées, `:203-204`, `:216`, dans `KernelBashRun` du ticket 24) | Champ `stopped_by_user`, lu de `stoppedByUser` dans `parse_ya_bash_run_display`. | YA-10 (ticket 53) |
+| `crates/pa-core/src/tools/ipython.rs` | modif. (fichier upstream, 1 ligne ajoutée, `:490`, dans les `details.bashRuns` du ticket 24) | Clé `stoppedByUser` (booléen) de chaque `bash()` lu. Les `details` ne vont pas au modèle. | YA-10 (ticket 53) |
+| `prime-agent-runtime/src/rlm/ya_user_stop.py` | modif. (fork) | `run_fields`. | YA-10 (ticket 53) |
+| `extensions/vscode/src/protocol.ts`, `src/ya/cells.ts`, `src/ya/steps.ts` | modif. (fork) | `BashRun.stoppedByUser`, lu du pont ; un `bash()` arrêté par l'utilisateur n'est pas un échec, l'étape est « stopped ». | YA-10 (ticket 53) |
+| `extensions/vscode/webview/ya-screen.css` | modif. (fork) | `.composer-spacer` : `flex: none`, `margin-left: auto`. | YA-10 (ticket 53) |
+| `extensions/vscode/test/unit/composer-bar.test.ts` | nouveau (test du fork) | Test statique de la règle de l'espaceur. | YA-10 (ticket 53) |
+| `extensions/vscode/test/unit/steps.test.ts`, `test/unit/cells.test.ts` | modif. (tests du fork) | Étape « stopped », gardes « error » ; `stoppedByUser` lu du pont. | YA-10 (ticket 53) |
+| `prime-agent-runtime/test/test_ya_user_stop.py` | modif. (test du fork) | R6, R7 (garde). | YA-10 (ticket 53) |
+| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | modif. (test du fork) | T49 : `_yus/bashRuns` de la cellule qui lit le résultat porte `stoppedByUser`. | YA-10 (ticket 53) |
+
+**Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** : 2 modifiées et 5 ajoutées dans 3 fichiers, toutes dans du code du fork du ticket 24.
 
 ## Code repris d'Unharnessed
 

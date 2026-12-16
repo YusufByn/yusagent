@@ -9,6 +9,11 @@ the TUI stop a command with the ``kill`` action of ``bash_activity``:
 - R3 (guard): a ``kill()`` by the model is not marked;
 - R4 (guard): an awaited one-shot is never listed;
 - R5 (guard): an awaited command whose group ends on its own sends no notice.
+
+YA-10, ticket 53 (``docs/tickets/53-corrections-affichage.md``, §2): the record of a ``bash()``
+result a cell reads (``bash-run``, shown by the editor's step) says when the user stopped it:
+- R6: a command stopped by the panel, then read by a cell: ``stoppedByUser: true``;
+- R7 (guard): a command the model killed, then read: no such field.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ import unittest
 from test_repl import ReplProcess, one, reply_ok
 
 _STOPPED_LINE = "[yusagent: stopped by the user]"
+_RUN_MIME = "application/vnd.yusagent.bash-run+json"
 
 
 class UserStopTest(unittest.TestCase):
@@ -71,6 +77,15 @@ class UserStopTest(unittest.TestCase):
                 self.pending.append(self.repl.read_event(timeout=left))
             except TimeoutError:
                 return None
+
+    def runs(self, code: str) -> list[dict]:
+        """The ``bash-run`` records of the cell ``code``."""
+        events = self.execute(code)
+        return [
+            event["data"][_RUN_MIME]
+            for event in events
+            if event.get("event") == "display" and _RUN_MIME in event.get("data", {})
+        ]
 
     def kill_later(self, pid_text: str) -> None:
         """Cleanup: the child of a ``nohup … &`` a failed test leaves behind."""
@@ -128,6 +143,26 @@ class UserStopTest(unittest.TestCase):
         self.assertIsNone(one(events, "host_request"))
         self.assertIsNone(self.completion(6), "a group that ended on its own is not notified")
         self.assertEqual(self.rows()[command]["status"], "finished")
+
+    def test_r6_a_result_the_user_stopped_says_so_when_a_cell_reads_it(self):
+        self.execute("from rlm import bash\nh = bash('sleep 30')\nprint(h.pid)")
+        self.stop(self.rows()["sleep 30"])
+        request = self.completion(15)
+        self.assertIsNotNone(request, "the stopped command's notice")
+        reply_ok(self.repl, request)
+        runs = self.runs("print(h.poll())")
+        self.assertEqual(len(runs), 1, runs)
+        self.assertIs(runs[0].get("stoppedByUser"), True, f"the step must say stopped: {runs[0]}")
+
+    def test_r7_a_result_the_model_killed_says_nothing(self):
+        self.execute("from rlm import bash\nh = bash('sleep 30')\nprint(h.pid)")
+        self.execute("h.kill()")
+        request = self.completion(15)
+        self.assertIsNotNone(request, "the notice of a command the model stopped")
+        reply_ok(self.repl, request)
+        runs = self.runs("print(h.poll())")
+        self.assertEqual(len(runs), 1, runs)
+        self.assertNotIn("stoppedByUser", runs[0])
 
 
 if __name__ == "__main__":

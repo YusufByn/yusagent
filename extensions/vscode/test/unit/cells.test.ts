@@ -40,6 +40,14 @@ test("fragmentLines : fragment remplacé, fichier créé, création vide", () =>
   assert.deepEqual(fragmentLines("", ""), []);
 });
 
+test("ticket 53 : bashRuns garde le stoppedByUser du pont, absent sans lui", () => {
+  const runs = bashRuns({
+    "_yus/bashRuns": [{ command: "sleep 30", exitCode: -15, output: "", durationMs: 4, stoppedByUser: true }, { command: "ls", exitCode: 0, output: "" }],
+  });
+  assert.equal((runs?.[0] as Record<string, unknown> | undefined)?.stoppedByUser, true);
+  assert.equal((runs?.[1] as Record<string, unknown> | undefined)?.stoppedByUser, undefined);
+});
+
 test("bashRuns : forme du pont, entrées invalides ignorées, absent → undefined", () => {
   const runs = bashRuns({
     "ai.primeintellect.prime-agent": {},

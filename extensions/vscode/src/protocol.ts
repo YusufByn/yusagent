@@ -258,7 +258,8 @@ export type Cell = {
 };
 
 /** yusAgent (PR 3, C6) : un `bash()` lu par la cellule (`_meta` `_yus/bashRuns` du pont). */
-export type BashRun = { command: string; exitCode: number | null; output: string; durationMs?: number };
+/** yusAgent (ticket 53) : `stoppedByUser`, la commande arrêtée par l'utilisateur (croix de « Running servers », TUI). */
+export type BashRun = { command: string; exitCode: number | null; output: string; durationMs?: number; stoppedByUser?: boolean };
 
 /** yusAgent (ticket 48, PR C2) : un fichier d'un tour fini, tel que l'hôte le connaît (voir `Turn.files`). */
 export type TurnFile = { path: string; created?: boolean; added?: number; removed?: number; undo?: "ready" | "done"; diff?: boolean };

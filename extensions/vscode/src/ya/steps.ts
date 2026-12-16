@@ -105,11 +105,14 @@ export function stepState(tool: Tool, running: boolean): StepState {
   if (tool.status === "pending") return running ? "waiting" : "unrun";
   if (tool.status === "running") return running ? "running" : "stopped";
   if (tool.status === "failed") return tool.declined ? "declined" : "error";
-  return tool.runs?.some(failedRun) ? "error" : "done";
+  if (tool.runs?.some(failedRun)) return "error";
+  // Ticket 53 : un bash() lu que l'utilisateur a arrêté (croix de « Running servers ») est « stopped ».
+  return tool.runs?.some((run) => run.stoppedByUser) ? "stopped" : "done";
 }
 
+/** Sorti en erreur ; arrêté par l'utilisateur, ce n'est pas un échec (ticket 53). */
 function failedRun(run: BashRun): boolean {
-  return run.exitCode !== null && run.exitCode !== 0;
+  return run.exitCode !== null && run.exitCode !== 0 && !run.stoppedByUser;
 }
 
 /** « Read parser.py », « Running pytest », « Run npm », « Changed a.ts, b.ts », « Ran a Python cell ». */
