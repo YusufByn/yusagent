@@ -487,6 +487,7 @@ pub async fn execute_ipython(
                 "exitCode": run.exit_code,
                 "output": run.output,
                 "durationMs": run.duration_ms,
+                "stoppedByUser": run.stopped_by_user, // yusAgent (YA-10, ticket 53)
             }))
             .collect::<Vec<_>>());
     }

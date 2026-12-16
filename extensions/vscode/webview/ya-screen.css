@@ -467,9 +467,13 @@
   flex: none;
 }
 
+/* Ticket 53 (contrôle du 15/12) : la marge automatique prend la place qui reste une fois les puces à
+   leur largeur, et cale le bouton rond à droite en fenêtre large ; un facteur de croissance sous 1
+   ne distribuait que cette fraction de la place (CSS Flexbox, §9.7) et laissait le bouton collé à
+   « Medium ». En panneau étroit il ne reste pas de place : les puces se resserrent comme avant. */
 .composer-spacer {
-  flex: 0.001 1 0;
-  min-width: 0;
+  flex: none;
+  margin-left: auto;
 }
 
 .composer-bar > .chip:has(> .chip-label),

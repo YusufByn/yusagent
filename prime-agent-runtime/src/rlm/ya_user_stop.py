@@ -10,6 +10,10 @@ marks the handle before it stops the command:
 - the notice goes even for a command its cell awaited or whose result was read (``quiet``): such a
   command has no notice when it ends on its own, but the model must learn that the user stopped it.
 
+YA-10, ticket 53 (``docs/tickets/53-corrections-affichage.md``, §2): the ``bash-run`` record of its
+result, when a cell reads it, carries ``stoppedByUser: true`` too (``run_fields``), so that the
+editor's step says stopped, not error.
+
 Listed in ``docs/fork-changes.md``.
 """
 
@@ -52,3 +56,9 @@ def notice_fields(handle: BashHandle) -> dict[str, bool]:
     """Extra field of the ``bash.completed`` notice: ``stoppedByUser`` for a command the user
     stopped, nothing otherwise."""
     return {FIELD: True} if stopped(handle) else {}
+
+
+def run_fields(handle: BashHandle) -> dict[str, bool]:
+    """Extra field of the ``bash-run`` record of ``handle``'s result (ticket 53): ``stoppedByUser``
+    for a command the user stopped, nothing otherwise."""
+    return notice_fields(handle)
