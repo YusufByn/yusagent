@@ -495,3 +495,54 @@ Le module de test du skill qui lève est posé dans le dossier temporaire du tes
 | `lifecycle.rs` | 2 ajoutées |
 | `turn.rs` | 1 modifiée (commentaire du fork) |
 | **Total** | **environ 10 modifiées, 3 ajoutées** |
+
+## 11. PR A : résultats (16/12/2026, gardé en local, PR prête)
+
+- Tests rouges vus en CI avant le code : run 49788763023 (`74d12d465`) et run 49791397165 (`cd3a89d22`).
+  - Rouges : T-A1, T-A2, T-A3, T-A5, `a_boot_row_ahead_of_a_turn_leaves_the_origin_to_the_next_message` et `a_boot_row_ahead_of_a_wake_leaves_it_its_kind`.
+  - Verts : T-A6 et le test TUI de la ligne d'arrêt.
+  - T-A3 a d'abord échoué pour une autre raison : à l'ouverture, la vue du kernel ne lit les variables qu'une fois, et cette lecture précédait la fin de la restauration. Le test rouvre maintenant la vue chaque seconde (`cd3a89d22`). Il est ensuite rouge pour la bonne raison : la ligne n'est pas dans le fichier.
+- CI verte sur `1afd7e12a` (run 49796872768) : les 17 checks requis passent (`gh pr checks 117 --required`).
+- Build macOS : run 49796862149.
+- Lignes upstream : 10 modifiées, 7 ajoutées (`git diff --numstat main -- <5 fichiers>`).
+- Mesure : `DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I bench/tools/capture/ya51_prefix.py --binary <yusagent> --out <dossier neuf>`.
+  - Avant : binaire de `d0685368a` (run 49775145392, même code produit que `main`), lancé trois fois avec les mêmes chiffres.
+  - Après : binaire de `1afd7e12a`, mêmes chiffres que celui de `714ada26c`.
+
+| Cas | Avant : commun / requête (part) | Après : commun / requête (part) | Attendu |
+|---|---|---|---|
+| retour | 6 271 / 6 724 (0,9326), cassé | 6 805 / 7 110 (0,9571), intact | 6 756 |
+| reprise | 6 271 / 6 819 (0,9196), cassé | 6 671 / 7 205 (0,9259), intact | 6 671 |
+
+- Requête qui porte `[python-state-restored]`, avant comme après :
+  - message envoyé une fois le kernel prêt : le premier (cas `retour` et `reprise`) ;
+  - message envoyé dès `session/load` : le premier aussi (cas `immediat`).
+- Notices dans les requêtes, historique compris :
+  - avant : 0 dans la requête d'après le retour, 1 seule (la nouvelle) après la deuxième reprise ;
+  - après : 1 et 2. Aucun doublon.
+- Premier lancement du script sur `main` : la vue du kernel n'a rien listé en 120 s dans le cas `retour`. Cela vient de la même lecture unique ; le script rouvre maintenant la vue.
+
+### 11.1 Contrôle manuel de Yusuf : type perdu au retour en arrière
+
+- Défaut : après une reprise puis un retour, la branche active portait `[python-state-restored]` avec le `customType` `ya-resources-changed`.
+  - Cause : `row_of` (`crates/pa-daemon/src/ya_permissions/rewind.rs`) écrivait toujours `ya_resource_notice::CUSTOM_TYPE`, alors que le filtre laisse passer cinq types depuis la PR A.
+  - Conséquence aggravante : `model_prompt_error` est retiré du contexte du modèle par `convert_to_llm` (`crates/pa-core/src/session_engine/messages.rs:367`). Renommé `ya-resources-changed`, il serait parti au modèle après un retour.
+- Test rouge, puis correctif :
+  - `requeued` est testé sur les cinq types : `customType`, texte, `details` et `display` sont gardés ; deux textes en blocs restent deux blocs ;
+  - T-A5 vérifie aussi le type de la ligne d'arrêt dans la branche active.
+- Correctif : `row_of` reprend le `customType`, le contenu tel qu'écrit (texte ou blocs), le `display` et les `details` de l'entrée. Fichier du fork seulement, aucune ligne upstream.
+- Point 3, autres champs :
+  - `display` était forcé à `true` et le contenu aplati en un seul texte, sans séparateur entre les blocs. Les cinq types étant créés en texte avec `display: true`, rien n'était perdu en pratique ; c'est corrigé quand même ;
+  - `details` était gardé ;
+  - le `timestamp` est celui du retour : les champs de l'entrée n'en portent pas (`persist_custom_row`, `worker/summary.rs:264-279`, écrit `customType`, `content`, `display` et `details`) ;
+  - pour la même raison, un champ supplémentaire (`rest`) serait perdu dès la première écriture, pas au retour. Les cinq types n'en ont aucun.
+
+### 11.2 Limite connue : étiquette de l'annonce du ticket 31 en direct (Q3)
+
+- En direct, quand un tour commence par une annonce du ticket 31 (`ya-resources-changed`), le pont en tire l'origine du tour : `{origin: "wake"}` sans type, même devant un prompt (`origin_of`, `crates/pa-daemon/src/acp/ya_turns.rs:420-445`). L'annonce n'est pas une ligne passagère (`next_turn::rides_a_turn`).
+- Au rejeu, `session/load` n'a pas ce défaut (`ya_history.rs:340`).
+- En faire une passagère ne suffit pas :
+  - sa notice (`_yus/notice`) est ajoutée par la boucle de `acp/daemon.rs:409-410` (upstream) aux mises à jour de l'événement ;
+  - elle partirait donc avant le `turnStart` différé ;
+  - l'extension la rattacherait alors au tour vivant (`chat.ts:769`).
+- Décision de Yusuf (16/12/2026) : ni modification de `daemon.rs`, ni attente dans l'extension. La limite reste telle quelle.
