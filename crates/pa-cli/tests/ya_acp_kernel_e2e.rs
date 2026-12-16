@@ -743,6 +743,26 @@ impl Client {
         variables(&self.seen[at]).expect("variables").to_vec()
     }
 
+    /// Ticket 51 (T-A3): the variable `name` listed once the kernel's restore is done. Opening the
+    /// view reads the variables once (`ya_turns/kernel.rs`, `Input::Watch`): a read before the
+    /// restore ends lists nothing, so the view is closed and opened again each second.
+    fn wait_restored(&mut self, session_id: &str, name: &str) {
+        let deadline = Instant::now() + KERNEL_WAIT;
+        let listed = |frame: &Value| {
+            variables(frame).is_some_and(|rows| rows.iter().any(|row| row["name"] == name))
+        };
+        while Instant::now() < deadline {
+            let from = self.seen.len();
+            self.watch(session_id, false);
+            self.watch(session_id, true);
+            self.drain(Duration::from_secs(1));
+            if self.seen[from..].iter().any(listed) {
+                return;
+            }
+        }
+        panic!("the variable {name} never listed; frames: {:?}", self.seen);
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.home.path().join(name)
     }
@@ -1930,8 +1950,7 @@ fn the_restore_notice_rides_the_first_prompt_once_the_kernel_is_ready() {
     wait_file(&snapshot_of(&file));
     let mut resumed = client.again(&["--resume", file.to_str().expect("a UTF-8 path")]);
     let (resumed_id, _) = resumed.open_session();
-    resumed.watch(&resumed_id, true);
-    let _ = resumed.wait_variables(0, "ya51_kept");
+    resumed.wait_restored(&resumed_id, "ya51_kept");
     // The host queues the row when the restore's result comes back; the variable is in the
     // namespace from the restore on: a second covers the gap.
     resumed.drain(Duration::from_secs(1));
