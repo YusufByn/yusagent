@@ -403,9 +403,10 @@ impl AgentSession {
     /// The daemon's worker's comparison for the delivery starting now; the delivery's admission
     /// then reads nothing (ticket 35). Returns every next-turn row the worker has not written
     /// yet, the announcement the comparison queued among them, in the mailbox's order, in their
-    /// session shape (ticket 51, [`next_turn`]). The worker writes them with the turn's prefix rows, before the prompt's row,
-    /// as the model receives them (ticket 31, option 1 of the push 2): the session file then keeps
-    /// them where the request had them, and the bridge sees them.
+    /// session shape (ticket 51, [`next_turn`]). The worker writes them with the turn's prefix
+    /// rows, before the prompt's row, as the model receives them (ticket 31, option 1 of the
+    /// push 2): the session file then keeps them where the request had them, and the bridge sees
+    /// them.
     pub async fn ya_take_resource_notice(&self) -> Vec<Value> {
         {
             let mut guard = self

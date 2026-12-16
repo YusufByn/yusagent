@@ -92,8 +92,11 @@ impl AgentSession {
     }
 
     /// The admission's next-turn rows: under the daemon's worker, the rows written; otherwise all
-    /// of them (`take_next_turn_rows`).
-    pub(crate) async fn ya_take_next_turn_rows(&self) -> Vec<pa_agent::types::AgentMessage> {
+    /// of them (`take_next_turn_rows`). A ready future, as `take_next_turn_rows`: the admission
+    /// awaits it.
+    pub(crate) fn ya_take_next_turn_rows(
+        &self,
+    ) -> impl std::future::Future<Output = Vec<pa_agent::types::AgentMessage>> {
         let taken: Vec<CustomMessage> = {
             let mut queued = self
                 .pending_next_turn_rows
@@ -115,10 +118,12 @@ impl AgentSession {
                 None => queued.drain(..).collect(),
             }
         };
-        taken
-            .into_iter()
-            .filter_map(|row| session_message_to_loop(&SessionAgentMessage::Custom(row)))
-            .collect()
+        std::future::ready(
+            taken
+                .into_iter()
+                .filter_map(|row| session_message_to_loop(&SessionAgentMessage::Custom(row)))
+                .collect(),
+        )
     }
 
     /// After the context is rebuilt from the session file: the written rows still waiting are
@@ -223,8 +228,14 @@ mod tests {
         serde_json::to_string(&provider.calls()[call].messages).unwrap()
     }
 
+    /// The texts of the test's rows: an admission with no take of the worker compares the skills
+    /// on disk, and its announcement (`[skills-changed]`, the repository's bundled skills where
+    /// the test runs) is in the mailbox too.
     fn texts(rows: &[CustomMessage]) -> Vec<String> {
-        rows.iter().map(|row| row.content.text()).collect()
+        rows.iter()
+            .filter(|row| row.custom_type == "python_skills_unavailable")
+            .map(|row| row.content.text())
+            .collect()
     }
 
     /// T-A4 (b): a row queued after the worker's take is not sent with that delivery; the next
