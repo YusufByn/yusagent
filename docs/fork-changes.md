@@ -2041,6 +2041,27 @@ Constat, plan et vérifications : `docs/tickets/52-arret-par-l-utilisateur.md` (
 
 **Préfixe** : prompt système et tools inchangés ; une ligne de plus dans l'historique pour chaque arrêt par l'utilisateur. **Lignes upstream** : 5 modifiées et 11 ajoutées dans 5 fichiers.
 
+## Corrections d'affichage de l'extension (YA-10, ticket 53)
+
+Constat et plan : `docs/tickets/53-corrections-affichage.md`.
+- Bouton d'envoi calé à droite de la saisie en fenêtre large : l'espaceur de la barre prend la place libre par une marge automatique (le facteur de croissance de 0,001 de la PR #103 ne distribuait que cette fraction de la place).
+- L'étape d'une cellule qui lit le résultat d'une commande arrêtée par l'utilisateur dit « stopped », pas « error » : l'enregistrement du `bash()` lu porte `stoppedByUser`.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `prime-agent-runtime/src/rlm/bash.py` | modif. (fichier upstream, 2 lignes modifiées et 1 ajoutée, sur du code du fork du ticket 24) | `_emit_run` reçoit le handle (`:207`, appel `:866`) et ajoute `ya_user_stop.run_fields` à l'enregistrement `bash-run` (`:221`). | YA-10 (ticket 53) |
+| `crates/pa-core/src/kernel/shared.rs` | modif. (fichier upstream, 3 lignes ajoutées, `:203-204`, `:216`, dans `KernelBashRun` du ticket 24) | Champ `stopped_by_user`, lu de `stoppedByUser` dans `parse_ya_bash_run_display`. | YA-10 (ticket 53) |
+| `crates/pa-core/src/tools/ipython.rs` | modif. (fichier upstream, 1 ligne ajoutée, `:490`, dans les `details.bashRuns` du ticket 24) | Clé `stoppedByUser` (booléen) de chaque `bash()` lu. Les `details` ne vont pas au modèle. | YA-10 (ticket 53) |
+| `prime-agent-runtime/src/rlm/ya_user_stop.py` | modif. (fork) | `run_fields`. | YA-10 (ticket 53) |
+| `extensions/vscode/src/protocol.ts`, `src/ya/cells.ts`, `src/ya/steps.ts` | modif. (fork) | `BashRun.stoppedByUser`, lu du pont ; un `bash()` arrêté par l'utilisateur n'est pas un échec, l'étape est « stopped ». | YA-10 (ticket 53) |
+| `extensions/vscode/webview/ya-screen.css` | modif. (fork) | `.composer-spacer` : `flex: none`, `margin-left: auto`. | YA-10 (ticket 53) |
+| `extensions/vscode/test/unit/composer-bar.test.ts` | nouveau (test du fork) | Test statique de la règle de l'espaceur. | YA-10 (ticket 53) |
+| `extensions/vscode/test/unit/steps.test.ts`, `test/unit/cells.test.ts` | modif. (tests du fork) | Étape « stopped », gardes « error » ; `stoppedByUser` lu du pont. | YA-10 (ticket 53) |
+| `prime-agent-runtime/test/test_ya_user_stop.py` | modif. (test du fork) | R6, R7 (garde). | YA-10 (ticket 53) |
+| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | modif. (test du fork) | T49 : `_yus/bashRuns` de la cellule qui lit le résultat porte `stoppedByUser`. | YA-10 (ticket 53) |
+
+**Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** : 2 modifiées et 5 ajoutées dans 3 fichiers, toutes dans du code du fork du ticket 24.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :
