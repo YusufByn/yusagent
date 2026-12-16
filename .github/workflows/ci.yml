@@ -344,6 +344,20 @@ jobs:
       - name: Bootstrap the kernel venv (ready before the kernel e2e units)
         if: steps.selection.outputs.units != '0'
         run: ./target/debug/prime-agent --prime-agent-bootstrap
+      # yusAgent (YA-18, ticket 51): the bootstrap installs no skill, and the e2e pass
+      # PRIME_AGENT_KERNEL_PYTHON, which installs none either: the repo's Python skills go into the
+      # venv here, editable, with the runtime, as `sync_python_skills` does for a session.
+      - name: Install the repo's Python skills into the kernel venv
+        if: steps.selection.outputs.units != '0'
+        run: |
+          set -euo pipefail
+          editable=()
+          for project in "${GITHUB_WORKSPACE}"/skills/*/pyproject.toml; do
+            editable+=(--editable "$(dirname "${project}")")
+          done
+          test "${#editable[@]}" -gt 0
+          uv pip install --python "${HOME}/.yusagent/kernel-venv/bin/python" \
+            "${GITHUB_WORKSPACE}/prime-agent-runtime" "${editable[@]}"
       - name: Prepare pinned TS frame comparison binary
         if: matrix.shard == 1 && steps.selection.outputs.units != '0' && hashFiles('scripts/check_link_frames.py', 'scripts/check_ipython_diff_frames.py') != ''
         env:
