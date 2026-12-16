@@ -10,7 +10,7 @@ use serde_json::json;
 
 const LINE: &str = "[command-stopped] The user stopped the background command \"python3 -u -m http.server 0 --bind 127.0.0.1\" (pid 4242).";
 
-fn stopped_row(content: serde_json::Value) -> serde_json::Value {
+fn stopped_row(content: &serde_json::Value) -> serde_json::Value {
     json!({
         "role": "custom", "customType": "ya-command-stopped", "content": content,
         "display": true, "timestamp": 1,
@@ -26,7 +26,7 @@ fn stopped_row(content: serde_json::Value) -> serde_json::Value {
 fn a_stopped_line_renders_as_a_panel_with_its_text() {
     for content in [json!(LINE), json!([{ "type": "text", "text": LINE }])] {
         assert_eq!(
-            custom_message_entries(&stopped_row(content.clone())),
+            custom_message_entries(&stopped_row(&content)),
             vec![ChatEntry::CustomPanel(Box::new(CustomPanelRow {
                 custom_type: "ya-command-stopped".to_string(),
                 content: LINE.to_string(),
