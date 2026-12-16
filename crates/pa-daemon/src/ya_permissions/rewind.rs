@@ -9,7 +9,9 @@
 //!   leaf moves, the engine's context is rebuilt from the branch, what came after stays in the
 //!   file on a branch of its own, and the kernel keeps what it holds. The announcement rows
 //!   (`ya-resources-changed`) of the abandoned turns come back first (the tracker of what the
-//!   model was told lives in memory, Q-I2), then the fixed text (D2). PR 3a, L-b (answer Q-P4,
+//!   model was told lives in memory, Q-I2), with the other next-turn rows still true after the
+//!   rewind (YA-18, ticket 51, answer 5: `next_turn::still_true_after_rewind`), then the fixed
+//!   text (D2). PR 3a, L-b (answer Q-P4,
 //!   answer 10 reopened): these rows are written to the session file at the rewind, children of
 //!   `to`, without a broadcast, so the leaf is written and survives a resume; the rebuilt context
 //!   carries them to the model. The next agent-loop call journals
@@ -30,6 +32,7 @@
 
 use std::sync::Arc;
 
+use pa_core::session_engine::ya_resource_notice::next_turn;
 use pa_core::session_engine::ya_resource_notice::rewind::{
     FILES_RESTORED, RESTORED_TEXT, RESTORED_TYPE,
 };
@@ -145,14 +148,17 @@ impl Worker {
                     let is_rewound = branch[at].type_ == "custom_message"
                         && branch[at].fields.get("customType").and_then(Value::as_str)
                             == Some(REWOUND_TYPE);
+                    // yusAgent (YA-18, ticket 51, answer 5): the rows still true after the
+                    // rewind, the announcements of ticket 31 among them.
                     let requeued: Vec<CustomMessage> = branch[at + 1..]
                         .iter()
                         .filter(|entry| {
                             entry.type_ == "custom_message"
-                                && entry.fields.get("customType").and_then(Value::as_str)
-                                    == Some(
-                                        pa_core::session_engine::ya_resource_notice::CUSTOM_TYPE,
-                                    )
+                                && entry
+                                    .fields
+                                    .get("customType")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(next_turn::still_true_after_rewind)
                         })
                         .map(|entry| row_of(&entry.fields))
                         .collect();

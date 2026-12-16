@@ -149,6 +149,11 @@ impl AgentTurns {
         let kind = event_type(event);
         let start = if kind == Some("message_start") {
             let message = event.get("message").unwrap_or(&Value::Null);
+            // yusAgent (YA-18, ticket 51, §9.7): a next-turn row the worker writes ahead of the
+            // turn's own message leaves the origin to that message.
+            if is_riding_row(message) {
+                return;
+            }
             // yusAgent (YA-18, ticket 52): a stopped command's line leaves the origin to the next
             // message: a prompt of another client (the TUI) stays a prompt.
             if is_stopped_line(message) && !turn.after_stop {
@@ -437,6 +442,16 @@ pub(crate) fn origin_of(message: &Value) -> TurnStartMeta {
         Some("user") => TurnStartMeta::new("prompt", None),
         _ => TurnStartMeta::new("wake", None),
     }
+}
+
+/// yusAgent (YA-18, ticket 51, §9.7): whether `message` is a row of the engine's next-turn mailbox
+/// that rides the turn after it (`next_turn::rides_a_turn`): the turn's origin is its next message.
+pub(crate) fn is_riding_row(message: &Value) -> bool {
+    message.get("role").and_then(Value::as_str) == Some("custom")
+        && message
+            .get("customType")
+            .and_then(Value::as_str)
+            .is_some_and(pa_core::session_engine::ya_resource_notice::next_turn::rides_a_turn)
 }
 
 /// yusAgent (YA-18, ticket 52): whether `message` is the line of a command the user stopped.

@@ -812,6 +812,8 @@ impl SessionEngine for AgentSessionEngine {
                 .session
                 .rebuild_branch_context(branch_entries)
                 .await?;
+            // yusAgent (YA-18, ticket 51): written rows still waiting are in the rebuilt history.
+            engine.session.ya_forget_written_rows();
             // The rebuilt context reads the moved branch's own latest goal
             // entry; the announcement publishes while the driver lock is held.
             let mut driver = engine.goal_driver.lock().await;
@@ -1114,12 +1116,13 @@ impl SessionEngine for AgentSessionEngine {
 
     /// yusAgent (YA-10, ticket 31): `ya_take_resource_notice` of the built core; `None` before
     /// the build (the build reads the disk itself). The lock covers the clone only (ticket 35).
-    fn ya_resource_notice(&self) -> Option<Value> {
-        let core = self.session.blocking_lock().clone()?;
-        let row = self
-            .runtime
-            .block_on(core.session.ya_take_resource_notice())?;
-        serde_json::to_value(pa_types::session::AgentMessage::Custom(row)).ok()
+    /// yusAgent (YA-18, ticket 51): every next-turn row not written yet; none before the build.
+    fn ya_resource_notice(&self) -> Vec<Value> {
+        let Some(core) = self.session.blocking_lock().clone() else {
+            return Vec::new();
+        };
+        self.runtime
+            .block_on(core.session.ya_take_resource_notice())
     }
 
     fn ya_steer(&self, text: &str) -> bool {

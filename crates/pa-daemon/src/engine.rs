@@ -423,8 +423,9 @@ pub trait SessionEngine: Send + Sync {
 
     /// yusAgent (YA-10, ticket 31): the announcement of skills and MCP changes for the turn
     /// starting now, already queued for the model; the worker writes it with the prefix rows.
-    fn ya_resource_notice(&self) -> Option<Value> {
-        None
+    /// yusAgent (YA-18, ticket 51): with every other next-turn row not written yet, in order.
+    fn ya_resource_notice(&self) -> Vec<Value> {
+        Vec::new()
     }
 
     /// yusAgent (YA-19, ticket 39): a message into the running agent run, taken before its

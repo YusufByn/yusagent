@@ -2074,6 +2074,37 @@ Constat et plan : `docs/tickets/53-corrections-affichage.md`.
 
 **Préfixe** : inchangé (CI et test seulement). **Lignes upstream** : 14 ajoutées dans `ci.yml`. L'installeur (`--prime-agent-bootstrap`) ne change pas.
 
+## Lignes de la boîte du tour suivant écrites dans le fichier du worker (YA-18, ticket 51, PR A)
+
+`docs/tickets/51-skills-indisponibles-kernel.md`, §9 (plan) et §10 (réponses de Yusuf).
+- Sous le démon, les lignes de la boîte du tour suivant du moteur partaient au modèle sans être écrites dans le fichier de session. Ce sont `[python-skills-unavailable]`, `[python-state-restored]`, les erreurs de model prompts et `[command-stopped]` au repos.
+- Le worker reçoit désormais, à chaque livraison, les lignes de la boîte qu'il n'a pas encore écrites. Il les écrit et les diffuse avec ses lignes de tête. L'admission n'envoie que les lignes écrites.
+- Un retour en arrière remet en file celles du tour abandonné qui restent vraies. Une reconstruction du contexte retire les lignes écrites qui attendaient encore.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-core/src/session_engine/admission.rs` | modif. (fichier upstream, 2 lignes modifiées, `:48`, `:149`) | `take_next_turn_rows()` devient `ya_take_next_turn_rows()` : sous le démon, les seules lignes écrites. | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/engine.rs` | modif. (fichier upstream, méthode du fork du ticket 31 : 2 lignes modifiées, 1 ajoutée) | `ya_resource_notice` rend `Vec<Value>` : l'annonce avec les autres lignes de la boîte, dans l'ordre. | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/agent_engine/session_engine_impl.rs` | modif. (fichier upstream, 9 insertions et 6 suppressions, dont 2 insertions dans `rebuild_session_context`) | `ya_resource_notice` rend la liste, vide avant la construction. `ya_forget_written_rows()` après `rebuild_branch_context` (retour, restauration des fichiers, navigation dans l'arbre). | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/agent_engine/lifecycle.rs` | modif. (fichier upstream, 2 lignes ajoutées, dans le `.inspect` du fork YA-03) | `ya_worker_writes_next_turn_rows()` à la construction. | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/worker/turn.rs` | modif. (fichier upstream, 1 commentaire du fork ajouté) | Aucun changement de code : `parked.extend(engine.ya_resource_notice())` prend la liste. | YA-18 (ticket 51) |
+| `crates/pa-core/src/session_engine/ya_resource_notice.rs` | modif. (fichier du fork) | Sous-module `next_turn` ; champs `worker_writes` et `written` du `Tracker` ; `ya_take_resource_notice` rend les lignes non écrites, dans leur forme de session. | YA-18 (ticket 51) |
+| `crates/pa-core/src/session_engine/ya_resource_notice/next_turn.rs` | nouveau | Prise du worker, prise de l'admission, retrait après reconstruction ; listes `still_true_after_rewind` et `rides_a_turn` ; tests T-A4, T-A5, retrait, listes. | YA-18 (ticket 51) |
+| `crates/pa-core/src/session_engine/ya_resource_notice/rewind.rs` | modif. (fichier du fork) | `ya_queue_rewind_rows` et son test retirés : aucun autre appelant depuis L-b. | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/ya_permissions/rewind.rs` | modif. (fichier du fork) | La remise en file au retour suit `still_true_after_rewind` : annonces du ticket 31, `python_skills_unavailable`, `ipython_state_restored`, `model_prompt_error`, `ya-command-stopped`. | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/acp/ya_turns.rs`, `ya_history.rs` | modif. (fichiers du fork) | `is_riding_row` : une ligne passagère en tête d'un tour laisse l'origine au message suivant, en direct et au rejeu. Test en direct dans `ya_turns.rs`. | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/acp/ya_history_tests.rs` | modif. (test du fork) | Une passagère devant un `[bash-done]` ou une suite de goal laisse au réveil son type. | YA-18 (ticket 51) |
+| `crates/pa-daemon/src/acp/ya_turns/kernel.rs` | modif. (fichier du fork) | Commentaire : la ligne de restauration est maintenant diffusée par le worker. | YA-18 (ticket 51) |
+| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | modif. (test du fork) | T-A1, T-A2, T-A3, T-A5, T-A6 ; `spawn_model_with`, `ask_start`, `rewind_to`, `prompt_among`. | YA-18 (ticket 51) |
+| `crates/pa-tui/tests/ya_command_stopped_row.rs` | nouveau (test du fork) | La ligne `ya-command-stopped` donne le panneau générique, avec son texte entier. | YA-18 (ticket 51) |
+
+**Préfixe** :
+- prompt système et tools inchangés ;
+- en session vivante, une ligne déposée pendant la construction de la session, ou entre la lecture du worker et l'admission, part un tour plus tard ;
+- après un retour ou une reprise, ces lignes restent à leur place dans l'historique.
+
+**Lignes upstream** : 10 modifiées et 7 ajoutées dans 5 fichiers (`git diff --numstat` : 17 insertions, 10 suppressions). Budget de Yusuf : 10 et 13.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

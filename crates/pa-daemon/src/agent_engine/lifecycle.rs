@@ -1280,6 +1280,8 @@ impl AgentSessionEngine {
         .inspect(|engine| {
             // yusAgent (YA-03): a newly frozen session's tools go to the durable header.
             self.ya_sync_frozen_tools(engine, ya_session_file.as_deref());
+            // yusAgent (YA-18, ticket 51): the worker writes the next-turn rows (`ya_resource_notice`).
+            engine.session.ya_worker_writes_next_turn_rows();
             // A queue-mode switch that landed mid-build wrote only the live slot: re-apply the
             // modes so the first build never serves a stale one.
             let (steering_mode, follow_up_mode) = {
