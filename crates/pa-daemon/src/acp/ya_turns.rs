@@ -149,6 +149,11 @@ impl AgentTurns {
         let kind = event_type(event);
         let start = if kind == Some("message_start") {
             let message = event.get("message").unwrap_or(&Value::Null);
+            // yusAgent (YA-18, ticket 51, §9.7): a next-turn row the worker writes ahead of the
+            // turn's own message leaves the origin to that message.
+            if is_riding_row(message) {
+                return;
+            }
             // yusAgent (YA-18, ticket 52): a stopped command's line leaves the origin to the next
             // message: a prompt of another client (the TUI) stays a prompt.
             if is_stopped_line(message) && !turn.after_stop {
@@ -439,6 +444,16 @@ pub(crate) fn origin_of(message: &Value) -> TurnStartMeta {
     }
 }
 
+/// yusAgent (YA-18, ticket 51, §9.7): whether `message` is a row of the engine's next-turn mailbox
+/// that rides the turn after it (`next_turn::rides_a_turn`): the turn's origin is its next message.
+pub(crate) fn is_riding_row(message: &Value) -> bool {
+    message.get("role").and_then(Value::as_str) == Some("custom")
+        && message
+            .get("customType")
+            .and_then(Value::as_str)
+            .is_some_and(pa_core::session_engine::ya_resource_notice::next_turn::rides_a_turn)
+}
+
 /// yusAgent (YA-18, ticket 52): whether `message` is the line of a command the user stopped.
 fn is_stopped_line(message: &Value) -> bool {
     message.get("role").and_then(Value::as_str) == Some("custom")
@@ -638,5 +653,51 @@ mod tests {
         assert_eq!(published[1]["outcome"], "error");
         assert_eq!(published[1]["terminalQuiescenceExpected"], false);
         assert!(!turns.busy());
+    }
+
+    /// yusAgent (YA-18, ticket 51, PR A, §9.7): a row of the engine's next-turn mailbox the worker
+    /// writes ahead of a turn's own message leaves the origin to that message: a `[bash-done]`, a
+    /// goal continuation or a prompt of another client (the TUI).
+    #[tokio::test]
+    async fn a_boot_row_ahead_of_a_turn_leaves_the_origin_to_the_next_message() {
+        let (producer, mut frames) = producer();
+        producer.commit_session_new_response().await;
+        let mut turns = AgentTurns::default();
+        let start = json!({ "type": "agent_start" });
+        let end = json!({ "type": "agent_end", "messages": [] });
+        let row = |kind: &str| {
+            json!({ "type": "message_start", "message":
+                { "role": "custom", "customType": kind, "content": "x" } })
+        };
+        let tui = json!({ "type": "message_start", "message":
+            { "role": "user", "content": [{ "type": "text", "text": "from the TUI" }] } });
+        for rider in [
+            "python_skills_unavailable",
+            "ipython_state_restored",
+            "model_prompt_error",
+        ] {
+            for (next, expected) in [
+                (
+                    row("async_bash_completion"),
+                    json!({ "origin": "wake", "wake": "bash" }),
+                ),
+                (
+                    row("goal_context"),
+                    json!({ "origin": "wake", "wake": "goal" }),
+                ),
+                (tui.clone(), json!({ "origin": "prompt" })),
+            ] {
+                turns.open(&start, &producer, &mut None).await;
+                turns.announce(&start, false, &producer).await;
+                turns.announce(&row(rider), false, &producer).await;
+                turns.announce(&next, false, &producer).await;
+                let _ = turns.close(&end, &producer, None, "daemon-1").await;
+                let published = drain(&mut frames);
+                assert_eq!(
+                    published[0]["turnStart"], expected,
+                    "{rider} then {next}: {published:?}"
+                );
+            }
+        }
     }
 }

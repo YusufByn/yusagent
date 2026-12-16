@@ -1038,6 +1038,7 @@ impl TurnRunner {
                 std::mem::take(&mut core.pending_next_turn)
             };
             // yusAgent (YA-10, ticket 31): a skills or MCP announcement rides as a prefix row.
+            // yusAgent (YA-18, ticket 51): and every row of the engine's next-turn mailbox.
             parked.extend(engine.ya_resource_notice());
             emitting_prefix_rows.set(!parked.is_empty());
             for row in parked {

@@ -862,3 +862,31 @@ fn each_replayed_reply_carries_its_tokens_and_the_window_of_its_model() {
     );
     assert!(usages(&bare[0]).is_empty());
 }
+
+/// yusAgent (YA-18, ticket 51, PR A, §9.7): a row of the engine's next-turn mailbox written ahead
+/// of a wake's own row starts no wake: the wake keeps its kind.
+#[test]
+fn a_boot_row_ahead_of_a_wake_leaves_it_its_kind() {
+    for rider in [
+        "python_skills_unavailable",
+        "ipython_state_restored",
+        "model_prompt_error",
+    ] {
+        for (kind, wake) in [("async_bash_completion", "bash"), ("goal_context", "goal")] {
+            let messages = vec![
+                user("un"),
+                assistant(json!([{ "type": "text", "text": "a" }]), "stop"),
+                custom(rider, "the row"),
+                custom(kind, "the wake"),
+                assistant(json!([{ "type": "text", "text": "b" }]), "stop"),
+            ];
+            let turns = replay_turns(&messages, false);
+            assert_eq!(turns.len(), 2, "{rider} then {kind}");
+            assert_eq!(
+                turns[1].start,
+                TurnStartMeta::new("wake", Some(wake)),
+                "{rider} then {kind}"
+            );
+        }
+    }
+}

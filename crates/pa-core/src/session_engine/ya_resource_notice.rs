@@ -20,9 +20,14 @@
 //! (`docs/tickets/35-regression-r3-abort-queued.md`). Elsewhere (`-p`, RPC without the daemon,
 //! and the daemon's autonomous continuations), the admission compares.
 //!
+//! The same take hands the worker every row of the next-turn mailbox it has not written yet, the
+//! announcement among them, in the mailbox's order (YA-18, ticket 51, [`next_turn`]).
+//!
 //! The comparison's duration goes to the compaction trace (`PA_COMPACTION_TRACE`), phase
 //! [`TRACE_PHASE`], `detail.micros`. Listed in `docs/fork-changes.md`.
 
+// yusAgent (YA-18, ticket 51): the next-turn rows the daemon's worker writes in the session file.
+pub mod next_turn;
 // yusAgent (YA-18, ticket 43): the rows of a rewind, to the engine's next-turn mailbox.
 pub mod rewind;
 
@@ -97,6 +102,10 @@ pub struct Tracker {
     /// The daemon's worker compared the disk for the delivery whose admission comes next
     /// (ticket 35): that admission takes it instead of reading the disk again.
     delivery_compared: bool,
+    /// The daemon's worker writes the next-turn rows in the session file (ticket 51, [`next_turn`]).
+    worker_writes: bool,
+    /// The first `written` rows of the next-turn mailbox are in the worker's file (ticket 51).
+    written: usize,
 }
 
 impl Tracker {
@@ -142,6 +151,8 @@ impl Tracker {
             known,
             compaction_enabled_on_disk,
             delivery_compared: false,
+            worker_writes: false,
+            written: 0,
         }
     }
 }
@@ -389,18 +400,31 @@ impl AgentSession {
         }
     }
 
-    /// The daemon's worker's comparison for the delivery starting now, returning the row it
-    /// queued; the delivery's admission then reads nothing (ticket 35). The worker writes the row
-    /// with the turn's prefix rows, before the prompt's row, as the model receives it (ticket 31,
-    /// option 1 of the push 2): the session file then keeps the announcement where the request
-    /// had it, and the bridge sees it.
-    pub async fn ya_take_resource_notice(&self) -> Option<pa_types::session::CustomMessage> {
-        self.ya_resources
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_mut()?
-            .delivery_compared = true;
-        self.ya_compare_resources().await
+    /// The daemon's worker's comparison for the delivery starting now; the delivery's admission
+    /// then reads nothing (ticket 35). Returns every next-turn row the worker has not written
+    /// yet, the announcement the comparison queued among them, in the mailbox's order, in their
+    /// session shape (ticket 51, [`next_turn`]). The worker writes them with the turn's prefix
+    /// rows, before the prompt's row, as the model receives them (ticket 31, option 1 of the
+    /// push 2): the session file then keeps them where the request had them, and the bridge sees
+    /// them.
+    pub async fn ya_take_resource_notice(&self) -> Vec<Value> {
+        {
+            let mut guard = self
+                .ya_resources
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(tracker) = guard.as_mut() else {
+                return Vec::new();
+            };
+            tracker.delivery_compared = true;
+        }
+        let _ = self.ya_compare_resources().await;
+        self.ya_rows_for_worker()
+            .into_iter()
+            .filter_map(|row| {
+                serde_json::to_value(pa_types::session::AgentMessage::Custom(row)).ok()
+            })
+            .collect()
     }
 
     /// Compares what the model was told with the disk; a difference queues its announcement as

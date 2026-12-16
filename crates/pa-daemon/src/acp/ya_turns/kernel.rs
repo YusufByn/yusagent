@@ -11,8 +11,10 @@
 //!   `variables`: the names the agent made (`rlm/ya_variables.py`), read off the cell queue.
 //!
 //! Not served (§Q.14, a ticket of its own): `_yus/kernel/restored`. The resume notice reaches the
-//! model through the engine's next-turn rows (`session_engine/admission.rs`), with no worker event
-//! the bridge could read; telling the client needs a line in `engine.rs`.
+//! model through the engine's next-turn rows (`session_engine/admission.rs`). Since ticket 51
+//! (YA-18, PR A) the worker writes and broadcasts it with the prefix rows of the turn it rides
+//! (`message_start`, custom type `ipython_state_restored`): the bridge could read it there, but
+//! nothing here does yet.
 //!
 //! From the client:
 //! - `_yus/kernel/watch { sessionId, open }` (notification): whether the yusAgent view is visible.

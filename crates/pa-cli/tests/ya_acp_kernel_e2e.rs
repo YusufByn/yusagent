@@ -38,6 +38,14 @@
 //!      stopped.
 //! T-B1 (YA-18, ticket 51, `docs/tickets/51-skills-indisponibles-kernel.md`): the kernel venv has
 //!      the repo's Python skills: no request of a session says one is unavailable.
+//! T-A1 to T-A6 (YA-18, ticket 51, PR A, §9 and §10): the rows of the engine's next-turn mailbox
+//!      (`[python-skills-unavailable]`, `[python-state-restored]`, `[command-stopped]`) are written
+//!      in the session file where the request had them, once. T-A1: a boot row keeps its place
+//!      after a rewind. T-A2: a boot row and a `[skills-changed]` row written once each, kept by a
+//!      resume. T-A3: the restore notice rides the first prompt once the kernel is ready, written
+//!      before it. T-A5: a stopped line that rode the abandoned turn comes back once after a rewind.
+//!      T-A6: a stopped line written by a `/compact` that admitted no turn is sent once after a
+//!      rewind.
 //!
 //! Listed in `docs/fork-changes.md`.
 
@@ -62,6 +70,8 @@ const WATCH: &str = "_yus/kernel/watch";
 const TAIL: &str = "_yus/kernel/tail";
 const KILL: &str = "_yus/kernel/kill";
 const PREVIEW: &str = "_yus/kernel/preview";
+/// The rewind of the conversation (ticket 43), for ticket 51's tests.
+const REWIND: &str = "_yus/session/rewind";
 /// A provider key in the daemon's environment (never passed to the kernel).
 const PROVIDER_KEY: &str = "sk-ant-ya43-panel-provider-5d1e";
 /// A key stored in `auth.json` (the bridge reads it; the panel never shows it).
@@ -472,6 +482,11 @@ impl Client {
 
     /// On the loopback model `server`: no faux script, the real engine.
     fn spawn_model(server: &ModelServer) -> Client {
+        Client::spawn_model_with(server, |_| {})
+    }
+
+    /// The same; `setup` writes the home before the binary starts.
+    fn spawn_model_with(server: &ModelServer, setup: impl FnOnce(&Path)) -> Client {
         let home = tempfile::TempDir::new().unwrap();
         let agent_dir = home.path().join(".yusagent");
         std::fs::create_dir_all(&agent_dir).unwrap();
@@ -491,6 +506,7 @@ impl Client {
                 .to_string(),
         )
         .unwrap();
+        setup(home.path());
         Client::launch(Rc::new(home), &[], &[])
     }
 
@@ -727,8 +743,57 @@ impl Client {
         variables(&self.seen[at]).expect("variables").to_vec()
     }
 
+    /// Ticket 51 (T-A3): the variable `name` listed once the kernel's restore is done. Opening the
+    /// view reads the variables once (`ya_turns/kernel.rs`, `Input::Watch`): a read before the
+    /// restore ends lists nothing, so the view is closed and opened again each second.
+    fn wait_restored(&mut self, session_id: &str, name: &str) {
+        let deadline = Instant::now() + KERNEL_WAIT;
+        let listed = |frame: &Value| {
+            variables(frame).is_some_and(|rows| rows.iter().any(|row| row["name"] == name))
+        };
+        while Instant::now() < deadline {
+            let from = self.seen.len();
+            self.watch(session_id, false);
+            self.watch(session_id, true);
+            self.drain(Duration::from_secs(1));
+            if self.seen[from..].iter().any(listed) {
+                return;
+            }
+        }
+        panic!("the variable {name} never listed; frames: {:?}", self.seen);
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.home.path().join(name)
+    }
+
+    /// A prompt answered `end_turn`: its `turnStart` (ticket 51, as `ya_acp_rewind_e2e.rs`).
+    fn ask_start(&mut self, session_id: &str, text: &str) -> Value {
+        let from = self.seen.len();
+        let id = self.prompt(session_id, text);
+        let at = self.wait_for(from, "the prompt's turnStart", |frame| {
+            turn_start(frame).is_some_and(|start| start["origin"] == "prompt")
+        });
+        let start = turn_start(&self.seen[at]).cloned().expect("a turnStart");
+        let answered = self.wait_response(id);
+        assert_eq!(
+            answered["result"]["stopReason"], "end_turn",
+            "the prompt {text:?} is answered: {answered}"
+        );
+        start
+    }
+
+    /// A rewind to `start`'s `rewindTo`, answered `{}` (ticket 51, as `ya_acp_rewind_e2e.rs`).
+    fn rewind_to(&mut self, session_id: &str, start: &Value) {
+        let to = start["rewindTo"]
+            .as_str()
+            .unwrap_or_else(|| panic!("a rewindTo: {start}"));
+        let answer = self.call(REWIND, &json!({ "sessionId": session_id, "to": to }));
+        assert_eq!(
+            answer["result"],
+            json!({}),
+            "the rewind is accepted: {answer}"
+        );
     }
 }
 
@@ -1234,32 +1299,7 @@ fn texts(body: &Value) -> Vec<String> {
 
 /// The last prompt of a request among `TICKET52_PROMPTS`, and the tool results after it.
 fn ticket52_prompt(body: &Value) -> (Option<&'static str>, usize) {
-    let messages = body["messages"].as_array().cloned().unwrap_or_default();
-    let mut results = 0;
-    for message in messages.iter().rev() {
-        let blocks = message["content"].as_array().cloned().unwrap_or_default();
-        results += blocks
-            .iter()
-            .filter(|block| block["type"] == "tool_result")
-            .count();
-        if message["role"] != "user" {
-            continue;
-        }
-        let said = blocks
-            .iter()
-            .filter(|block| block["type"] == "text")
-            .filter_map(|block| block["text"].as_str())
-            .chain(message["content"].as_str())
-            .find_map(|text| {
-                TICKET52_PROMPTS
-                    .iter()
-                    .find(|prompt| text.trim() == **prompt)
-            });
-        if let Some(prompt) = said {
-            return (Some(prompt), results);
-        }
-    }
-    (None, results)
+    prompt_among(body, &TICKET52_PROMPTS)
 }
 
 /// The answers of the ticket 52 model, from the last prompt and the tool results since:
@@ -1592,5 +1632,432 @@ fn no_request_says_a_python_skill_is_unavailable() {
         unavailable,
         Vec::<String>::new(),
         "no request says a Python skill is unavailable"
+    );
+}
+
+// Ticket 51, PR A (YA-18, `docs/tickets/51-skills-indisponibles-kernel.md`, §9, §10): the rows of
+// the engine's next-turn mailbox in the session file.
+
+/// The header of the row of a Python skill that failed to import.
+const UNAVAILABLE: &str = "[python-skills-unavailable]";
+/// The header of the row of a kernel state revived at a resume.
+const RESTORED: &str = "[python-state-restored]";
+const UNAVAILABLE_TYPE: &str = "python_skills_unavailable";
+const RESTORED_TYPE: &str = "ipython_state_restored";
+const RESOURCES_TYPE: &str = "ya-resources-changed";
+/// T-A3's cell: a variable the snapshot keeps.
+const TICKET51_KEEP_CELL: &str = "ya51_kept = 51\nprint('kept')";
+/// The prompts `ticket51_rows_reply` knows.
+const TICKET51_PROMPTS: [&str; 2] = ["boot", "keep"];
+
+/// The last prompt of a request among `prompts`, and the tool results after it.
+fn prompt_among(body: &Value, prompts: &[&'static str]) -> (Option<&'static str>, usize) {
+    let messages = body["messages"].as_array().cloned().unwrap_or_default();
+    let mut results = 0;
+    for message in messages.iter().rev() {
+        let blocks = message["content"].as_array().cloned().unwrap_or_default();
+        results += blocks
+            .iter()
+            .filter(|block| block["type"] == "tool_result")
+            .count();
+        if message["role"] != "user" {
+            continue;
+        }
+        let said = blocks
+            .iter()
+            .filter(|block| block["type"] == "text")
+            .filter_map(|block| block["text"].as_str())
+            .chain(message["content"].as_str())
+            .find_map(|text| {
+                prompts
+                    .iter()
+                    .copied()
+                    .find(|prompt| text.trim() == *prompt)
+            });
+        if let Some(prompt) = said {
+            return (Some(prompt), results);
+        }
+    }
+    (None, results)
+}
+
+/// The answers of the ticket 51 model: `boot` runs `TICKET51_CELL`, `keep` runs
+/// `TICKET51_KEEP_CELL`, then a text; anything else is a text.
+fn ticket51_rows_reply(body: &Value) -> Reply {
+    let code = match prompt_among(body, &TICKET51_PROMPTS) {
+        (Some("boot"), 0) => Some(TICKET51_CELL.to_string()),
+        (Some("keep"), 0) => Some(TICKET51_KEEP_CELL.to_string()),
+        _ => None,
+    };
+    Reply {
+        code,
+        delay: Duration::ZERO,
+    }
+}
+
+/// A Python skill under `~/.yusagent/skills` whose module raises at import: every kernel boot of
+/// the session reports it (`[python-skills-unavailable]`), whatever the interpreter has installed.
+fn write_broken_skill(home: &Path) {
+    let dir = home.join(".yusagent/skills/ya51-broken");
+    std::fs::create_dir_all(dir.join("src/ya51_broken")).expect("skill dir");
+    std::fs::write(
+        dir.join("SKILL.md"),
+        "---\nname: ya51-broken\ndescription: A Python skill whose import fails, for ticket 51.\n---\n\n# ya51-broken\n\nUsed by the ticket 51 tests.\n",
+    )
+    .expect("SKILL.md");
+    std::fs::write(
+        dir.join("pyproject.toml"),
+        "[project]\nname = \"ya51-broken\"\nversion = \"0.0.0\"\n",
+    )
+    .expect("pyproject.toml");
+    std::fs::write(
+        dir.join("src/ya51_broken/__init__.py"),
+        "raise ImportError('ya51 test skill, never importable')\n",
+    )
+    .expect("__init__.py");
+}
+
+/// A skill written during a session: the next prompt carries its `[skills-changed]` row.
+fn write_demo_skill(home: &Path) {
+    let dir = home.join(".yusagent/skills/ya51-demo");
+    std::fs::create_dir_all(&dir).expect("skill dir");
+    std::fs::write(
+        dir.join("SKILL.md"),
+        "---\nname: ya51-demo\ndescription: Demo skill for ticket 51.\n---\n\n# ya51-demo\n\nUsed by the ticket 51 tests.\n",
+    )
+    .expect("SKILL.md");
+}
+
+/// The `turnStart` of a `session/update`.
+fn turn_start(frame: &Value) -> Option<&Value> {
+    let start = &frame["params"]["update"]["_meta"][META]["turnStart"];
+    (frame["method"] == "session/update" && start.is_object()).then_some(start)
+}
+
+/// One daemon command on the test's socket: its response frame (as `ya_acp_rewind_e2e.rs`).
+fn daemon_request(socket: &Path, id: &str, command: &Value) -> Value {
+    let mut writer =
+        pa_types::platform::transport::connect_blocking(socket).expect("daemon socket");
+    let reader = writer.try_clone_box().expect("daemon socket clone");
+    let _ = reader.set_read_timeout(TIMEOUT);
+    let protocol = json!({ "name": "prime-agent.daemon", "version": pa_types::daemon::DAEMON_PROTOCOL_VERSION });
+    let frame = json!({ "type": "command", "id": id, "protocol": protocol, "command": command });
+    writeln!(writer, "{frame}").expect("daemon frame");
+    writer.flush().expect("daemon flush");
+    BufReader::new(reader)
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(&line.expect("daemon line")).expect("JSON"))
+        .find(|frame| frame["id"] == json!(id))
+        .unwrap_or_else(|| panic!("the daemon closed without answering {id}"))
+}
+
+/// Stops the test's daemon and waits until its socket no longer answers (as
+/// `ya_acp_rewind_e2e.rs`): its workers dispose of their kernels, which writes the snapshots.
+fn shutdown_daemon(socket: &Path) {
+    let answer = daemon_request(socket, "shutdown-ticket51", &json!({ "type": "shutdown" }));
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while pa_types::platform::transport::connect_blocking(socket).is_ok() {
+        assert!(
+            Instant::now() < deadline,
+            "the daemon did not stop: {answer}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The kernel snapshot of the session `file` (`session_artifact_dir_for_log`).
+fn snapshot_of(file: &Path) -> PathBuf {
+    let stem = file.file_stem().expect("a session file name");
+    file.parent()
+        .and_then(Path::parent)
+        .expect("the sessions folder's parent")
+        .join("session-artifacts")
+        .join(stem)
+        .join("kernel-state.dill")
+}
+
+/// The text of a message's or a custom row's content.
+fn text_of(content: &Value) -> String {
+    match content {
+        Value::String(text) => text.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str())
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => String::new(),
+    }
+}
+
+/// The branch of the session file as the model sees it, from the root to the last entry:
+/// `role:text` for a message, `custom:<type>` for a custom row (as `ya_acp_rewind_e2e.rs`).
+fn conversation(file: &Path) -> Vec<String> {
+    let text =
+        std::fs::read_to_string(file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+    let all: Vec<Value> = text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|entry| entry["type"] != "session" && entry["id"].is_string())
+        .collect();
+    let mut branch = Vec::new();
+    let mut current = all.last().cloned();
+    while let Some(entry) = current {
+        let parent = entry["parentId"].as_str().map(str::to_string);
+        branch.push(entry);
+        current = parent.and_then(|parent| {
+            all.iter()
+                .find(|other| other["id"].as_str() == Some(parent.as_str()))
+                .cloned()
+        });
+    }
+    branch.reverse();
+    branch
+        .iter()
+        .filter_map(|entry| match entry["type"].as_str() {
+            Some("message") => Some(format!(
+                "{}:{}",
+                entry["message"]["role"].as_str().unwrap_or_default(),
+                text_of(&entry["message"]["content"])
+            )),
+            Some("custom_message") => Some(format!(
+                "custom:{}",
+                entry["customType"].as_str().unwrap_or_default()
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The messages of a request, cache marks aside.
+fn messages(body: &Value) -> Vec<Value> {
+    body["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .map(without_cache_marks)
+        .collect()
+}
+
+/// T-A1. A boot row (`[python-skills-unavailable]`) rides the first prompts; after a rewind, the
+/// request runs to the point as the abandoned one did, the row in its place, once. Today the row
+/// is in no file: the context rebuilt by the rewind loses it, and the request differs from its
+/// first message on (§3).
+#[test]
+fn a_boot_row_keeps_its_place_after_a_rewind() {
+    let model = ModelServer::start_with(ticket51_rows_reply);
+    let mut client = Client::spawn_model_with(&model, write_broken_skill);
+    let (session_id, _) = client.open_session();
+    // The cell waits for the kernel's start, which queues the row: it rides `boot` or `ALPHA`.
+    client.ask(&session_id, "boot");
+    client.ask(&session_id, "ALPHA");
+    let bravo = client.ask_start(&session_id, "BRAVO");
+    client.rewind_to(&session_id, &bravo);
+    client.ask(&session_id, "CHARLIE");
+    let requests = model.requests();
+    assert_eq!(
+        requests.len(),
+        5,
+        "the cell's call, its answer, ALPHA, BRAVO, CHARLIE"
+    );
+    let (abandoned, after) = (&requests[3], &requests[4]);
+    assert_eq!(
+        holding(abandoned, UNAVAILABLE),
+        1,
+        "the boot row rode an earlier prompt: {:?}",
+        texts(abandoned)
+    );
+    let point = messages(abandoned).len() - 1;
+    let (before, again) = (messages(abandoned), messages(after));
+    assert_eq!(
+        again[..point],
+        before[..point],
+        "the request after the rewind runs to the point as before"
+    );
+    assert_eq!(
+        holding(after, UNAVAILABLE),
+        1,
+        "the boot row once: {:?}",
+        texts(after)
+    );
+}
+
+/// T-A2 (and T-A3 of §9.10). A boot row and a `[skills-changed]` row are written once each, before
+/// the prompt that carried them; the first request after a resume keeps the last one sent before
+/// it as it was.
+#[test]
+fn a_boot_row_and_a_skills_row_are_written_once_and_kept_by_a_resume() {
+    let model = ModelServer::start_with(ticket51_rows_reply);
+    let mut client = Client::spawn_model_with(&model, write_broken_skill);
+    let (session_id, file) = client.open_session();
+    client.ask(&session_id, "boot");
+    write_demo_skill(client.home.path());
+    client.ask(&session_id, "ALPHA");
+    let alpha = model.requests().last().cloned().expect("ALPHA's request");
+    assert_eq!(
+        holding(&alpha, "[skills-changed]"),
+        1,
+        "the announcement rides ALPHA: {:?}",
+        texts(&alpha)
+    );
+    let shown = conversation(&file);
+    let alpha_at = shown
+        .iter()
+        .position(|entry| entry == "user:ALPHA")
+        .unwrap_or_else(|| panic!("ALPHA in the file: {shown:?}"));
+    for kind in [UNAVAILABLE_TYPE, RESOURCES_TYPE] {
+        let row = format!("custom:{kind}");
+        let at: Vec<usize> = shown
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| **entry == row)
+            .map(|(at, _)| at)
+            .collect();
+        assert!(
+            at.len() == 1 && at[0] < alpha_at,
+            "{row} written once, before the prompt that carried it: {shown:?}"
+        );
+    }
+    client.close();
+    shutdown_daemon(&client.socket);
+    let mut resumed = client.again(&["--resume", file.to_str().expect("a UTF-8 path")]);
+    let (resumed_id, resumed_file) = resumed.open_session();
+    assert_eq!(resumed_file, file, "the same conversation");
+    resumed.ask(&resumed_id, "BRAVO");
+    let bravo = model.requests().last().cloned().expect("BRAVO's request");
+    let (sent, kept) = (messages(&alpha), messages(&bravo));
+    assert!(
+        kept.len() > sent.len(),
+        "the resumed request goes on from ALPHA's"
+    );
+    assert_eq!(
+        kept[..sent.len()],
+        sent[..],
+        "the resumed request keeps ALPHA's as it was sent"
+    );
+}
+
+/// T-A3 (condition of answer 1, §10). A resume of a session with a kernel snapshot: once the kernel
+/// is ready (its restored variable listed), the first prompt carries `[python-state-restored]`,
+/// and the file has the row just before that prompt. Today the request has it, the file does not.
+#[test]
+fn the_restore_notice_rides_the_first_prompt_once_the_kernel_is_ready() {
+    let model = ModelServer::start_with(ticket51_rows_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, file) = client.open_session();
+    client.ask(&session_id, "keep");
+    client.close();
+    shutdown_daemon(&client.socket);
+    wait_file(&snapshot_of(&file));
+    let mut resumed = client.again(&["--resume", file.to_str().expect("a UTF-8 path")]);
+    let (resumed_id, _) = resumed.open_session();
+    resumed.wait_restored(&resumed_id, "ya51_kept");
+    // The host queues the row when the restore's result comes back; the variable is in the
+    // namespace from the restore on: a second covers the gap.
+    resumed.drain(Duration::from_secs(1));
+    let before = model.requests().len();
+    resumed.ask(&resumed_id, "BRAVO");
+    let requests = model.requests();
+    assert_eq!(requests.len(), before + 1, "one request for BRAVO");
+    assert_eq!(
+        holding(&requests[before], RESTORED),
+        1,
+        "the restore notice rides the first prompt: {:?}",
+        texts(&requests[before])
+    );
+    let shown = conversation(&file);
+    let bravo_at = shown
+        .iter()
+        .position(|entry| entry == "user:BRAVO")
+        .unwrap_or_else(|| panic!("BRAVO in the file: {shown:?}"));
+    assert_eq!(
+        shown[..bravo_at].last().map(String::as_str),
+        Some(format!("custom:{RESTORED_TYPE}").as_str()),
+        "the restore notice is written just before the prompt: {shown:?}"
+    );
+}
+
+/// T-A5 (answer 5). A command stopped while idle: its line rides the next prompt, BRAVO. After a
+/// rewind to before BRAVO, the line is still true (the kernel kept its state): the next request
+/// carries it once. Today the line is in no file and goes with the abandoned turn.
+#[test]
+fn a_stopped_line_that_rode_the_abandoned_turn_comes_back_once_after_a_rewind() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, file) = client.open_session();
+    let from = client.seen.len();
+    client.ask(&session_id, "serve");
+    let row = wait_server_row(&mut client, from);
+    client.ask(&session_id, "ALPHA");
+    stop_by_the_panel(&mut client, &session_id, row["id"].as_str().expect("an id"));
+    client.drain(TICKET52_QUIET);
+    let bravo = client.ask_start(&session_id, "BRAVO");
+    let rode = model.requests().last().cloned().expect("BRAVO's request");
+    assert_eq!(
+        stopped_lines(&rode, &row),
+        1,
+        "the line rides BRAVO: {:?}",
+        texts(&rode)
+    );
+    client.rewind_to(&session_id, &bravo);
+    client.ask(&session_id, "CHARLIE");
+    let after = model.requests().last().cloned().expect("CHARLIE's request");
+    assert_eq!(
+        stopped_lines(&after, &row),
+        1,
+        "the line comes back once: {:?}",
+        texts(&after)
+    );
+    // Yusuf's control of PR A: the active branch has the line again with its own custom type.
+    let shown = conversation(&file);
+    let stopped = "custom:ya-command-stopped";
+    assert_eq!(
+        shown
+            .iter()
+            .filter(|entry| entry.as_str() == stopped)
+            .count(),
+        1,
+        "the line comes back typed {stopped}: {shown:?}"
+    );
+    assert!(
+        !shown
+            .iter()
+            .any(|entry| entry == "custom:ya-resources-changed"),
+        "no announcement in the branch: {shown:?}"
+    );
+}
+
+/// T-A6 (answer 2). A command stopped while idle, then `/compact`, a delivery that admits no turn:
+/// the worker writes the line, which waits on in the mailbox. A rewind to before ALPHA rebuilds
+/// the context from the file, where the line comes back (answer 5): the next request carries it
+/// once, not a second time from the mailbox.
+#[test]
+fn a_stopped_line_written_by_a_compact_is_sent_once_after_a_rewind() {
+    let model = ModelServer::start_with(ticket52_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, _) = client.open_session();
+    let from = client.seen.len();
+    client.ask(&session_id, "serve");
+    let row = wait_server_row(&mut client, from);
+    let alpha = client.ask_start(&session_id, "ALPHA");
+    stop_by_the_panel(&mut client, &session_id, row["id"].as_str().expect("an id"));
+    client.drain(TICKET52_QUIET);
+    let compact = client.prompt(&session_id, "/compact");
+    let answered = client.wait_response(compact);
+    assert!(
+        answered.get("result").is_some(),
+        "the compaction is answered: {answered}"
+    );
+    client.rewind_to(&session_id, &alpha);
+    client.ask(&session_id, "next");
+    let after = model
+        .requests()
+        .last()
+        .cloned()
+        .expect("the request of `next`");
+    assert_eq!(
+        stopped_lines(&after, &row),
+        1,
+        "the line once: {:?}",
+        texts(&after)
     );
 }

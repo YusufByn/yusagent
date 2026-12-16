@@ -346,6 +346,11 @@ impl Replay {
                     if is_restore_row(message) {
                         continue;
                     }
+                    // yusAgent (YA-18, ticket 51, §9.7): a next-turn row written ahead of a
+                    // turn's own row starts no wake.
+                    if ya_turns::is_riding_row(message) {
+                        continue;
+                    }
                     if !self.run_open && self.pending_wake.is_none() {
                         self.pending_wake = Some(message.clone());
                     }

@@ -45,7 +45,7 @@ impl AgentSession {
         }
         // yusAgent (YA-10, ticket 31): skills and MCP changes, announced before the rows go.
         self.ya_announce_resources().await;
-        prompt_messages.extend(self.take_next_turn_rows().await);
+        prompt_messages.extend(self.ya_take_next_turn_rows().await);
         let custom_row = session_message_to_loop(&SessionAgentMessage::Custom(message.clone()))
             .ok_or_else(|| anyhow::anyhow!("injected custom message conversion failed"))?;
         // The dispatch-time routing fires for every dispatched turn; injected
@@ -146,7 +146,7 @@ impl AgentSession {
             }
             // yusAgent (YA-10, ticket 31): skills and MCP changes, announced before the rows go.
             self.ya_announce_resources().await;
-            prompt_messages.extend(self.take_next_turn_rows().await);
+            prompt_messages.extend(self.ya_take_next_turn_rows().await);
             prompt_messages.push(user_prompt_message(&normalized, &images));
             // Each batched action contributes its user row after the
             // primary, through the same admission normalization (TS
