@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { BashRun, FileEdit, TurnItem } from "../../src/protocol";
-import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, turnTally, detailText, foldDots, foldText, linesText, program, readRange, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
+import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, turnTally, detailText, foldDots, foldText, linesText, program, readRange, replyShape, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -354,4 +354,37 @@ test("PR D turnTally (Q-D1, Q-D2) : jetons du tour après le bilan, infobulle «
   // Après un Stop, le pont n'envoie plus de trame (contrat d'annulation) : la réponse arrêtée peut manquer.
   assert.equal(turnTally(turn({ state: "cancelled", items, requests: [requests[0]] })), undefined, "tour arrêté, sa dernière réponse sans trame : rien");
   assert.equal(turnTally(turn({ state: "failed", items, requests })), undefined, "tour en échec : rien");
+});
+
+// yusAgent (ticket 55, réponses 4 et 5) : la réponse de l'agent à la fin d'un tour (`replyShape`).
+test("ticket 55 : tour fini sans texte ni fichier : pas d'en-tête si une autre ligne du tour se voit, sinon « No reply. »", () => {
+  const cell = tool({ id: "c" });
+  const compaction = { kind: "compaction", state: "done" } as unknown as TurnItem;
+  const nothing = { files: false, others: false };
+  const visible = { files: false, others: true };
+  assert.deepEqual(replyShape(turn({ state: "done", items: [cell] }), visible), { head: false }, "une étape visible");
+  assert.deepEqual(replyShape(turn({ state: "done", items: [compaction] }), visible), { head: false }, "une compaction (/compact)");
+  assert.deepEqual(replyShape(turn({ state: "done", items: [{ kind: "text", text: "je lis" }, cell] }), visible), { head: false }, "le texte avant la dernière cellule est une étape, pas la réponse");
+  assert.deepEqual(replyShape(turn({ state: "done", items: [cell, { kind: "text", text: "" }] }), visible), { head: false }, "un texte vide n'est pas une réponse");
+  assert.deepEqual(replyShape(turn({ state: "done", items: [] }), nothing), { head: true, end: "empty" }, "rien d'autre : l'en-tête et « No reply. »");
+  assert.deepEqual(replyShape(turn({ state: "done", items: [{ kind: "thought", text: "", started: 0, ms: 5 }] }), nothing), { head: true, end: "empty" }, "une réflexion que la vue ne montre pas");
+  assert.deepEqual(replyShape(turn({ state: "done", items: [cell] }), { files: true, others: true }), { head: true }, "des rangées de fichier : l'en-tête au-dessus");
+});
+
+test("ticket 55 : tour avec texte de réponse, ou en cours : l'en-tête comme avant", () => {
+  const nothing = { files: false, others: false };
+  assert.deepEqual(replyShape(turn({ state: "done", items: [tool({ id: "c" }), { kind: "text", text: "fait" }] }), { files: false, others: true }), { head: true });
+  assert.deepEqual(replyShape(turn({ state: "running", items: [] }), nothing), { head: true }, "en cours : le logo travaille sous le nom");
+  assert.deepEqual(replyShape(turn({ state: "running", items: [tool({ id: "c", status: "running" })] }), { files: false, others: true }), { head: true });
+  assert.deepEqual(replyShape(turn({ state: "cancelled", items: [{ kind: "text", text: "je commence" }] }), nothing), { head: true }, "arrêté avec un texte : « Stopped » reste après le bloc");
+  assert.deepEqual(replyShape(turn({ state: "failed", error: "boom", items: [{ kind: "text", text: "je commence" }] }), nothing), { head: true }, "en échec avec un texte : l'erreur reste après le bloc");
+});
+
+test("ticket 55 : tour arrêté ou en échec sans texte : « Stopped » ou l'erreur sous le nom ; l'échec d'authentification ne change pas", () => {
+  const visible = { files: false, others: true };
+  assert.deepEqual(replyShape(turn({ state: "cancelled", items: [tool({ id: "c" })] }), visible), { head: true, end: "stopped" });
+  assert.deepEqual(replyShape(turn({ state: "cancelled", items: [] }), { files: false, others: false }), { head: true, end: "stopped" });
+  assert.deepEqual(replyShape(turn({ state: "failed", error: "boom", items: [tool({ id: "c" })] }), visible), { head: true, end: "error" });
+  assert.deepEqual(replyShape(turn({ state: "failed", error: "Not logged in", auth: { provider: "anthropic" }, items: [] }), { files: false, others: false }), { head: true }, "ya-auth : son bloc, après, comme avant");
+  assert.deepEqual(replyShape(turn({ state: "failed", items: [tool({ id: "c" })] }), visible), { head: false }, "en échec sans erreur à dire : comme un tour fini");
 });

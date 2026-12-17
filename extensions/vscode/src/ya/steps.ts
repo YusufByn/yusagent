@@ -436,3 +436,16 @@ export function stepLinks(detail: StepDetail, open = false): string[] {
   if (detail.output) links.push(open ? "Hide" : "Output");
   return links;
 }
+
+/**
+ * yusAgent (ticket 55, réponses 4 et 5, `docs/tickets/55-corrections-affichage.md`) : ce que montre la
+ * réponse de l'agent à la fin d'un tour (`AgentReply`). `head` : le logo et le nom ; `end` : la ligne sous le
+ * nom, « Stopped », l'erreur du tour, ou « No reply. ». Mêmes règles en direct et au rejeu, en Simple et en
+ * Details ; `seen` dit ce que la vue montre d'autre du tour (`files` : ses rangées de fichier ; `others` :
+ * une étape, une réflexion, une compaction, une annonce, la ligne de bilan).
+ */
+export type ReplyShape = { head: false } | { head: true; end?: "stopped" | "error" | "empty" };
+
+export function replyShape(_turn: Turn, _seen: { files: boolean; others: boolean }): ReplyShape {
+  return { head: true };
+}
