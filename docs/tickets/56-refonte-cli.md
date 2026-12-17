@@ -461,7 +461,7 @@ Autres choix :
 - Uydu fixe (image 0 de la lune) : visage de travail pendant un tour (« Working », ou « Waiting » quand un accord est demandé) et avant le premier tour (sans mot) ; après le tour, selon la fin de la dernière réponse : « Done », « Failed » (`error`), « Stopped » (`aborted`). Le message du kernel (`working.message`) s'affiche sous le mot.
 - Contexte et cache pré-remplis à la reprise depuis les réponses de l'instantané (report de la PR 1) ; une compaction après la dernière réponse remet le contexte à inconnu.
 - Session : coût du titre (`chrome.cost_usd`), ↑ ↓ et âge lus dans le roster.
-- Serveurs : commandes de fond de l'agent encore en cours qui écoutent un port.
+- Serveurs : commandes de fond de l'agent encore en cours qui écoutent un port. Leur nom suit la règle de titre de l'extension (`steps.ts:67-95`, repris dans `ya_cli/program.rs`) : `cd dossier && python3 -m http.server 8123` donne « http.server :8123 », `uv run uvicorn …` « uvicorn » (correction de Yusuf avant son contrôle, test vu rouge puis vert).
 - Le rendu headless (`render_frame_text`) reste sans panneau : les tests headless existants ne changent pas.
 
 Préfixe, `-p`, RPC et ACP inchangés : `/panel` est une commande `Client` (le parseur des commandes de session ne la retient pas, le RPC ne liste que modèles de prompt et skills, ACP ne lit pas la table).

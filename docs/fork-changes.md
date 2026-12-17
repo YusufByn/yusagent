@@ -2175,6 +2175,7 @@ Plan et corrections de Yusuf : `docs/tickets/56-refonte-cli.md` §11. À partir 
 | Fichier | Nature | Changement | Ticket |
 | --- | --- | --- | --- |
 | `crates/pa-tui/src/ya_cli/panel.rs`, `state.rs`, `uydu.rs`, `uydu_pixels.rs` (généré par `docs/design/cli/uydu_rs.py`), `tests/panel.rs` | nouveau (fork) | Le panneau, ses données, Uydu fixe, la souris, et leurs tests. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/program.rs`, `tests/program.rs` | nouveau (fork) | Nom d'un serveur : la règle de titre d'une commande de l'extension (`extensions/vscode/src/ya/steps.ts:67-95`), reprise en Rust (correction de Yusuf avant son contrôle). | YA-10 (ticket 56) |
 | `crates/pa-tui/src/ya_cli/line.rs`, `top_bar.rs`, `mod.rs`, `tests/mod.rs` | modif. (fichiers du fork) | Disposition des barres à côté du panneau ; part du cache et entrée de la dernière requête ; déclaration des modules. | YA-10 (ticket 56) |
 | `crates/pa-tui/src/session_ui/ya_panel.rs` | nouveau (fork) | `/panel`, application de l'attache, lecture des variables et des ports hors du fil de l'interface. | YA-10 (ticket 56) |
 | `crates/pa-cli/src/ya_client_settings.rs` | nouveau (fork) | Drapeaux globaux du fork dans `settings.json` (`yaPanel`), avec tests. | YA-10 (ticket 56) |
