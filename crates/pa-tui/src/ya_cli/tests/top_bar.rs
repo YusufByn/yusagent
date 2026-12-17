@@ -108,3 +108,24 @@ fn a_bare_session_shows_its_folder() {
     let bar = text(&render(&state, &theme, 60));
     assert_eq!(bar.trim(), "plain");
 }
+
+/// A session named after its folder does not show the name twice (control of PR 1, point 3).
+#[test]
+fn a_name_equal_to_the_folder_is_not_repeated() {
+    let dir = repo("ref: refs/heads/main\n");
+    let theme = Theme::builtin("yusagent-dark", ColorMode::TrueColor);
+    let state = ChromeState {
+        chat_name: "api".to_string(),
+        ..state(&dir.path().join("api"))
+    };
+    let bar = text(&render(&state, &theme, 80));
+    assert!(bar.starts_with(" api  main  "), "{bar:?}");
+    assert_eq!(bar.matches("api").count(), 1, "{bar:?}");
+    // Another name still shows.
+    let state = ChromeState {
+        chat_name: "api v2".to_string(),
+        ..state
+    };
+    let bar = text(&render(&state, &theme, 80));
+    assert!(bar.starts_with(" api  main  api v2"), "{bar:?}");
+}
