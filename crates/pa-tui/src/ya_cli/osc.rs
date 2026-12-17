@@ -25,7 +25,7 @@ impl ReplyFilter {
     }
 
     /// One terminal write's events, without the background answers.
-    pub(crate) fn strip(&mut self, events: Vec<Event>) -> Vec<Event> {
+    pub(crate) fn strip(&mut self, events: &[Event]) -> Vec<Event> {
         let mut out = Vec::with_capacity(events.len());
         let mut index = 0;
         while index < events.len() {

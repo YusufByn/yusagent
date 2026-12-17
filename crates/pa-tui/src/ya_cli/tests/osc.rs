@@ -58,9 +58,9 @@ const DARK_ST: &str = "\u{1b}]11;rgb:1818/1818/1B1B\u{1b}\\";
 #[test]
 fn an_answer_in_one_write_is_removed_and_read() {
     let mut filter = ReplyFilter::new(sink);
-    assert_eq!(filter.strip(parsed(LIGHT_BEL)), Vec::<Event>::new());
+    assert_eq!(filter.strip(&parsed(LIGHT_BEL)), Vec::<Event>::new());
     assert_eq!(seen(), vec![Background::Light]);
-    assert_eq!(filter.strip(parsed(DARK_ST)), Vec::<Event>::new());
+    assert_eq!(filter.strip(&parsed(DARK_ST)), Vec::<Event>::new());
     assert_eq!(seen(), vec![Background::Dark]);
 }
 
@@ -68,7 +68,7 @@ fn an_answer_in_one_write_is_removed_and_read() {
 fn typing_around_an_answer_is_kept() {
     let mut filter = ReplyFilter::new(sink);
     let write = format!("ab{LIGHT_BEL}c");
-    assert_eq!(filter.strip(parsed(&write)), parsed("abc"));
+    assert_eq!(filter.strip(&parsed(&write)), parsed("abc"));
     assert_eq!(seen(), vec![Background::Light]);
 }
 
@@ -76,7 +76,7 @@ fn typing_around_an_answer_is_kept() {
 fn a_typed_alt_bracket_is_kept() {
     let mut filter = ReplyFilter::new(sink);
     for typed in ["\u{1b}]", "\u{1b}]1", "\u{1b}]12;x", "\u{1b}]abc"] {
-        assert_eq!(filter.strip(parsed(typed)), parsed(typed), "{typed:?}");
+        assert_eq!(filter.strip(&parsed(typed)), parsed(typed), "{typed:?}");
     }
     assert_eq!(seen(), Vec::new());
 }
@@ -86,10 +86,10 @@ fn a_typed_alt_bracket_is_kept() {
 fn an_answer_split_across_writes_is_removed() {
     let mut filter = ReplyFilter::new(sink);
     assert_eq!(
-        filter.strip(parsed("\u{1b}]11;rgb:ff")),
+        filter.strip(&parsed("\u{1b}]11;rgb:ff")),
         Vec::<Event>::new()
     );
-    assert_eq!(filter.strip(parsed("ff/ffff/ffff\u{7}x")), parsed("x"));
+    assert_eq!(filter.strip(&parsed("ff/ffff/ffff\u{7}x")), parsed("x"));
     assert_eq!(seen(), vec![Background::Light]);
 }
 
@@ -98,10 +98,10 @@ fn an_answer_split_across_writes_is_removed() {
 fn an_unfinished_answer_gives_the_input_back() {
     let mut filter = ReplyFilter::new(sink);
     assert_eq!(
-        filter.strip(parsed("\u{1b}]11;rgb:ff")),
+        filter.strip(&parsed("\u{1b}]11;rgb:ff")),
         Vec::<Event>::new()
     );
-    assert_eq!(filter.strip(parsed("hello world")), parsed("hello world"));
+    assert_eq!(filter.strip(&parsed("hello world")), parsed("hello world"));
     assert_eq!(seen(), Vec::new());
 }
 
@@ -123,7 +123,7 @@ fn a_late_answer_never_reaches_the_input() {
     let mut filter = ReplyFilter::new(sink);
     let mut guard = SequenceGuard::default();
     let mut outputs = Vec::new();
-    for event in filter.strip(parsed(LIGHT_BEL)) {
+    for event in filter.strip(&parsed(LIGHT_BEL)) {
         outputs.extend(guard.feed(event, now));
     }
     outputs.extend(guard.flush_expired(now + HOLD * 2));
@@ -132,7 +132,7 @@ fn a_late_answer_never_reaches_the_input() {
     let mut filter = ReplyFilter::new(sink);
     let mut guard = SequenceGuard::default();
     let mut outputs = Vec::new();
-    for event in filter.strip(vec![key(KeyCode::Esc, KeyModifiers::NONE)]) {
+    for event in filter.strip(&[key(KeyCode::Esc, KeyModifiers::NONE)]) {
         outputs.extend(guard.feed(event, now));
     }
     let tail: Vec<Event> = LIGHT_BEL
@@ -146,7 +146,7 @@ fn a_late_answer_never_reaches_the_input() {
             }
         })
         .collect();
-    for event in filter.strip(tail) {
+    for event in filter.strip(&tail) {
         outputs.extend(guard.feed(event, now));
     }
     outputs.extend(guard.flush_expired(now + HOLD * 2));

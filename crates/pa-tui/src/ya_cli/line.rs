@@ -78,7 +78,7 @@ pub(crate) fn render(chrome: &ChromeState, usage: &Usage, theme: &Theme, width: 
     let right = measures
         .choices()
         .into_iter()
-        .find(|right| right.is_empty() || left_width + MIN_GAP + line_width(right) + 1 <= width)
+        .find(|right| right.is_empty() || left_width + MIN_GAP + line_width(right) < width)
         .unwrap_or_default();
     if left_width >= width {
         return crate::width::truncate_line(&left, width, "\u{2026}");

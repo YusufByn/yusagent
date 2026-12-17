@@ -185,7 +185,7 @@ where
                     // A` folds to `Esc` + `[` + SHIFT-ed letter, and the guard would hold the
                     // wrapper's `Esc` head and reassemble the inner `ESC [ A` as plain Up, losing
                     // the option identity.
-                    let events = merge_legacy_meta_escapes(replies.strip(events));
+                    let events = merge_legacy_meta_escapes(replies.strip(&events));
                     let mut outputs = Vec::new();
                     for event in events {
                         outputs.extend(guard.feed(event, Instant::now()));
