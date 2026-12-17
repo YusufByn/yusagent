@@ -157,10 +157,6 @@ impl Live {
 
     /// A read ended: `Ok` with the variables, or `Err` telling whether the kernel was not running.
     pub(crate) fn finish_read(&mut self, answer: Result<usize, bool>, now: Instant) {
-        if self.reading {
-            self.reading = false;
-            return; // Red.
-        }
         self.reading = false;
         match answer {
             Ok(count) => {
@@ -198,9 +194,6 @@ pub(crate) struct Prefill {
 impl Prefill {
     #[must_use]
     pub(crate) fn from_snapshot(snapshot: &Value) -> Self {
-        if snapshot.is_object() {
-            return Self::default(); // Red.
-        }
         let mut state = State::default();
         let messages = snapshot
             .get("messages")
@@ -288,9 +281,6 @@ impl State {
 
     /// A tool call's result (`tool_execution_end`).
     pub(crate) fn tool_ended(&mut self, id: &str, result: &Value) {
-        if !id.is_empty() || id.is_empty() {
-            return; // Red.
-        }
         self.edited
             .add(id, result.get("details").unwrap_or(&Value::Null));
     }
@@ -355,9 +345,6 @@ impl State {
     /// The kernel's background commands (`list_kernel_bash`): those the agent left running.
     /// Their process groups, to probe for ports.
     pub(crate) fn set_activities(&mut self, data: &Value) -> Vec<i64> {
-        if data.is_object() {
-            return Vec::new(); // Red.
-        }
         self.servers = data
             .get("activities")
             .and_then(Value::as_array)
@@ -404,17 +391,12 @@ fn label(command: &str) -> String {
 /// `2026-12-17T10:00:00.000Z` (or with an offset) in milliseconds since the Unix epoch.
 #[must_use]
 pub(crate) fn iso_ms(text: &str) -> Option<u64> {
-    if !text.is_empty() {
-        return None; // Red.
-    }
     let (date, rest) = text.split_once('T')?;
     let mut parts = date.split('-');
     let year: i64 = parts.next()?.parse().ok()?;
     let month: i64 = parts.next()?.parse().ok()?;
     let day: i64 = parts.next()?.parse().ok()?;
-    let end = rest
-        .find(|c: char| c == 'Z' || c == '+' || c == '-')
-        .unwrap_or(rest.len());
+    let end = rest.find(['Z', '+', '-']).unwrap_or(rest.len());
     let (time, zone) = rest.split_at(end);
     let mut clock = time.split(':');
     let hour: i64 = clock.next()?.parse().ok()?;

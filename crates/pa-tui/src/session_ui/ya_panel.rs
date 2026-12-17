@@ -5,7 +5,8 @@
 //! - The attach's snapshot, read at the attach (context, cache, « Edited »), lands in the view at
 //!   its rebuild.
 //! - The variables of the kernel (`ya_permissions` action `kernel_variables`, the extension's list)
-//!   after each tool call and at the attach. A resumed session whose kernel is still starting
+//!   after each tool call and at the attach, on a daemon that serves the kernel's background
+//!   commands. A resumed session whose kernel is still starting
 //!   reads again at each poll (2 s) for at most 60 s (ticket 55).
 //! - The servers: at each poll of the background commands, one `lsof` under the guard
 //!   (`pa_types::platform::ya_guard::ports`), never two at a time, given up after 1.5 s.
@@ -27,10 +28,6 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 impl SessionUi {
     /// `/panel [show|hide]`.
     pub(super) fn ya_panel_command(&mut self, args: &str, view: &mut AgentView) {
-        if !args.is_empty() || args.is_empty() {
-            view.editor.set_text("");
-            return; // Red.
-        }
         view.editor.set_text("");
         let shown = match args.trim() {
             "" => !view.ya_cli.panel.shown,
@@ -85,7 +82,6 @@ impl SessionUi {
             (probe, guard.read_again, guard.generation)
         };
         if probe {
-            let live = live.clone();
             tokio::spawn(async move {
                 let ports = pa_types::platform::ya_guard::ports::listening_ports(&groups).await;
                 let mut live = lock(&live);
@@ -102,8 +98,13 @@ impl SessionUi {
         std::mem::take(&mut lock(&view.ya_cli.live).changed)
     }
 
-    /// Reads the kernel's variables off the UI thread; a read already running owes another.
+    /// Reads the kernel's variables off the UI thread; a read already running owes another. Only
+    /// on a daemon that serves the kernel's background commands (the poll's gate): another one
+    /// (the lifecycle checks' fixtures) has no kernel to ask.
     fn ya_read_variables(&self, view: &AgentView) {
+        if !self.kernel_bash_supported() {
+            return;
+        }
         let live = view.ya_cli.live.clone();
         let generation = {
             let mut guard = lock(&live);

@@ -12,9 +12,6 @@ use serde_json::{json, Value};
 /// With `set`, writes it and gives it back once written (`None`: not written); without, the value
 /// the global settings hold (`None`: unset, or not a boolean).
 pub(crate) fn flag(cwd: &Path, agent_dir: &Path, key: &str, set: Option<bool>) -> Option<bool> {
-    if !key.is_empty() {
-        return None; // Red.
-    }
     if let Some(value) = set {
         return write(cwd, agent_dir, key, value).then_some(value);
     }

@@ -98,11 +98,6 @@ pub(crate) fn too_narrow(view: &AgentView) -> bool {
 
 /// The terminal's frame: the conversation's, with the panel on its right when it is drawn.
 pub(crate) fn frame(view: &mut AgentView, width: usize, height: usize) -> Vec<Line> {
-    if width > 0 {
-        // Red: no panel yet.
-        view.ya_cli.panel.drawn_at = None;
-        return view.render_frame(width, height);
-    }
     let left = conversation_width(view, width);
     view.ya_cli.panel.drawn_at = left;
     view.ya_cli.panel.terminal = width;
@@ -138,9 +133,6 @@ pub(crate) fn mouse(
     col: usize,
     dirty: &mut bool,
 ) -> Option<usize> {
-    if col < usize::MAX {
-        return Some(col); // Red.
-    }
     let panel = &mut view.ya_cli.panel;
     let Some(edge) = panel.drawn_at else {
         panel.pressed = false;
