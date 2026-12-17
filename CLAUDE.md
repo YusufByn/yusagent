@@ -19,6 +19,7 @@ Hard fork de Prime Agent (MIT), transformé en harness d'agent de code cache-fir
 5. **Variantes** : toute variante à comparer (bash natif, `rlm`, masquage, effort) est un réglage dans la même branche, jamais une branche séparée.
 6. **Modèles réels** : aucun appel à un vrai modèle sans demande explicite de Yusuf. Les tests et la CI utilisent le provider factice ou des requêtes interceptées. Aucun jeton « OAuth abonnement pour provider » en CI.
 7. **Login par abonnement Claude** hérité d'upstream : ne pas y toucher, Yusuf le retire à la main.
+   - Exception (17/12/2026, décision de Yusuf) : lire les en-têtes de quota des réponses déjà reçues est permis. Le code de login et les identifiants restent intouchés.
 8. **Builds** : pas de build natif lourd en local (binaires, Rust) ; ils se font en CI. Pas de nouvelle dépendance lourde dans le cœur.
 9. **Secrets** : jamais dans les logs, les commits, les rapports ni les fixtures.
 10. **Mesures** : aucun chiffre inventé. Chaque mesure est produite par une commande reproductible, notée dans le rapport. Une estimation est marquée comme telle.
