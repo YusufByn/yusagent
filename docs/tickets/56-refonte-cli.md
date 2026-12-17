@@ -444,6 +444,27 @@ Touches, préfixe, `-p`, RPC et ACP inchangés. Lignes upstream recomptées dans
   - contexte et cache pré-remplis après une reprise : PR 2 ;
   - glyphes ou ASCII, accueil et rappel des touches : PR 4 ;
   - onboarding en thème clair : PR 4.
+- **CI de `main` après le merge** (`58a51029c`) : run `ci` 50132767586 en succès ; build macOS 50132773174 (lancé à la main, `gh workflow run ya-build-macos-arm64.yml --ref main`) vert à la tentative 1.
+
+## 11. PR 2 : le panneau (plan accepté le 17/12/2026)
+
+Plan accepté avec six corrections de Yusuf, toutes suivies :
+
+1. **Souris.** Seuls un appui commencé dans le panneau (son glisser et son relâché compris) et le survol du panneau restent au panneau. Un glisser commencé dans la conversation continue au-dessus du panneau, colonne ramenée au bord de la conversation, et se termine normalement (copie, remise à zéro de `left_mouse_dragged` et `pressed_click` dans `keys.rs`). La molette fait défiler la conversation. Test rouge : `crates/pa-cli/tests/ya_panel_mouse_pty_e2e.rs` (appui à gauche, glisser, relâché sur le panneau, texte copié par OSC 52).
+2. **Barres avec le panneau** (maquette `Main`) : chemin en haut à droite (le premier à disparaître) ; sous la saisie, modèle · effort à gauche, « auto · no sandbox » à droite, sans contexte, cache ni coût. Panneau caché ou moins de 120 colonnes : disposition de la PR 1. Rappel « /panel  hide » en bas du panneau.
+3. **« Edited » à la reprise.** Tout l'historique chargé (`historyBeforeEntryId` absent) : tout est compté. Sinon, rien n'est pré-rempli, le compte part de la reprise sous « Edited since resume ».
+4. **Variables après une reprise.** Si le kernel n'est pas encore lancé (« Kernel is not running »), nouvelle lecture à chaque interrogation des commandes de fond (2 s), pendant 60 s au plus, seulement pour une session reprise. Le compte est celui de la liste de l'extension (`kernel_variables`).
+5. **`lsof`** passe par `pa_types::platform::ya_guard::ports` (code déplacé du pont ACP), 1,5 s au plus, jamais deux à la fois (drapeau du TUI).
+6. **`/panel` sous 120 colonnes** : le choix est gardé, note « The panel shows from 120 columns. ».
+
+Autres choix :
+- Uydu fixe (image 0 de la lune) : visage de travail pendant un tour (« Working », ou « Waiting » quand un accord est demandé) et avant le premier tour (sans mot) ; après le tour, selon la fin de la dernière réponse : « Done », « Failed » (`error`), « Stopped » (`aborted`). Le message du kernel (`working.message`) s'affiche sous le mot.
+- Contexte et cache pré-remplis à la reprise depuis les réponses de l'instantané (report de la PR 1) ; une compaction après la dernière réponse remet le contexte à inconnu.
+- Session : coût du titre (`chrome.cost_usd`), ↑ ↓ et âge lus dans le roster.
+- Serveurs : commandes de fond de l'agent encore en cours qui écoutent un port.
+- Le rendu headless (`render_frame_text`) reste sans panneau : les tests headless existants ne changent pas.
+
+Préfixe, `-p`, RPC et ACP inchangés : `/panel` est une commande `Client` (le parseur des commandes de session ne la retient pas, le RPC ne liste que modèles de prompt et skills, ACP ne lit pas la table).
 
 ## Annexe A. Constats secondaires
 
