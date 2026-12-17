@@ -111,6 +111,8 @@ enum Input {
         acp: String,
         open: bool,
     },
+    /// Ticket 55 (control): the client loaded this ACP session (`session/load`), a resume.
+    Resumed(String),
     /// The panel stopped a command of this session.
     Killed(Session),
 }
@@ -234,26 +236,27 @@ fn call_id(event: &Value) -> Option<String> {
         .map(ToString::to_string)
 }
 
-/// The client's notifications: `_yus/kernel/watch`.
+/// The client's frames: `_yus/kernel/watch`, and `session/load` (ticket 55, control).
 pub(crate) fn notified(incoming: &jsonrpc::Incoming) {
+    if let Some(input) = input_of_frame(incoming) {
+        if let Some(shared) = current() {
+            let _ = shared.input.send(input);
+        }
+    }
+}
+
+/// What a client frame asks of the watcher.
+fn input_of_frame(incoming: &jsonrpc::Incoming) -> Option<Input> {
     let jsonrpc::Incoming::Notification { method, params } = incoming else {
-        return;
+        return None;
     };
     if method != WATCH {
-        return;
+        return None;
     }
-    let (Some(acp), Some(open)) = (
-        params.get("sessionId").and_then(Value::as_str),
-        params.get("open").and_then(Value::as_bool),
-    ) else {
-        return;
-    };
-    if let Some(shared) = current() {
-        let _ = shared.input.send(Input::Watch {
-            acp: acp.to_string(),
-            open,
-        });
-    }
+    Some(Input::Watch {
+        acp: params.get("sessionId").and_then(Value::as_str)?.to_string(),
+        open: params.get("open").and_then(Value::as_bool)?,
+    })
 }
 
 /// The watcher's state, on its own task.
@@ -294,12 +297,23 @@ struct Wanted {
 #[derive(Default)]
 struct Retry {
     until: Option<Instant>,
+    /// Ticket 55 (control): the ACP session the client loaded (`session/load`), the one a refusal
+    /// arms the retry for. A new conversation has no variable before its first cell, whose end
+    /// reads them.
+    resumed: Option<String>,
 }
 
 impl Retry {
-    /// A refusal: the window opens, if it is not open already (a refusal does not stretch it).
-    fn arm(&mut self, now: Instant) {
+    /// A refusal for `acp`: the window opens, if it is not open already (a refusal does not
+    /// stretch it).
+    fn arm(&mut self, acp: &str, now: Instant) {
+        let _ = acp;
         self.until.get_or_insert(now + RETRY_WINDOW);
+    }
+
+    /// The client loaded `acp`.
+    fn resume(&mut self, acp: String) {
+        self.resumed = Some(acp);
     }
 
     /// A read that succeeded, or the view closed.
@@ -380,7 +394,7 @@ impl Watcher {
                         wanted.variables = true;
                     } else {
                         // Ticket 55: not installed yet; looked up again on the retry's timer.
-                        self.retry.arm(Instant::now());
+                        self.retry.arm(&acp, Instant::now());
                     }
                     self.open = Some(acp);
                 } else if self.open.as_deref() == Some(acp.as_str()) {
@@ -388,6 +402,7 @@ impl Watcher {
                     self.retry.stop();
                 }
             }
+            Input::Resumed(acp) => self.retry.resume(acp),
             Input::Killed(session) => {
                 self.follow(session);
                 self.after_kill = Some(Instant::now() + AFTER_KILL_WINDOW);
@@ -552,7 +567,7 @@ impl Watcher {
                 // running yet (a resume restores first): read again while the view shows it
                 // (ticket 55).
                 if error.contains(NOT_RUNNING) && self.visible() {
-                    self.retry.arm(Instant::now());
+                    self.retry.arm(&session.acp, Instant::now());
                 }
                 return;
             }
@@ -883,10 +898,11 @@ mod tests {
     fn a_refused_variables_read_is_retried_for_a_minute() {
         let start = Instant::now();
         let mut retry = Retry::default();
+        retry.resume("acp-1".to_string());
         assert_eq!(retry.delay(start), None, "nothing refused: no retry");
-        retry.arm(start);
+        retry.arm("acp-1", start);
         assert_eq!(retry.delay(start), Some(RETRY_EVERY));
-        retry.arm(start + Duration::from_secs(30));
+        retry.arm("acp-1", start + Duration::from_secs(30));
         assert_eq!(
             retry.delay(start + Duration::from_secs(59)),
             Some(RETRY_EVERY),
@@ -898,9 +914,58 @@ mod tests {
             "a later refusal does not stretch the window"
         );
         assert_eq!(retry.until, None, "the window closed");
-        retry.arm(start);
+        retry.arm("acp-1", start);
         retry.stop();
         assert_eq!(retry.delay(start), None, "a success stops it");
+    }
+
+    /// Ticket 55 (control): only the session the client loaded is read again. A new conversation's
+    /// refused read (view visible, no cell yet), or a `watch` for it before it is installed, arms
+    /// nothing.
+    #[test]
+    fn only_a_loaded_session_is_read_again() {
+        let start = Instant::now();
+        let mut retry = Retry::default();
+        retry.arm("acp-new", start);
+        assert_eq!(retry.delay(start), None, "a new conversation: no retry");
+        retry.resume("acp-loaded".to_string());
+        retry.arm("acp-new", start);
+        assert_eq!(retry.delay(start), None, "not the session loaded: no retry");
+        retry.arm("acp-loaded", start);
+        assert_eq!(
+            retry.delay(start),
+            Some(RETRY_EVERY),
+            "the session loaded: read again"
+        );
+    }
+
+    /// Ticket 55 (control): the client frames the watcher hears; `session/load` marks a resume,
+    /// `session/new` nothing.
+    #[test]
+    fn the_client_frames_that_reach_the_watcher() {
+        let watch = jsonrpc::Incoming::Notification {
+            method: WATCH.to_string(),
+            params: json!({ "sessionId": "acp-1", "open": true }),
+        };
+        assert!(matches!(
+            input_of_frame(&watch),
+            Some(Input::Watch { ref acp, open: true }) if acp == "acp-1"
+        ));
+        let load = jsonrpc::Incoming::Request {
+            id: json!(1),
+            method: "session/load".to_string(),
+            params: json!({ "sessionId": "acp-1", "mcpServers": [] }),
+        };
+        assert!(matches!(
+            input_of_frame(&load),
+            Some(Input::Resumed(ref acp)) if acp == "acp-1"
+        ));
+        let new = jsonrpc::Incoming::Request {
+            id: json!(2),
+            method: "session/new".to_string(),
+            params: json!({ "mcpServers": [] }),
+        };
+        assert!(input_of_frame(&new).is_none());
     }
 
     #[test]
