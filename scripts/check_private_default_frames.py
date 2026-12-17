@@ -70,7 +70,7 @@ def prepare(root, scenario):
         'enabledModels': ['prime-inference/' + value for value in scope],
         'prewarmPythonKernel': False, 'onboardingCompleted': True,
         'onboardingShown': True, 'telemetry': {'noticeShown': True},
-        'autoRefine': {'enabled': False}}))
+        'autoRefine': {'enabled': False}, 'yaPanel': False}))  # yusAgent (YA-10, ticket 56).
     (agent / 'models.json').write_text(json.dumps({'providers': {'prime-inference': {
         'api': 'openai-completions', 'baseUrl': 'https://api.pinference.ai/api/v1',
         'models': [{'id': PUBLIC, 'name': 'Public startup A',
