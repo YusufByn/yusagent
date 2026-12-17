@@ -110,11 +110,12 @@ pub(crate) fn wants_query(theme_setting: &str, headless: bool) -> bool {
 }
 
 /// The startup query: once per process, after the input reader started and before the first
-/// frame. The view's theme turns light when the answer says so.
+/// frame of the first surface (the chat, or the agents view opened first). The surface's theme
+/// turns light when the answer says so.
 pub(crate) async fn detect_at_startup(
     theme_setting: &str,
     headless: bool,
-    view: &mut crate::view::AgentView,
+    theme: &mut crate::theme::Theme,
 ) {
     use std::io::IsTerminal;
     if !wants_query(theme_setting, headless)
@@ -132,7 +133,7 @@ pub(crate) async fn detect_at_startup(
     }
     CLOSED.store(true, Ordering::SeqCst);
     if answer() == Some(Background::Light) {
-        view.theme = crate::app::load_theme(LIGHT);
+        *theme = crate::app::load_theme(LIGHT);
     }
 }
 
