@@ -17,6 +17,12 @@ Lignes de `main` à `f1b6bb737`.
 - un kernel du build A importe le code des skills du build B, sans erreur ;
 - si le dossier du build visé par le `.pth` est supprimé alors que le build courant est encore enregistré : les skills échouent à chaque démarrage de kernel, sans resynchronisation.
 
+## Ajout du 17/12/2026 : skills cités comme variables restaurées
+
+- Vu au contrôle de la PR #117 (ticket 51, §12, point 1) : après une reprise, `[python-state-restored]` cite `agent_message`, `agent_observe`, `goal` et `rlm_heartbeat` parmi les noms restaurés.
+- **Hypothèse, cause à confirmer** : la sauvegarde du kernel prend pour des variables les skills sans fonction `run`, importés dans l'espace de noms.
+- **Effet possible** : le modèle lit des skills comme des variables de la session précédente. À traiter avec ce ticket, ou à part selon la cause.
+
 ## Piste
 
 À l'installation d'un skill, retirer de l'enregistrement les entrées du même `import_name` à un autre chemin. Le build suivant qui ne serait plus couvert réinstallerait alors ses skills.

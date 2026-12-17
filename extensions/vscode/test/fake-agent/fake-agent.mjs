@@ -367,6 +367,19 @@ async function onPrompt(id, text) {
       update({ sessionUpdate: "tool_call_update", toolCallId: "call-1", status: "completed" });
       chunk("fait");
       return finish(id);
+    // Ticket 55 (réponses 4 et 5) : un tour fini sans texte de réponse, avec une cellule ou sans rien ; un tour
+    // qui a répondu puis attend « Stop ».
+    case "cellule sans réponse":
+      update({ sessionUpdate: "tool_call", toolCallId: "call-n", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code: "print(1)" } });
+      update({ sessionUpdate: "tool_call_update", toolCallId: "call-n", status: "completed" });
+      return finish(id);
+    case "sans réponse":
+      return finish(id);
+    case "répond puis attend": {
+      chunk("Je réponds");
+      await new Promise((resolve) => (cancelled = resolve));
+      return respond(id, { stopReason: "cancelled" });
+    }
     // Ticket 48 (PR B) : une cellule `bash('pytest -q')` qui tourne jusqu'à « Stop » : bloc d'état Working.
     case "travaille": {
       update({ sessionUpdate: "tool_call", toolCallId: "call-w", title: "Python cell", kind: "execute", status: "in_progress", rawInput: { code: "await bash('pytest -q')" } });

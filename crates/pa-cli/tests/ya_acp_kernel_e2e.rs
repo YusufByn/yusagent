@@ -173,6 +173,18 @@ fn variable<'a>(rows: &'a [Value], name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("a variable {name} in {rows:?}"))
 }
 
+/// The conversation's id, from its file's header (as `ya_acp_rewind_e2e.rs`).
+fn file_id(file: &Path) -> String {
+    let text =
+        std::fs::read_to_string(file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+    let header: Value =
+        serde_json::from_str(text.lines().next().expect("a header line")).expect("a JSON header");
+    header["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a session id in {header}"))
+        .to_string()
+}
+
 fn wait_file(path: &Path) {
     let deadline = Instant::now() + TIMEOUT;
     while !path.exists() {
@@ -699,6 +711,22 @@ impl Client {
             .as_str()
             .unwrap_or_else(|| panic!("saved.path: {new}"));
         (id, PathBuf::from(path))
+    }
+
+    /// `initialize` then `session/load` of the conversation in `file` (a process started with
+    /// `--resume`), as the extension resumes (`session.ts`): the session id, the file's.
+    fn load_session(&mut self, file: &Path) -> String {
+        self.initialize();
+        let id = file_id(file);
+        let loaded = self.call(
+            "session/load",
+            &json!({ "sessionId": id.as_str(), "mcpServers": [] }),
+        );
+        assert!(
+            loaded.get("result").is_some(),
+            "the conversation loads: {loaded}"
+        );
+        id
     }
 
     fn prompt(&mut self, session_id: &str, text: &str) -> u64 {
@@ -1974,6 +2002,31 @@ fn the_restore_notice_rides_the_first_prompt_once_the_kernel_is_ready() {
         Some(format!("custom:{RESTORED_TYPE}").as_str()),
         "the restore notice is written just before the prompt: {shown:?}"
     );
+}
+
+/// Ticket 55 (answer 1). A resume of a session with a kernel snapshot, the view shown once, at once,
+/// while the kernel starts (restore, bootstrap), and no prompt: the restored variable reaches the
+/// client. Today the one read the view makes is refused (`Kernel is not running`) and nothing reads
+/// the variables again before a cell ends. Since the control of ticket 55, only a loaded session
+/// (`session/load`) is read again: the resume goes as the extension's.
+#[test]
+fn a_view_shown_while_the_kernel_starts_lists_the_restored_variables() {
+    let model = ModelServer::start_with(ticket51_rows_reply);
+    let mut client = Client::spawn_model(&model);
+    let (session_id, file) = client.open_session();
+    client.ask(&session_id, "keep");
+    client.close();
+    shutdown_daemon(&client.socket);
+    wait_file(&snapshot_of(&file));
+    let mut resumed = client.again(&["--resume", file.to_str().expect("a UTF-8 path")]);
+    let resumed_id = resumed.load_session(&file);
+    let before = model.requests().len();
+    let from = resumed.seen.len();
+    resumed.watch(&resumed_id, true);
+    resumed.wait_within(from, KERNEL_WAIT, "the restored variable", |frame| {
+        variables(frame).is_some_and(|rows| rows.iter().any(|row| row["name"] == "ya51_kept"))
+    });
+    assert_eq!(model.requests().len(), before, "no prompt was sent");
 }
 
 /// T-A5 (answer 5). A command stopped while idle: its line rides the next prompt, BRAVO. After a

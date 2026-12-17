@@ -29,6 +29,14 @@
 //! notice and the agent's end (the commands). A list read while the kernel is not running empties
 //! the commands and keeps the variables, as Unharnessed.
 //!
+//! Ticket 55 (answer 1, `docs/tickets/55-corrections-affichage.md`): a resume starts the kernel at
+//! once, and the worker answers `Kernel is not running` until it has restored and bootstrapped. A
+//! variables read refused so while the view is visible is made again every 2 s, for 60 s at most,
+//! until one succeeds (an empty list too) or the view closes. A `watch` for a session not installed
+//! yet looks it up again on the same timer. Since the control, only for the session the client
+//! loaded (`session/load`, a resume): a new conversation has no variable before its first cell,
+//! whose end reads them.
+//!
 //! Nothing here reaches the model, the session file or a log: ids and counts at most.
 //! Listed in `docs/fork-changes.md`.
 
@@ -63,6 +71,11 @@ const PROBE_EVERY: Duration = Duration::from_secs(2);
 const PROBE_WINDOW: Duration = Duration::from_mins(1);
 /// While a command runs and the view is visible (answer 3).
 const HEARTBEAT: Duration = Duration::from_secs(5);
+/// Ticket 55 (answer 1): a variables read the kernel refused (not running yet) is made again this
+/// often, while the view is visible...
+const RETRY_EVERY: Duration = Duration::from_secs(2);
+/// ...for at most this long after the first refusal.
+const RETRY_WINDOW: Duration = Duration::from_mins(1);
 /// After the panel stopped a command, until the list shows it finished.
 const AFTER_KILL_EVERY: Duration = Duration::from_millis(300);
 const AFTER_KILL_WINDOW: Duration = Duration::from_secs(5);
@@ -100,6 +113,8 @@ enum Input {
         acp: String,
         open: bool,
     },
+    /// Ticket 55 (control): the client loaded this ACP session (`session/load`), a resume.
+    Resumed(String),
     /// The panel stopped a command of this session.
     Killed(Session),
 }
@@ -155,6 +170,8 @@ impl Watch {
             without_port: HashSet::new(),
             running: false,
             after_kill: None,
+            retry: Retry::default(),
+            due: Wanted::default(),
         };
         tokio::spawn(watcher.run(inputs));
         Self {
@@ -221,25 +238,30 @@ fn call_id(event: &Value) -> Option<String> {
         .map(ToString::to_string)
 }
 
-/// The client's notifications: `_yus/kernel/watch`.
+/// The client's frames: `_yus/kernel/watch`, and `session/load` (ticket 55, control).
 pub(crate) fn notified(incoming: &jsonrpc::Incoming) {
-    let jsonrpc::Incoming::Notification { method, params } = incoming else {
-        return;
-    };
-    if method != WATCH {
-        return;
+    if let Some(input) = input_of_frame(incoming) {
+        if let Some(shared) = current() {
+            let _ = shared.input.send(input);
+        }
     }
-    let (Some(acp), Some(open)) = (
-        params.get("sessionId").and_then(Value::as_str),
-        params.get("open").and_then(Value::as_bool),
-    ) else {
-        return;
-    };
-    if let Some(shared) = current() {
-        let _ = shared.input.send(Input::Watch {
-            acp: acp.to_string(),
-            open,
-        });
+}
+
+/// What a client frame asks of the watcher.
+fn input_of_frame(incoming: &jsonrpc::Incoming) -> Option<Input> {
+    match incoming {
+        jsonrpc::Incoming::Notification { method, params } if method == WATCH => {
+            Some(Input::Watch {
+                acp: params.get("sessionId").and_then(Value::as_str)?.to_string(),
+                open: params.get("open").and_then(Value::as_bool)?,
+            })
+        }
+        // Read before the bridge installs the session (`daemon.rs`, `handle_incoming`), so before
+        // any `watch` for it. A refused load marks an id no session gets.
+        jsonrpc::Incoming::Request { method, params, .. } if method == "session/load" => Some(
+            Input::Resumed(super::super::ya_history::requested_id(params)),
+        ),
+        _ => None,
     }
 }
 
@@ -264,13 +286,57 @@ struct Watcher {
     running: bool,
     /// Until when the list is read again after the panel stopped a command.
     after_kill: Option<Instant>,
+    /// Ticket 55 (answer 1): the variables read again while the kernel starts.
+    retry: Retry,
+    /// What the next timer reads.
+    due: Wanted,
 }
 
 /// What a burst asks for.
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct Wanted {
     commands: bool,
     variables: bool,
+}
+
+/// Ticket 55 (answer 1): until when a refused variables read is made again.
+#[derive(Default)]
+struct Retry {
+    until: Option<Instant>,
+    /// Ticket 55 (control): the ACP session the client loaded (`session/load`), the one a refusal
+    /// arms the retry for. A new conversation has no variable before its first cell, whose end
+    /// reads them.
+    resumed: Option<String>,
+}
+
+impl Retry {
+    /// A refusal for `acp`: the window opens, if it is not open already (a refusal does not
+    /// stretch it). Only for the session the client loaded.
+    fn arm(&mut self, acp: &str, now: Instant) {
+        if self.resumed.as_deref() == Some(acp) {
+            self.until.get_or_insert(now + RETRY_WINDOW);
+        }
+    }
+
+    /// The client loaded `acp`.
+    fn resume(&mut self, acp: String) {
+        self.resumed = Some(acp);
+    }
+
+    /// A read that succeeded, or the view closed.
+    fn stop(&mut self) {
+        self.until = None;
+    }
+
+    /// The delay to the next read, while the window is open.
+    fn delay(&mut self, now: Instant) -> Option<Duration> {
+        if self.until.is_some_and(|until| until > now) {
+            Some(RETRY_EVERY)
+        } else {
+            self.until = None;
+            None
+        }
+    }
 }
 
 impl Watcher {
@@ -288,8 +354,13 @@ impl Watcher {
             let mut wanted = Wanted::default();
             match received {
                 Some(None) => return,
-                // A timer: the commands only.
-                None => wanted.commands = true,
+                // A timer: the commands, and the variables refused while the kernel started.
+                None => {
+                    wanted = self.due;
+                    if wanted.variables {
+                        self.rejoin(&mut wanted).await;
+                    }
+                }
                 Some(Some(input)) => {
                     self.take(input, &mut wanted).await;
                     // The rest of the burst.
@@ -323,22 +394,54 @@ impl Watcher {
             }
             Input::Watch { acp, open } => {
                 if open {
+                    self.retry.stop();
                     if let Some(session) = self.hosted(&acp).await {
                         self.follow(session);
                         wanted.commands = true;
                         wanted.variables = true;
+                    } else {
+                        // Ticket 55: not installed yet; looked up again on the retry's timer (a loaded
+                        // session only).
+                        self.retry.arm(&acp, Instant::now());
                     }
                     self.open = Some(acp);
                 } else if self.open.as_deref() == Some(acp.as_str()) {
                     self.open = None;
+                    self.retry.stop();
                 }
             }
+            Input::Resumed(acp) => self.retry.resume(acp),
             Input::Killed(session) => {
                 self.follow(session);
                 self.after_kill = Some(Instant::now() + AFTER_KILL_WINDOW);
                 wanted.commands = true;
             }
         }
+    }
+
+    /// Ticket 55: before a retry, the session the visible view shows, if it was not followed yet
+    /// (a `watch` before the session was installed): both lists for it, nothing if still unknown.
+    async fn rejoin(&mut self, wanted: &mut Wanted) {
+        let Some(acp) = self.open.clone() else {
+            wanted.variables = false;
+            return;
+        };
+        if self.visible() {
+            return;
+        }
+        if let Some(session) = self.hosted(&acp).await {
+            self.follow(session);
+            wanted.commands = true;
+        } else {
+            wanted.variables = false;
+        }
+    }
+
+    /// Whether the visible view shows the session followed.
+    fn visible(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| self.open.as_deref() == Some(session.acp.as_str()))
     }
 
     /// The bridge's session with this ACP id.
@@ -366,8 +469,9 @@ impl Watcher {
         }
     }
 
-    /// The next timer, if any: the probe and the heartbeat while the view is visible, and the
-    /// reads after the panel stopped a command.
+    /// The next timer, if any: the probe and the heartbeat while the view is visible, the reads
+    /// after the panel stopped a command, and the variables refused while the kernel started
+    /// (ticket 55). Sets what it reads ([`Self::due`]).
     fn next_timer(&mut self) -> Option<Instant> {
         let now = Instant::now();
         let mut delays = Vec::new();
@@ -376,11 +480,7 @@ impl Watcher {
         } else {
             self.after_kill = None;
         }
-        let visible = self
-            .session
-            .as_ref()
-            .is_some_and(|session| self.open.as_deref() == Some(session.acp.as_str()));
-        if visible {
+        if self.visible() {
             let young = self.without_port.iter().any(|id| {
                 self.first_seen
                     .get(id)
@@ -393,7 +493,19 @@ impl Watcher {
                 delays.push(HEARTBEAT);
             }
         }
-        delays.into_iter().min().map(|delay| now + delay)
+        let commands = delays.into_iter().min();
+        let variables = if self.open.is_some() {
+            self.retry.delay(now)
+        } else {
+            self.retry.stop();
+            None
+        };
+        let delay = commands.into_iter().chain(variables).min()?;
+        self.due = Wanted {
+            commands: commands == Some(delay),
+            variables: variables == Some(delay),
+        };
+        Some(now + delay)
     }
 
     async fn read_commands(&mut self) {
@@ -449,13 +561,26 @@ impl Watcher {
         let Some(link) = self.link.upgrade() else {
             return;
         };
-        let Ok(data) =
-            super::rewind::worker_action(&link, &session.daemon, "kernel_variables", Map::new())
-                .await
-        else {
-            // Not running, or the kernel did not answer: the variables last sent stay.
-            return;
+        let data = match super::rewind::worker_action(
+            &link,
+            &session.daemon,
+            "kernel_variables",
+            Map::new(),
+        )
+        .await
+        {
+            Ok(data) => data,
+            Err(error) => {
+                // Not running, or the kernel did not answer: the variables last sent stay. Not
+                // running yet (a resume restores first): read again while the view shows it
+                // (ticket 55).
+                if error.contains(NOT_RUNNING) && self.visible() {
+                    self.retry.arm(&session.acp, Instant::now());
+                }
+                return;
+            }
         };
+        self.retry.stop();
         let variables = data
             .get("variables")
             .cloned()
@@ -773,6 +898,82 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// Ticket 55 (answer 1): a refused read is made again every 2 s for 60 s from the first refusal;
+    /// a later refusal does not stretch the window; a success or a closed view stops it.
+    #[test]
+    fn a_refused_variables_read_is_retried_for_a_minute() {
+        let start = Instant::now();
+        let mut retry = Retry::default();
+        retry.resume("acp-1".to_string());
+        assert_eq!(retry.delay(start), None, "nothing refused: no retry");
+        retry.arm("acp-1", start);
+        assert_eq!(retry.delay(start), Some(RETRY_EVERY));
+        retry.arm("acp-1", start + Duration::from_secs(30));
+        assert_eq!(
+            retry.delay(start + Duration::from_secs(59)),
+            Some(RETRY_EVERY),
+            "still within the first refusal's minute"
+        );
+        assert_eq!(
+            retry.delay(start + RETRY_WINDOW),
+            None,
+            "a later refusal does not stretch the window"
+        );
+        assert_eq!(retry.until, None, "the window closed");
+        retry.arm("acp-1", start);
+        retry.stop();
+        assert_eq!(retry.delay(start), None, "a success stops it");
+    }
+
+    /// Ticket 55 (control): only the session the client loaded is read again. A new conversation's
+    /// refused read (view visible, no cell yet), or a `watch` for it before it is installed, arms
+    /// nothing.
+    #[test]
+    fn only_a_loaded_session_is_read_again() {
+        let start = Instant::now();
+        let mut retry = Retry::default();
+        retry.arm("acp-new", start);
+        assert_eq!(retry.delay(start), None, "a new conversation: no retry");
+        retry.resume("acp-loaded".to_string());
+        retry.arm("acp-new", start);
+        assert_eq!(retry.delay(start), None, "not the session loaded: no retry");
+        retry.arm("acp-loaded", start);
+        assert_eq!(
+            retry.delay(start),
+            Some(RETRY_EVERY),
+            "the session loaded: read again"
+        );
+    }
+
+    /// Ticket 55 (control): the client frames the watcher hears; `session/load` marks a resume,
+    /// `session/new` nothing.
+    #[test]
+    fn the_client_frames_that_reach_the_watcher() {
+        let watch = jsonrpc::Incoming::Notification {
+            method: WATCH.to_string(),
+            params: json!({ "sessionId": "acp-1", "open": true }),
+        };
+        assert!(matches!(
+            input_of_frame(&watch),
+            Some(Input::Watch { ref acp, open: true }) if acp == "acp-1"
+        ));
+        let load = jsonrpc::Incoming::Request {
+            id: json!(1),
+            method: "session/load".to_string(),
+            params: json!({ "sessionId": "acp-1", "mcpServers": [] }),
+        };
+        assert!(matches!(
+            input_of_frame(&load),
+            Some(Input::Resumed(ref acp)) if acp == "acp-1"
+        ));
+        let new = jsonrpc::Incoming::Request {
+            id: json!(2),
+            method: "session/new".to_string(),
+            params: json!({ "mcpServers": [] }),
+        };
+        assert!(input_of_frame(&new).is_none());
     }
 
     #[test]

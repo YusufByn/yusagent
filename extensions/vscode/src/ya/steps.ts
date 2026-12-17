@@ -436,3 +436,41 @@ export function stepLinks(detail: StepDetail, open = false): string[] {
   if (detail.output) links.push(open ? "Hide" : "Output");
   return links;
 }
+
+/**
+ * yusAgent (ticket 55, réponses 4 et 5, `docs/tickets/55-corrections-affichage.md`) : ce que montre la
+ * réponse de l'agent à la fin d'un tour (`AgentReply`). `head` : le logo et le nom ; `end` : la ligne sous le
+ * nom, « Stopped », l'erreur du tour, ou « No reply. ». Mêmes règles en direct et au rejeu, en Simple et en
+ * Details ; `seen` dit ce que la vue montre d'autre du tour (`files` : ses rangées de fichier ; `others` :
+ * une étape, une réflexion, une compaction, une annonce, la ligne de bilan).
+ */
+export type ReplyShape = { head: false } | { head: true; end?: "stopped" | "error" | "empty" };
+
+export function replyShape(turn: Turn, seen: { files: boolean; others: boolean }): ReplyShape {
+  if (turn.state === "running" || answered(turn)) return { head: true };
+  const end = replyEnd(turn);
+  if (end) return { head: true, end };
+  // L'échec d'authentification garde son bloc après le tour (`AuthFailure`), comme avant.
+  if (seen.files || (turn.state === "failed" && turn.auth)) return { head: true };
+  return seen.others ? { head: false } : { head: true, end: "empty" };
+}
+
+/**
+ * Ticket 55 (réponse 5) : la fin d'un tour arrêté ou en échec qui passe sous le nom, quand le tour n'a pas de
+ * texte de réponse : `Chat.tsx` ne la répète pas après le bloc. Avec un texte, elle reste après, comme avant.
+ */
+export function replyEnd(turn: Turn): "stopped" | "error" | undefined {
+  if (turn.state === "running" || answered(turn)) return undefined;
+  if (turn.state === "cancelled") return "stopped";
+  if (turn.state === "failed" && !turn.auth && turn.error) return "error";
+  return undefined;
+}
+
+/** Un texte non vide après la dernière cellule : la bulle de la réponse (`answerTexts`, `webview/ya-agent.tsx`). */
+function answered(turn: Turn): boolean {
+  let answer = 0;
+  turn.items.forEach((item, at) => {
+    if (item.kind === "tool") answer = at + 1;
+  });
+  return turn.items.some((item, at) => at >= answer && item.kind === "text" && item.text !== "");
+}

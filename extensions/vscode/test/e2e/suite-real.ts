@@ -235,6 +235,9 @@ const tests: [string, () => Promise<void>][] = [
       await waitFor(async () => (await looks(".ya-files .ya-file-links")).at(-1)?.content === "See Undo", "Undo sur la rangée du fichier", SLOW);
       assert.equal((await probeInput({ userClick: "Undo", within: ".ya-files" }))?.clicked, "clicked");
       await waitFor(() => !existsSync(file), "ok.txt mis à la corbeille", SLOW);
+      // Contrôle du ticket 55 : le fichier part avant que l'Undo ne note `[user-reverted]` (`yaUndoFile`) ;
+      // « Undone » sur la rangée vient du même passage que la note, le message suivant peut partir.
+      await waitFor(async () => (await looks(".ya-files .ya-file-links")).at(-1)?.content === "See Undone", "Undone sur la rangée du fichier", SLOW);
     },
   ],
   [

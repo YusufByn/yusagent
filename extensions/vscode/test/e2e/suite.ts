@@ -1487,6 +1487,82 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
+    "ticket 55 (réponse 4) : tour fini sans texte ni fichier, une étape visible : ni logo ni nom, en Simple et en Details",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "cellule sans réponse", images: [] });
+      await idle();
+      await look({ selector: ".turn .ya-fold" });
+      assert.equal((await lookNow({ selector: ".turn .ya-reply" })).length, 0, "Simple : l'étape repliée, pas d'en-tête vide");
+      await inDetails(async () => {
+        await look({ selector: ".turn ol.ya-steps.is-details" });
+        assert.equal((await lookNow({ selector: ".turn .ya-reply" })).length, 0, "Details : l'étape, pas d'en-tête vide");
+      });
+    },
+  ],
+  [
+    "ticket 55 (réponse 4) : tour fini sans rien d'autre à montrer : l'en-tête et « No reply. » en gris sous le nom, en Simple et en Details",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "sans réponse", images: [] });
+      await idle();
+      const shown = async (view: string) => {
+        const [name] = await look({ selector: ".turn .ya-reply .wordmark" });
+        const [note] = await look({ selector: ".turn .ya-reply-main .ya-reply-note", style: ["color"], colors: ["--ya-muted"] });
+        assert.equal(note.content, "No reply.", `${view} : « No reply. »`);
+        assert.ok(note.rect.top >= name.rect.bottom - 0.5, `${view} : sous le nom`);
+        assert.equal(note.style.color, note.colors["--ya-muted"], `${view} : en gris (--ya-muted)`);
+      };
+      await shown("Simple");
+      await inDetails(() => shown("Details"));
+    },
+  ],
+  [
+    "ticket 55 (réponse 5) : tour arrêté sans texte : « Stopped » sous le nom ; avec un texte, « Stopped » reste après le bloc",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "travaille", images: [] });
+      await look({ selector: `${TURN_LOGO}.is-work` });
+      await post({ type: "cancel" });
+      await idle();
+      const [name] = await look({ selector: ".turn .ya-reply .wordmark" });
+      const [stopped] = await look({ selector: ".turn .ya-reply-main .turn-end" });
+      assert.equal(stopped.content, "Stopped");
+      assert.ok(stopped.rect.top >= name.rect.bottom - 0.5, "sous le nom");
+      assert.equal((await lookNow({ selector: ".turn > .turn-end" })).length, 0, "une seule fois, plus après le bloc");
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "répond puis attend", images: [] });
+      await look({ selector: ".turn .ya-answer", text: "Je réponds" });
+      await post({ type: "cancel" });
+      await idle();
+      const [after] = await look({ selector: ".turn > .turn-end" });
+      assert.equal(after.content, "Stopped", "avec un texte : après le bloc, comme avant");
+      assert.equal((await lookNow({ selector: ".turn .ya-reply-main .turn-end" })).length, 0, "pas sous le nom");
+    },
+  ],
+  [
+    "ticket 55 (réponse 5) : tour en échec sans texte : l'erreur sous le nom, une seule fois",
+    async () => {
+      setScenario(control, {});
+      await post({ type: "newChat", draft: { text: "", images: [] } });
+      await ready();
+      await post({ type: "send", text: "échoue", images: [] });
+      await idle();
+      const [name] = await look({ selector: ".turn .ya-reply .wordmark" });
+      const [error] = await look({ selector: ".turn .ya-reply-main .turn-error" });
+      assert.ok(error.content.length > 0, "l'erreur du tour");
+      assert.ok(error.rect.top >= name.rect.bottom - 0.5, "sous le nom");
+      assert.equal((await lookNow({ selector: ".turn > .turn-error" })).length, 0, "une seule fois, plus après le bloc");
+    },
+  ],
+  [
     "ticket 48 (PR logo, animé) : conversation vide : logo de 112 px au centre, salut puis attente, sans texte ; il part au premier message",
     async () => {
       setScenario(control, {});

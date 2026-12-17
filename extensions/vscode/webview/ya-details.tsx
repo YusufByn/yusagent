@@ -11,10 +11,11 @@
 // Le modèle est dans `src/ya/steps.ts`.
 import { Fragment, useState, type ReactNode } from "react";
 import type { ChatEntry } from "../src/protocol";
-import { cellPrint, codeTitle, diffBlocks, lineParts, stepOutput, turnSteps, turnSummary, turnTally, type DiffBlock, type ToolStep } from "../src/ya/steps";
+import { cellPrint, codeTitle, diffBlocks, lineParts, replyShape, stepOutput, turnSteps, turnSummary, turnTally, type DiffBlock, type ToolStep } from "../src/ya/steps";
+import { fileRows } from "../src/ya/turn-files";
 import { ThoughtStep } from "./ya-thought";
 import { IconExternal } from "./icons";
-import { AgentReply, answerTexts } from "./ya-agent";
+import { AgentReply, answerTexts, ReplyEnd } from "./ya-agent";
 import type { LogoState } from "./ya-logo";
 import { FileRows } from "./ya-files";
 import { Detail, EndPre, LineCounts, LinkRow, openDiffs, StepSymbol, type StepLink } from "./ya-steps";
@@ -32,6 +33,10 @@ export function DetailsWork({ turn, running, logo, renderItem }: { turn: Turn; r
   // PR D (§20, Q-D1) : les jetons du tour, sommés sur ses requêtes ; l'infobulle le dit.
   const tally = turnTally(turn);
   const texts = answerTexts(turn, answer);
+  // Ticket 55 (réponses 4 et 5) : ce qui se voit d'autre du tour, en Details : ses étapes, le bilan, une
+  // réflexion, une compaction, une annonce.
+  const others = steps.length > 0 || Boolean(summary) || turn.items.some((entry, at) => at >= answer && entry.kind !== "text");
+  const shape = replyShape(turn, { files: !running && fileRows(turn).length > 0, others });
   return (
     <>
       {steps.length > 0 && (
@@ -79,7 +84,15 @@ export function DetailsWork({ turn, running, logo, renderItem }: { turn: Turn; r
         ),
       )}
       {/* PR logo, bulle 2b : la réponse de l'agent (logo, nom, bulle du texte final, fichiers), après les étapes. */}
-      <AgentReply state={logo} texts={texts} renderItem={renderItem} files={!running && <FileRows turn={turn} />} />
+      {shape.head && (
+        <AgentReply
+          state={logo}
+          texts={texts}
+          renderItem={renderItem}
+          files={!running && <FileRows turn={turn} />}
+          end={shape.end && <ReplyEnd end={shape.end} error={turn.error} />}
+        />
+      )}
     </>
   );
 }

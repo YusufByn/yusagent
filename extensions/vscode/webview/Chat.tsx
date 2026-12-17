@@ -19,7 +19,7 @@ import {
   IconVariables,
 } from "./icons";
 import { AuthFailure } from "./ya-auth"; // yusAgent (ticket 40)
-import { AgentReply, answerTexts, EmptyChat, useTurnLogo } from "./ya-agent"; // yusAgent (ticket 48, PR logo) : le logo animé, à la place de thinking-orbs
+import { AgentReply, answerTexts, EmptyChat, ReplyEnd, useTurnLogo } from "./ya-agent"; // yusAgent (ticket 48, PR logo) : le logo animé, à la place de thinking-orbs ; ticket 55 : ReplyEnd
 import type { LogoState } from "./ya-logo";
 import { useFeatures } from "./ya-features";
 import { RestoreButton, RestorePanel } from "./ya-restore"; // yusAgent (ticket 43, PR 3b)
@@ -27,7 +27,8 @@ import { ViewContext } from "./ya-state"; // yusAgent (ticket 48, PR C)
 import { FileRows } from "./ya-files"; // yusAgent (ticket 48, PR C2)
 import { StepFold, StepLine } from "./ya-steps"; // yusAgent (ticket 48, PR C, C1 ; C2 : repli)
 import { DetailsWork } from "./ya-details"; // yusAgent (ticket 48, PR C3)
-import { turnSteps } from "../src/ya/steps"; // yusAgent (ticket 48, PR C, C1)
+import { replyEnd, replyShape, turnSteps } from "../src/ya/steps"; // yusAgent (ticket 48, PR C, C1 ; ticket 55 : replyEnd, replyShape)
+import { fileRows } from "../src/ya/turn-files"; // yusAgent (ticket 55)
 import { liveThought } from "../src/ya/thinking"; // yusAgent (ticket 48, réflexion visible)
 import { ThoughtBody, ThoughtLive } from "./ya-thought"; // yusAgent (ticket 48, réflexion visible)
 import { Markdown } from "./Markdown";
@@ -292,10 +293,11 @@ const TurnView = memo(function TurnView({
           <span className="working">{turn.snapshotting ? "Taking the first snapshot of this folder…" : "Working"}</span>
         </p>
       )}
-      {turn.state === "cancelled" && <p className="turn-end">Stopped</p>}
+      {/* yusAgent (ticket 55, réponse 5) : sans texte de réponse, « Stopped » et l'erreur sont sous le nom (`ReplyEnd`). */}
+      {turn.state === "cancelled" && replyEnd(turn) === undefined && <p className="turn-end">Stopped</p>}
       {/* yusAgent (ticket 40, X5) : un échec d'authentification mène à l'écran Providers. */}
       {turn.state === "failed" && turn.auth && <AuthFailure turn={turn} />}
-      {turn.state === "failed" && !turn.auth && turn.error && <p className="error turn-error">{turn.error}</p>}
+      {turn.state === "failed" && !turn.auth && turn.error && replyEnd(turn) === undefined && <p className="error turn-error">{turn.error}</p>}
     </section>
   );
 });
@@ -467,13 +469,25 @@ function SimpleWork({ turn, running, logo }: { turn: Turn; running: boolean; log
   // yusAgent (ticket 48, PR logo, bulle 2b) : après les étapes, la réponse de l'agent (logo, nom, bulle du
   // texte final, fichiers) ; le reste de la fin (annonces), à part.
   const texts = answerTexts(turn, answer);
+  // yusAgent (ticket 55, réponses 4 et 5) : ce qui se voit d'autre du tour, en Simple : ses étapes, une compaction,
+  // une annonce (la réflexion d'un tour sans cellule n'y est pas).
+  const others = steps.length > 0 || turn.items.some((entry, at) => at >= answer && entry.kind !== "thought" && entry.kind !== "text");
+  const shape = replyShape(turn, { files: !running && fileRows(turn).length > 0, others });
   return (
     <>
       {folded && <StepFold steps={steps} state={turn.state} open={open} onToggle={() => setOpen(!open)} />}
       {steps.length > 0 && (!folded || open) && <StepLine steps={steps} renderItem={item} thoughtAt={(at) => turn.items[at].kind === "thought"} />}
       {live !== undefined && <ThoughtLive text={live} />}
       {turn.items.map((entry, at) => (at >= answer && entry.kind !== "thought" && !texts.includes(at) ? item(at) : null))}
-      <AgentReply state={logo} texts={texts} renderItem={item} files={!running && <FileRows turn={turn} />} />
+      {shape.head && (
+        <AgentReply
+          state={logo}
+          texts={texts}
+          renderItem={item}
+          files={!running && <FileRows turn={turn} />}
+          end={shape.end && <ReplyEnd end={shape.end} error={turn.error} />}
+        />
+      )}
     </>
   );
 }
