@@ -2189,7 +2189,7 @@ Plan et corrections de Yusuf : `docs/tickets/56-refonte-cli.md` §11. À partir 
 | `crates/pa-tui/src/view.rs`, `view/panels.rs`, `session_ui/apply.rs` | modif. upstream (lignes du fork de la PR 1 réécrites) | Champ `ya_usage` → `ya_cli` (`ya_cli::State`). | YA-10 (ticket 56) |
 | `crates/pa-tui/tests/ya_panel_headless.rs`, `crates/pa-cli/tests/ya_panel_mouse_pty_e2e.rs` | nouveau (fork) | `/panel` et choix gardé ; glisser relâché sur le panneau (Linux, pty). | YA-10 (ticket 56) |
 | `.changes/ya-56-panel.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
-| `scripts/check_link_frames.py`, `scripts/check_ipython_diff_frames.py` | modif. upstream (contrôles, +1 chacun) | `"yaPanel": false` à côté du thème `prime` du cas Rust : la parité avec TS à 120 colonnes se mesure sans le panneau. | YA-10 (ticket 56) |
+| `scripts/lifecycle_lib.py`, `scripts/check_private_default_frames.py` | modif. upstream (contrôles, +2 et 1 ligne réécrite) | `"yaPanel": false` dans le `settings.json` des contrôles de cycle de vie (`env_for`, et celui que `check_private_default_frames.py` écrit lui-même) : ils lisent la conversation à 120 colonnes, sans le panneau. Run 50143646551, shard 1/8 : `check_reconnect_version.py` (bannière coupée autrement) et `check_private_default_frames.py` (« visible warning was clipped »). | YA-10 (ticket 56) |
 
 **Lignes upstream** (hors tests et lignes du fork réécrites) : 30 ajoutées, 1 réécrite (`git diff --numstat main -- <les fichiers upstream ci-dessus>`), plus 1 ligne du fork recoupée par rustfmt dans `view/panels.rs`.
 
