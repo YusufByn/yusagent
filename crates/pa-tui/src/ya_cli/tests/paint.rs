@@ -6,14 +6,12 @@ use crate::view::AgentView;
 use crate::{Line, Span};
 use ratatui::style::{Color, Modifier};
 
-const SHIFT_LEFT: &str = "\u{1b}[1;2D";
-
 fn input_spans(theme: &str, select: usize) -> (Theme, Vec<Span>) {
     let theme = Theme::builtin(theme, ColorMode::TrueColor);
     let mut view = AgentView::new(theme.clone());
     view.editor.set_text("hello world");
     for _ in 0..select {
-        view.editor.handle_input(SHIFT_LEFT);
+        view.editor.select_left();
     }
     assert_eq!(view.editor.has_selection(), select > 0);
     let frame: Vec<Line> = view.render_frame(80, 24);
