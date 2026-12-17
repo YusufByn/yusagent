@@ -553,6 +553,7 @@ impl SessionUi {
             } => {
                 view.compaction = None;
                 if let Some(result) = result {
+                    view.ya_usage.compacted();
                     // The display transcript keeps every row: the summary appends at the
                     // compaction's own position.
                     view.push_entry(ChatEntry::CompactionSummary {
@@ -739,6 +740,7 @@ impl SessionUi {
         } else {
             self.working_tokens.settle(usage_output);
             self.record_speed_sample(message, view);
+            view.ya_usage.record(message);
         }
         if let Some(text) = blocks.iter().rev().find_map(|block| match block {
             MessageBlock::Text(text) => Some(text.clone()),

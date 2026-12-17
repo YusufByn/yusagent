@@ -288,10 +288,11 @@ fn link_position() -> (usize, usize) {
     (row, col)
 }
 
-/// The dock's detail row — plain text, never a link — as a click target.
+/// The dock's plain text, never a link, as a click target. yusAgent (YA-10, ticket 56): the detail
+/// row is no longer shown; the input's placeholder takes its place.
 fn plain_position() -> (usize, usize) {
     let (frames, _, _) = run_plan(vec![HeadlessStep::ScrollTop]);
-    let (_, row, col, _) = locate(&frames, "Collapsed mode").expect("the detail row rendered");
+    let (_, row, col, _) = locate(&frames, "Ask yusAgent").expect("the placeholder rendered");
     (row, col)
 }
 

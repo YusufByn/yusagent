@@ -35,6 +35,7 @@ impl AgentView {
             screen_height,
             appending: false,
             repaint: false,
+            ink: crate::ya_cli::paint::color(&self.theme),
         };
         sink.feed(out, &layout.splash)?;
         let mut preceded_by_tool_activity = false;
@@ -74,11 +75,14 @@ struct FlushSink {
     /// Set when a row inside the flushed frame changed: every row lands
     /// in the repaint ring instead.
     repaint: bool,
+    ink: Option<ratatui::style::Color>,
 }
 
 impl FlushSink {
     /// Feed one section of the inline frame.
     fn feed(&mut self, out: &mut dyn std::io::Write, rows: &[crate::Line]) -> std::io::Result<()> {
+        let inked = crate::ya_cli::paint::inked(rows, self.ink);
+        let rows: &[crate::Line] = &inked;
         for row in rows {
             let index = self.texts.len();
             let text = row_text_of(row);

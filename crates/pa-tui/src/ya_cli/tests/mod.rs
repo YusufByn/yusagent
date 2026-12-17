@@ -1,0 +1,20 @@
+//! yusAgent (YA-10, ticket 56, PR 1): the tests of the new look, one file per part.
+
+mod band;
+mod dock;
+mod line;
+mod osc;
+mod paint;
+mod theme;
+mod top_bar;
+mod view;
+
+use crate::Line;
+
+/// A row's visible text: the zone markers (`OSC 133`) are escape spans, not text.
+pub(super) fn text(line: &Line) -> String {
+    line.iter()
+        .filter(|span| !span.content.starts_with('\u{1b}'))
+        .map(|span| span.content.as_str())
+        .collect()
+}

@@ -684,7 +684,13 @@ fn a_click_in_the_prompt_bar_places_the_caret() {
     );
     // `world`'s first cell is the clicked one: the caret lands in front of the word, so the insert
     // splits `hello ` from `world`.
-    let (_, row, col) = locate(&frames, "world").expect("the draft renders");
+    let (index, row, _) = locate(&frames, "world").expect("the draft renders");
+    // yusAgent (YA-10, ticket 56): the prompt's `\u{203a}` mark is three bytes; the click column
+    // counts cells.
+    let text = frames[index].split('\n').nth(row).expect("the draft row");
+    let col = text[..text.find("world").expect("the word renders")]
+        .chars()
+        .count();
     let click = HeadlessStep::Mouse(press(col + 1, row + 1));
     let release = HeadlessStep::Mouse(release(col + 1, row + 1));
     let frames = run_plan(

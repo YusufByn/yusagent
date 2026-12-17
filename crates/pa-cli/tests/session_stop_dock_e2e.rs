@@ -211,10 +211,12 @@ fn chat_options(socket: PathBuf, cwd: PathBuf, active: String) -> InteractiveOpt
     }
 }
 
+/// yusAgent (YA-10, ticket 56): the dock draws only its groups with work, and nothing when every
+/// group is at 0; the shells group is the row that counts shells.
 fn dock_line(frame: &str) -> &str {
     frame
         .lines()
-        .find(|line| line.contains("subagents") && line.contains("heartbeats"))
+        .find(|line| line.contains("\u{25b8} ") && line.contains(" shell"))
         .unwrap_or_default()
 }
 
@@ -251,8 +253,8 @@ async fn stopping_the_attached_session_clears_its_shells_from_the_dock() {
                     needle: "stopped this agent session".to_string(),
                     timeout_ms: 20_000,
                 },
-                HeadlessStep::WaitRender {
-                    needle: "\u{25b8} 0 shells".to_string(),
+                HeadlessStep::WaitGone {
+                    needle: "\u{25b8} 1 shell".to_string(),
                     timeout_ms: 2_500,
                 },
             ],
@@ -278,7 +280,7 @@ async fn stopping_the_attached_session_clears_its_shells_from_the_dock() {
     );
     let last = frames.last().expect("frames");
     assert!(
-        dock_line(last).contains("\u{25b8} 0 shells"),
+        dock_line(last).is_empty(),
         "the dock dropped the stopped session's shell; last dock: {:?}\n{last}",
         dock_line(last)
     );

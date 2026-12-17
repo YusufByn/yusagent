@@ -297,9 +297,9 @@ fn run_plan(
     outcome
 }
 
-/// The all-zero dock row.
-const ALL_ZERO_DOCK: &str =
-    " \u{25c6} 0 subagents  \u{b7}  \u{25f7} 0 heartbeats  \u{b7}  \u{25b8} 0 shells";
+/// The all-zero dock row. yusAgent (YA-10, ticket 56): a dock with every group at 0 is not drawn,
+/// so the attached session's name in the top bar marks the attach instead.
+const ALL_ZERO_DOCK: &str = "tray session";
 
 /// Bug 1: with zero subagents (every count zero), the prompt's Down
 /// enters the dock on its subagents group, and Enter opens the scoped
@@ -368,8 +368,8 @@ fn prompt_down_reaches_every_empty_group() {
 fn prompt_down_reaches_the_shells_group_with_zero_subagents() {
     let steps = vec![
         HeadlessStep::WaitRender {
-            needle: "\u{25c6} 0 subagents  \u{b7}  \u{25f7} 0 heartbeats  \u{b7}  \u{25b8} 1 shell"
-                .to_string(),
+            // yusAgent (YA-10, ticket 56): the shells group is the only one with work.
+            needle: " \u{25b8} 1 shell".to_string(),
             timeout_ms: 5_000,
         },
         HeadlessStep::Key(down()),
@@ -422,7 +422,7 @@ fn up_from_the_top_row_and_esc_or_left_return_from_the_dock_to_the_prompt() {
         let last = outcome.frames.last().cloned().unwrap_or_default();
         assert!(
             last.contains("back at the prompt")
-                && last.contains(ALL_ZERO_DOCK)
+                && !last.contains("\u{25c6} subagents")
                 && !all.contains("No running or paused heartbeats")
                 && !outcome.return_to_agents_view,
             "{back:?} collapsed the dock and returned the focus to the prompt before the Enter:\n{all}"

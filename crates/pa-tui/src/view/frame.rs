@@ -18,9 +18,10 @@ impl AgentView {
     pub fn render_frame(&mut self, width: usize, height: usize) -> Vec<Line> {
         // The fullscreen compose forces image components to their textual fallback: re-emitting
         // an image placement each repaint would corrupt the display.
-        let frame = crate::image_component::with_fullscreen_image_fallback(|| {
+        let mut frame = crate::image_component::with_fullscreen_image_fallback(|| {
             self.render_frame_inner(width, height)
         });
+        crate::ya_cli::paint::ink(&mut frame, &self.theme);
         // The composed frame is the click surface (TS `hyperlinkAt` reads the last painted
         // frame's OSC 8 sequences): one scan serves every pane.
         self.frame_links = crate::hyperlinks::frame_link_ranges(&frame);

@@ -126,7 +126,8 @@ fn ctrl_z_releases_tracking_stops_and_sigcont_re_applies() {
 
     harness.wait_from_start(KITTY_QUERY, "the first mount's kitty query");
     // The prompt row is derived from the caret park, never hard-coded.
-    harness.wait_from_start(" >  ", "the first frame's prompt row rendered");
+    // yusAgent (YA-10, ticket 56): the prompt row is read from the input's placeholder.
+    harness.wait_from_start("Ask yusAgent", "the first frame's prompt row rendered");
     let prompt_row = harness.wait_caret_row_from(0, 5, "the first frame's empty editor rendered");
 
     // Ctrl+Z: the renderer releases tracking BEFORE the group stops.
@@ -202,7 +203,8 @@ fn ctrl_g_hands_the_terminal_to_the_external_editor() {
     harness.wait_from_start(MOUSE_ENABLE, "startup mouse enable");
 
     // The first content frame is the readiness marker (earlier keystrokes race the kitty probe).
-    harness.wait_from_start(" >  ", "the first frame's prompt row rendered");
+    // yusAgent (YA-10, ticket 56): the prompt row is read from the input's placeholder.
+    harness.wait_from_start("Ask yusAgent", "the first frame's prompt row rendered");
     let prompt_row = harness.wait_caret_row_from(0, 5, "the first frame's empty editor rendered");
 
     // Each typed key paints its own cell: the draft's arrival is the caret's park.

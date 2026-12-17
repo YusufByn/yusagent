@@ -424,8 +424,21 @@ async fn the_compaction_summary_renders_once_across_eviction_and_refetch() {
         frames[..highest].iter().any(|frame| boundary(frame)),
         "the climb shows the summary once at its boundary"
     );
+    // yusAgent (YA-10, ticket 56): the one-row user message changes the page geometry, and on
+    // the way down the boundary can straddle two pages; each frame that shows the refetched
+    // summary still shows it once, after the last compacted turn and before the next one.
+    let near_boundary = |frame: &str| {
+        let before = frame.find(&format!("{} answer", marker(COMPACTED_AFTER_TURN)));
+        let after = frame.find(&format!("{} question", marker(COMPACTED_AFTER_TURN + 1)));
+        frame.find(SUMMARY_ROW).is_some_and(|s| {
+            (before.is_some() || after.is_some())
+                && before.is_none_or(|b| b < s)
+                && after.is_none_or(|a| s < a)
+                && frame.matches(SUMMARY_ROW).count() == 1
+        })
+    };
     assert!(
-        frames[highest..].iter().any(|frame| boundary(frame)),
+        frames[highest..].iter().any(|frame| near_boundary(frame)),
         "the descent shows the refetched summary once at its boundary: {}",
         frames.last().map_or("", String::as_str)
     );

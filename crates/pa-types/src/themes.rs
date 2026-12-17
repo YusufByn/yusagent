@@ -4,7 +4,8 @@
 //! discovery and behavior belong to the consuming crates.
 
 /// The bundled theme names, in builtin resolution order.
-pub const BUILTIN_THEME_NAMES: [&str; 3] = ["prime", "dark", "light"];
+pub const BUILTIN_THEME_NAMES: [&str; 5] =
+    ["prime", "dark", "light", "yusagent-dark", "yusagent-light"];
 
 /// The `prime` theme file (Prime Agent's default, dark-first).
 pub const PRIME_THEME_JSON: &str = include_str!("../themes/prime.json");
@@ -18,6 +19,8 @@ pub fn builtin_theme_json(name: &str) -> Option<&'static str> {
         "prime" => Some(PRIME_THEME_JSON),
         "dark" => Some(DARK_THEME_JSON),
         "light" => Some(LIGHT_THEME_JSON),
+        "yusagent-dark" => Some(include_str!("../themes/yusagent-dark.json")),
+        "yusagent-light" => Some(include_str!("../themes/yusagent-light.json")),
         _ => None,
     }
 }

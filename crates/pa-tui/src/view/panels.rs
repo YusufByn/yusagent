@@ -6,7 +6,7 @@
 use super::click::{ClickAction, DockClickRegion, EditorClickSurface};
 use super::editor_surface;
 use super::{AgentView, ShareLoader};
-use crate::chrome::{render_prompt_context, render_tray_with_hint};
+use crate::chrome::render_prompt_context;
 use crate::theme::ThemeColor;
 use crate::{Line, Span};
 use ratatui::style::Style;
@@ -36,7 +36,9 @@ impl AgentView {
         // The tray's `← manage` hint is a click region (operator directive 2026-09-29): its own
         // cells, never the depth label, perform the handoff.
         let tray_row = lines.len();
-        let (tray, tray_hint) = render_tray_with_hint(&self.chrome, &self.theme, width);
+        // yusAgent (YA-10, ticket 56): the line under the input replaces the tray, without the hint.
+        let tray = crate::ya_cli::line::render(&self.chrome, &self.ya_usage, &self.theme, width);
+        let tray_hint: Option<std::ops::Range<usize>> = None;
         lines.push(tray);
         if let Some(hint) = tray_hint.filter(|hint| hint.start < width) {
             self.click.record_dock_region(DockClickRegion {
@@ -48,8 +50,7 @@ impl AgentView {
         // The activity dock's group segments are click regions too: the
         // dock frame starts right under the tray.
         if let Some(dock) = &self.chrome.activity {
-            let (frame, segments) =
-                crate::chrome::render_activity_dock_segments(dock, &self.theme, width);
+            let (frame, segments) = crate::ya_cli::dock::segments(dock, &self.theme, width);
             for segment in segments {
                 self.click.record_dock_region(DockClickRegion {
                     dock_row: tray_row + 1 + segment.row,
@@ -114,7 +115,7 @@ impl AgentView {
             width,
             self.terminal_rows,
             header,
-            None,
+            Some("Ask yusAgent"),
         );
         // The content rows' click surface: one region over the visible content rows,
         // shifted by the header block's rows.

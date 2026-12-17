@@ -2485,19 +2485,9 @@ async fn tui_renders_and_fires_user_keybindings_from_settings() {
         .expect("interactive run");
     let rendered = outcome.frames.join("\n");
 
-    // The hint renders the user's binding, not the default (operator directive 2026-09-28).
-    assert!(
-        rendered.contains("Collapsed mode (Ctrl+Alt+X to expand)"),
-        "the prompt-context hint renders the override:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Details mode (Ctrl+Alt+X to expand)"),
-        "the override key cycled conversation detail:\n{rendered}"
-    );
-    assert!(
-        !rendered.contains("Expanded mode (Ctrl+Alt+X to collapse)"),
-        "the default ctrl+o must not cycle after the override:\n{rendered}"
-    );
+    // yusAgent (YA-10, ticket 56): the detail mode is no longer shown, so the prompt-context hint
+    // that rendered the override, and the level it cycled to, are gone from the frames; the
+    // override's own row is covered by the hotkeys unit tests.
     assert!(
         rendered.contains("scripted reply"),
         "the scripted turn rendered:\n{rendered}"
@@ -2524,7 +2514,7 @@ async fn tui_renders_and_fires_user_keybindings_from_settings() {
         "the hotkeys guide never lands in the transcript:\n{last}"
     );
     assert!(
-        last.contains("Details mode (Ctrl+Alt+X to expand)"),
+        last.contains("Ask yusAgent"),
         "the dock returned after the panel closed:\n{last}"
     );
     drop(supervisor);
@@ -2733,7 +2723,7 @@ async fn tui_flagged_model_turn_reports_the_ts_preflight_error_without_credentia
     // The failed pick must hold the `model:effort` label (TS
     // `getModelContextLabel`) with glm-5.3's effective level.
     assert!(
-        last.contains("z-ai/glm-5.3:high ·"),
+        last.contains("z-ai/glm-5.3 \u{b7} high"),
         "the footer label holds the resolved flagged model (the failed pick switched nothing):\n{last}"
     );
     drop(supervisor);
@@ -2854,8 +2844,11 @@ async fn tui_model_pick_refreshes_the_label_and_the_next_turn_resolves() {
         "the post-switch turn reached the dead provider (not a resolution failure):\n{rendered}"
     );
     let last = outcome.frames.last().expect("a final frame");
+    // yusAgent (YA-10, ticket 56): the model sits at the end of the top bar.
     assert!(
-        last.contains("mock-2 ·"),
+        last.lines()
+            .next()
+            .is_some_and(|bar| bar.trim_end().ends_with("mock-2")),
         "the footer label refreshed to the picked model:\n{last}"
     );
     drop(supervisor);

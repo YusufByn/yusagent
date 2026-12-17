@@ -267,6 +267,8 @@ async fn run_interactive_surface(
         options.fullscreen_mouse,
         &surface_mounted,
     )?;
+    // yusAgent (YA-10, ticket 56): light or dark, asked once before the first frame.
+    crate::ya_cli::theme::detect_at_startup(&options.theme, headless, &mut view.theme).await;
     // The startup chrome paints before the session loads only for a NEW
     // chat (TS `ui.start()` renders the banner once before the session
     // loads): the startup chrome carries the zero dock a fresh session

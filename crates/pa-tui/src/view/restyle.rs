@@ -164,6 +164,11 @@ mod tests {
     #[test]
     fn a_drag_extension_restyles_only_the_changed_rows() {
         let mut view = view();
+        // yusAgent (YA-10, ticket 56): a user message is one row now; two more keep five window
+        // rows under the first one.
+        for text in ["row two text", "row three text"] {
+            view.push_entry(ChatEntry::User { text: text.into() });
+        }
         // One composed frame mounts the transcript window (the selection
         // surface needs `window_rows`).
         view.render_frame(100, 30);

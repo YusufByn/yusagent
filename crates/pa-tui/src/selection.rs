@@ -654,9 +654,10 @@ mod tests {
         let row = (1..frame.len())
             .find(|row| rendered_row(&frame, *row).contains("select this line"))
             .expect("the user row rendered");
-        let col = rendered_row(&frame, row)
-            .find("select this line")
-            .expect("text present");
+        let text = rendered_row(&frame, row);
+        let at = text.find("select this line").expect("text present");
+        // yusAgent (YA-10, ticket 56): the `›` mark is three bytes wide in the row string.
+        let col = crate::width::str_width(&text[..at]);
         assert!(v.begin_selection(row, col));
         v.extend_active_selection(row, col + 7);
         assert!(v.has_selection());

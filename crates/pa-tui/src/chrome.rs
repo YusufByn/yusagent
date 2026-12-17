@@ -332,6 +332,9 @@ pub fn truncate_path_middle(value: &str, width: usize) -> String {
 
 /// The pinned top bar: chat name centered, spend beside it.
 pub fn render_top_bar(state: &ChromeState, theme: &Theme, width: usize) -> Line {
+    if crate::ya_cli::ENABLED {
+        return crate::ya_cli::top_bar::render(state, theme, width);
+    }
     let name = state
         .chat_name
         .chars()
@@ -470,6 +473,10 @@ pub fn render_splash(state: &ChromeState, theme: &Theme, width: usize) -> Vec<Li
 pub fn render_prompt_context(detail_label: &str, theme: &Theme, width: usize) -> Vec<Line> {
     if width < 1 {
         return Vec::new();
+    }
+    // yusAgent (YA-10, ticket 56): the detail mode is no longer shown (its key is unchanged).
+    if crate::ya_cli::ENABLED {
+        return vec![Vec::new()];
     }
     let padding_x = usize::from(width > 2);
     let content_width = width.saturating_sub(padding_x * 2);

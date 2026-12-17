@@ -286,32 +286,35 @@ fn locate<'a>(frames: &'a [String], needle: &str) -> Option<(usize, usize, usize
         .filter_map(|(index, frame)| {
             let rows: Vec<&str> = frame.split('\n').collect();
             let row = rows.iter().position(|r| r.contains(needle))?;
-            let col = rows[row].find(needle)?;
+            // yusAgent (YA-10, ticket 56): the prompt's `\u{203a}` mark is three bytes; the column
+            // counts cells.
+            let col = rows[row][..rows[row].find(needle)?].chars().count();
             Some((index, row, col, frame.as_str()))
         })
         .next_back()
 }
 
 /// The transcript window at the top after `ScrollTop`: the first user message's text sits at
-/// row 2, its spacer rows at 3-4, the first assistant answer at row 5 (the geometry is asserted,
-/// not assumed, before each drag).
+/// row 1, its spacer row at 2, the first assistant answer at row 3 (the geometry is asserted,
+/// not assumed, before each drag). yusAgent (YA-10, ticket 56): the user message is one row.
 fn top_layout() -> (usize, usize, usize, usize, usize, usize) {
     let probe = run_plan(vec![HeadlessStep::ScrollTop], true).0;
     let (_, row0, col0, _) = locate(&probe, "row 0").expect("row 0 rendered at the top");
     let (_, answer_row, answer_col, _) =
         locate(&probe, "answer 1").expect("answer 1 rendered below row 0");
     let (_, ctx_row, ctx_col, _) =
-        locate(&probe, "Collapsed mode").expect("the prompt-context row rendered");
+        locate(&probe, "Ask yusAgent").expect("the input's placeholder rendered");
     (row0, col0, answer_row, answer_col, ctx_row, ctx_col)
 }
 
 #[test]
 fn press_drag_release_copies_the_spanned_transcript_text() {
     let (row0, col0, ..) = top_layout();
+    // yusAgent (YA-10, ticket 56): the message's text sits in the input's column, 4.
     assert_eq!(
         (row0, col0),
-        (2, 2),
-        "the first user message renders at 2:2"
+        (1, 4),
+        "the first user message renders at 1:4"
     );
     let steps = vec![
         // The located press targets are valid only while the view sits at the transcript top.
@@ -331,8 +334,8 @@ fn multi_row_drag_copies_each_line() {
     let (row0, col0, answer_row, answer_col, ..) = top_layout();
     assert_eq!(
         answer_row - row0,
-        3,
-        "two spacer rows sit between the messages"
+        2,
+        "one spacer row sits between the messages"
     );
     let steps = vec![
         // The located press targets are valid only while the view sits at the transcript top.
@@ -342,11 +345,11 @@ fn multi_row_drag_copies_each_line() {
         HeadlessStep::Mouse(release(answer_col + 8, answer_row + 1)),
     ];
     let (_, copies) = run_plan(steps, true);
-    // `  row 0` from column 2; two blank spacer rows; ` answer 1` up to column 8 — the leading pad
+    // `row 0` from column 4; one blank spacer row; ` answer 1` up to column 8 — the leading pad
     // is TS-faithful (only the trailing side trims).
     assert_eq!(
         copies,
-        vec!["row 0\n\n\n answer".to_string()],
+        vec!["row 0\n\n answer".to_string()],
         "the spanned rows copied with their column slices"
     );
 }
@@ -369,13 +372,12 @@ fn click_without_drag_copies_nothing() {
 /// `beginFrameSelection`).
 #[test]
 fn dock_press_drag_copies_the_frame_region() {
-    let (_, _, _, _, ctx_row, ctx_col) = top_layout();
-    // The right-aligned detail label (operator directive 2026-09-28: "Collapsed mode (Ctrl+O to
-    // expand)", 2 columns longer than the details label) renders at 23:66.
-    assert_eq!(
-        (ctx_row, ctx_col),
-        (23, 66),
-        "the context row renders at 23:66"
+    let (_, _, answer_row, _, ctx_row, ctx_col) = top_layout();
+    // yusAgent (YA-10, ticket 56): the detail label is gone; the input's placeholder, a dock row
+    // with visible text, sits after ` \u{203a}   `.
+    assert!(
+        ctx_row > answer_row && ctx_col == 5,
+        "the placeholder renders in the dock at column 5: {ctx_row}:{ctx_col}"
     );
     let steps = vec![
         // The located press targets are valid only while the view sits at the transcript top.
@@ -385,7 +387,7 @@ fn dock_press_drag_copies_the_frame_region() {
         HeadlessStep::Mouse(release(ctx_col + 7, ctx_row + 1)),
     ];
     let (_, copies) = run_plan(steps, true);
-    assert_eq!(copies, vec!["Collap".to_string()], "the dock span copied");
+    assert_eq!(copies, vec!["Ask yu".to_string()], "the dock span copied");
 }
 
 #[test]

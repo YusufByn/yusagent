@@ -541,23 +541,15 @@ mod tests {
         (row, region.cols.clone())
     }
 
+    /// yusAgent (YA-10, ticket 56): the collapsed dock draws only its groups with work, and the
+    /// `← manage` hint is gone; the empty subagents group and the hint are no click target.
     #[test]
     fn the_dock_groups_and_the_manage_hint_resolve_click_targets() {
         let view = dock_frame(None);
-        let (_, heartbeats) = region_span(
+        let (groups_row, heartbeats) = region_span(
             &view,
             &ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Heartbeats),
         );
-        let (_, subagents) = region_span(
-            &view,
-            &ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Subagents),
-        );
-        let (_, hint) = region_span(&view, &ClickAction::OpenAgentsView);
-        let groups_row = region_span(
-            &view,
-            &ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Heartbeats),
-        )
-        .0;
         for col in heartbeats.clone() {
             assert_eq!(
                 view.click_target_at(groups_row, col),
@@ -567,28 +559,13 @@ mod tests {
                 "the heartbeats segment's column {col} opens the heartbeats view"
             );
         }
-        for col in subagents.clone() {
-            assert_eq!(
-                view.click_target_at(groups_row, col),
-                Some(ClickAction::OpenDockGroup(
-                    crate::chrome::ActivityGroup::Subagents
-                )),
-                "the empty subagents segment stays clickable at column {col}"
-            );
-        }
-        for col in hint {
-            assert_eq!(
-                view.click_target_at(region_span(&view, &ClickAction::OpenAgentsView).0, col),
-                Some(ClickAction::OpenAgentsView),
-                "the manage hint's column {col} hands the pane to the agents view"
-            );
-        }
-        // The separator between two groups is inert, and so is every
-        // cell between the hint text and the depth label.
-        let between = subagents.end..heartbeats.start;
-        for col in between {
-            assert_eq!(view.click_target_at(groups_row, col), None);
-        }
+        assert!(
+            view.click.dock_regions.iter().all(|region| region.action
+                == ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Heartbeats)),
+            "only the group with work is a target: {:?}",
+            view.click.dock_regions
+        );
+        assert_eq!(view.click_target_at(groups_row, heartbeats.end), None);
     }
 
     #[test]
@@ -602,14 +579,13 @@ mod tests {
         assert!(view.note_hover(group_row, heartbeats.start));
         assert_eq!(view.hover_pos, Some((group_row, heartbeats.start)));
         assert!(!view.note_hover(group_row, heartbeats.end - 1));
-        // A motion onto the separator column clears it.
-        let (hint_row, hint) = region_span(&view, &ClickAction::OpenAgentsView);
+        // A motion onto the row's margin clears it.
         assert!(view.note_hover(group_row, 0));
         assert_eq!(view.hover_pos, None);
-        assert!(view.note_hover(hint_row, hint.start));
-        assert_eq!(view.hover_pos, Some((hint_row, hint.start)));
-        // A motion onto a plain row clears it.
-        assert!(view.note_hover(hint_row - 2, 1));
+        // yusAgent (YA-10, ticket 56): no `← manage` hint any more; back onto the group, then a
+        // motion onto a plain row clears it.
+        assert!(view.note_hover(group_row, heartbeats.start));
+        assert!(view.note_hover(1, 1));
         assert_eq!(view.hover_pos, None);
     }
 
@@ -650,7 +626,6 @@ mod tests {
             &view,
             &ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Heartbeats),
         );
-        let (hint_row, hint) = region_span(&view, &ClickAction::OpenAgentsView);
         let light = view.theme.hover_row_style().bg;
         let gray = view.theme.selection_row_style().bg;
         assert_eq!(
@@ -689,16 +664,7 @@ mod tests {
                 .all(|bg| *bg == gray),
             "the selected row keeps the selection band under the hover"
         );
-        assert!(view.note_hover(hint_row, hint.start));
-        let hovered = view.render_frame(80, 24);
-        let hint_cells: Vec<_> = hovered[hint_row]
-            .iter()
-            .take_while(|span| !span.content.trim().is_empty() || span.style.bg.is_some())
-            .collect();
-        assert!(
-            hint_cells.iter().any(|span| span.style.bg == light),
-            "the hovered hint carries the light band: {hint_cells:?}"
-        );
+        // yusAgent (YA-10, ticket 56): the `← manage` hint and its band are gone.
         // A hover onto the SELECTED row keeps its band.
         assert!(view.note_hover(heartbeats_row, heartbeats.start));
         let hovered = view.render_frame(80, 24);
@@ -715,13 +681,19 @@ mod tests {
     #[test]
     fn the_hover_follows_the_mouse_across_the_dock_row() {
         let mut view = dock_frame(None);
+        // yusAgent (YA-10, ticket 56): a group at zero is not drawn; a running subagent puts a
+        // second group on the row.
+        if let Some(dock) = view.chrome.activity.as_mut() {
+            dock.subagents_running_direct = 1;
+        }
+        view.render_frame(80, 24);
         let (group_row, subagents) = region_span(
             &view,
             &ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Subagents),
         );
         let shells = region_span(
             &view,
-            &ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Bash),
+            &ClickAction::OpenDockGroup(crate::chrome::ActivityGroup::Heartbeats),
         )
         .1;
         assert!(view.note_hover(group_row, subagents.start));
@@ -753,7 +725,7 @@ mod tests {
         );
         assert!(
             band(&second, &shells),
-            "the band followed the mouse onto the shells segment"
+            "the band followed the mouse onto the heartbeats segment"
         );
     }
 

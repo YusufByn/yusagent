@@ -106,6 +106,9 @@ def running_visible(text, count, expanded=False):
     # The collapsed dock reads "N subagent(s)"; the focused (expanded) dock's
     # subagents row reads the "N running · …" breakdown.
     label = 'running' if expanded else 'subagents?'
+    # yusAgent (YA-10, ticket 56): the collapsed dock does not draw a group at 0.
+    if count == 0 and not expanded:
+        return re.search(r'\bsubagents?\b', text) is None
     return re.search(r'(?<!\d)' + str(count) + r'\s+' + label + r'\b', text) is not None
 
 

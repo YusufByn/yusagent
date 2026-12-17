@@ -21,7 +21,7 @@ impl AgentView {
             }
             ChatEntry::User { text } => {
                 usize::from(spacing)
-                    + crate::chat::user_block_row_count(
+                    + crate::ya_cli::band::row_count(
                         text,
                         &self.theme,
                         &self.code_block_indent,

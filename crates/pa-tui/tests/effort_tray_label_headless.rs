@@ -317,20 +317,23 @@ fn run_plan(session: MockSession, steps: Vec<HeadlessStep>) -> Vec<String> {
 }
 
 /// `/effort` moves the tray's `model:effort` label live: the attach state seeds
-/// `glm-5.3:medium`, and the switch's level lands as `glm-5.3:high`.
+/// `glm-5.3:medium`, and the switch's level lands as `glm-5.3:high`. yusAgent (YA-10, ticket 56):
+/// the label sits in the top bar as `model · effort`.
 #[test]
 fn effort_command_moves_the_tray_model_label() {
     let steps = vec![
         HeadlessStep::Submit("/effort high".to_string()),
         HeadlessStep::WaitRender {
-            needle: "glm-5.3:high".to_string(),
+            needle: "glm-5.3 \u{b7} high".to_string(),
             timeout_ms: 10_000,
         },
         HeadlessStep::WaitMs(200),
     ];
     let frames = run_plan(reasoning_session(), steps);
     assert!(
-        frames.iter().any(|frame| frame.contains("glm-5.3:medium")),
+        frames
+            .iter()
+            .any(|frame| frame.contains("glm-5.3 \u{b7} medium")),
         "the attach state seeds the level suffix:\n{}",
         frames.join("\n---\n")
     );
@@ -340,11 +343,11 @@ fn effort_command_moves_the_tray_model_label() {
         .find(|frame| frame.contains("Thinking level: high"))
         .expect("the switch's status note rendered");
     assert!(
-        switched.contains("glm-5.3:high"),
+        switched.contains("glm-5.3 \u{b7} high"),
         "the tray label follows the switch:\n{switched}"
     );
     assert!(
-        !switched.contains("glm-5.3:medium"),
+        !switched.contains("glm-5.3 \u{b7} medium"),
         "the pre-switch label is gone:\n{switched}"
     );
 }
@@ -370,11 +373,11 @@ fn effort_switch_with_failed_state_read_never_keeps_the_stale_suffix() {
         .find(|frame| frame.contains("Thinking level: high"))
         .expect("the switch's status note rendered");
     assert!(
-        switched.contains("glm-5.3:high"),
+        switched.contains("glm-5.3 \u{b7} high"),
         "the failed read falls back to the requested level:\n{switched}"
     );
     assert!(
-        !switched.contains("glm-5.3:medium"),
+        !switched.contains("glm-5.3 \u{b7} medium"),
         "the pre-switch suffix never survives a switch:\n{switched}"
     );
 }
@@ -393,7 +396,11 @@ fn tray_label_stays_bare_without_reasoning() {
         "the bare model id renders in the tray:\n{all}"
     );
     assert!(
-        !all.contains("gpt-4o-mini:"),
+        // yusAgent (YA-10, ticket 56): the top bar reads `model · effort · tier`; the session's
+        // tier badge (`auto`) follows the bare model.
+        all.lines()
+            .filter(|row| row.contains("gpt-4o-mini \u{b7}"))
+            .all(|row| row.trim_end().ends_with("gpt-4o-mini \u{b7} auto")),
         "a model without reasoning never carries an effort suffix:\n{all}"
     );
 }

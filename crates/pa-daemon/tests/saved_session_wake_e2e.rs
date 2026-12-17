@@ -425,7 +425,7 @@ fn saved_session_wake(location: SavedLocation) {
 
     client.send_command(
         "s2",
-        &json!({ "type": "send_message", "targetActiveSessionId": "alpha", "message": "again" }),
+        &json!({ "type": "send_message", "targetActiveSessionId": "alpha", "message": "second ping" }),
     );
     let resent = client.read_response("s2");
     assert_eq!(resent["success"], true, "second send failed: {resent}");
@@ -437,7 +437,7 @@ fn saved_session_wake(location: SavedLocation) {
         let text = messages(&mut client, "gm3", &woken_id);
         // The second send's card carries the body in the row content and
         // in details.message: two occurrences for the one delivery.
-        (text.matches("again").count() == 2).then_some(())
+        (text.matches("second ping").count() == 2).then_some(())
     });
 
     client.send_command(

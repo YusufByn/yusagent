@@ -151,7 +151,7 @@ impl MockSupervisor {
                             "id": id,
                             "command": command_type,
                             "success": true,
-                            "data": {},
+                            "data": default_data(&command_type),
                         }),
                     );
                 }
@@ -208,6 +208,40 @@ fn attach_data(id: &str) -> Value {
             "lastEventCursor": null,
         },
     })
+}
+
+/// yusAgent (YA-10, ticket 56): the dock draws only its groups with work; one running subagent
+/// keeps the subagents group on the collapsed row (the `roster_subscribe` answer); every other
+/// command answers an empty `data`.
+fn default_data(command_type: &str) -> Value {
+    if command_type != "roster_subscribe" {
+        return json!({});
+    }
+    json!({ "roster": [
+        {
+            "agentId": "s1",
+            "status": "idle",
+            "summary": {
+                "sessionId": "sess-1",
+                "activeSessionId": "s1",
+                "sessionFile": "/tmp/sess-1.jsonl",
+                "lifecycle": "live",
+                "runtimeKind": "top-level",
+            },
+        },
+        {
+            "agentId": "c1",
+            "status": "running",
+            "summary": {
+                "sessionId": "c1-sess",
+                "activeSessionId": "c1-live",
+                "sessionFile": "/tmp/c1.jsonl",
+                "lifecycle": "live",
+                "runtimeKind": "subagent",
+                "parentActiveSessionId": "s1",
+            },
+        },
+    ] })
 }
 
 /// One scoped heartbeat: the dock's heartbeats group reads one live job (the heartbeats view's
@@ -434,11 +468,11 @@ fn a_click_on_the_shells_group_opens_the_bash_view() {
 #[test]
 fn a_click_on_the_subagents_group_hands_off_to_the_scoped_agents_view() {
     let frames = settled_frames("1 heartbeat");
-    let (row, col) = locate(&frames, "subagents").expect("the dock's subagents group renders");
+    let (row, col) = locate(&frames, "subagent").expect("the dock's subagents group renders");
     let outcome = run_plan(vec![
         HeadlessStep::WaitIdle { timeout_ms: 30_000 },
         HeadlessStep::WaitRender {
-            needle: "subagents".to_string(),
+            needle: "subagent".to_string(),
             timeout_ms: 10_000,
         },
         HeadlessStep::Mouse(press(col + 4, row + 1)),
@@ -455,27 +489,16 @@ fn a_click_on_the_subagents_group_hands_off_to_the_scoped_agents_view() {
     assert_eq!(scope.session_id.as_deref(), Some("sess-1"));
 }
 
-/// The left arrow's agents-back handoff — the GLOBAL agents view, no scope.
+/// yusAgent (YA-10, ticket 56): the tray's `← manage` hint is no longer shown (its key, the left
+/// arrow on an empty editor, is unchanged), and its click went with it. This test replaces the two
+/// upstream tests of the hint's click (the handoff, and the draft that keeps it from firing).
 #[test]
-fn a_click_on_the_manage_hint_hands_off_to_the_agents_view() {
+fn the_manage_hint_is_no_longer_shown() {
     let frames = settled_frames("1 heartbeat");
-    let (row, col) = locate(&frames, "manage").expect("the tray's manage hint renders");
-    let outcome = run_plan(vec![
-        HeadlessStep::WaitIdle { timeout_ms: 30_000 },
-        HeadlessStep::WaitRender {
-            needle: "manage".to_string(),
-            timeout_ms: 10_000,
-        },
-        HeadlessStep::Mouse(press(col + 2, row + 1)),
-        HeadlessStep::Mouse(release(col + 2, row + 1)),
-    ]);
     assert!(
-        outcome.return_to_agents_view,
-        "the hint click handed the pane to the agents view"
-    );
-    assert!(
-        outcome.agents_view_scope.is_none(),
-        "the hint opens the global agents view, not a scope"
+        frames.iter().all(|frame| !frame.contains("manage")),
+        "no manage hint: {}",
+        frames.last().expect("frames")
     );
 }
 
@@ -504,46 +527,12 @@ fn a_click_on_the_goal_group_opens_the_goal_panel() {
     );
 }
 
-/// The hint's click keeps the key's gate: with a draft the left arrow is the caret motion, not
-/// the agents-back handoff (Macroscope: the unconditional dispatch stashed a draft).
-#[test]
-fn a_click_on_the_manage_hint_with_a_draft_opens_nothing() {
-    let frames = settled_frames("manage");
-    let (row, col) = locate(&frames, "manage").expect("the tray's manage hint renders");
-    let outcome = run_plan(vec![
-        HeadlessStep::WaitIdle { timeout_ms: 30_000 },
-        HeadlessStep::WaitRender {
-            needle: "manage".to_string(),
-            timeout_ms: 10_000,
-        },
-        HeadlessStep::Type("draft stays".to_string()),
-        HeadlessStep::WaitRender {
-            needle: "draft stays".to_string(),
-            timeout_ms: 5_000,
-        },
-        HeadlessStep::Mouse(press(col + 2, row + 1)),
-        HeadlessStep::Mouse(release(col + 2, row + 1)),
-        HeadlessStep::WaitRender {
-            needle: "draft stays".to_string(),
-            timeout_ms: 3_000,
-        },
-    ]);
-    let last = outcome.frames.last().expect("a frame after the click");
-    assert!(
-        last.contains("draft stays"),
-        "the draft stays in the editor: {last}"
-    );
-    assert!(
-        !outcome.return_to_agents_view,
-        "the hint click with a draft hands nothing off"
-    );
-}
-
 /// The gap between segments is inert — the cells the click surface never recorded.
 #[test]
 fn a_click_on_the_separator_between_groups_opens_nothing() {
     let frames = settled_frames("1 heartbeat");
-    let (row, _) = locate(&frames, "subagents").expect("the dock row renders");
+    // yusAgent (YA-10, ticket 56): the collapsed dock draws only its groups with work.
+    let (row, _) = locate(&frames, "1 heartbeat").expect("the dock row renders");
     let text = frames
         .last()
         .expect("the settled frame")
@@ -555,7 +544,7 @@ fn a_click_on_the_separator_between_groups_opens_nothing() {
     let outcome = run_plan(vec![
         HeadlessStep::WaitIdle { timeout_ms: 30_000 },
         HeadlessStep::WaitRender {
-            needle: "subagents".to_string(),
+            needle: "1 heartbeat".to_string(),
             timeout_ms: 10_000,
         },
         HeadlessStep::Mouse(press(col + 1, row + 1)),
@@ -580,7 +569,9 @@ fn a_click_on_the_separator_between_groups_opens_nothing() {
 fn hover_motions_across_the_dock_never_disturb_the_click() {
     let frames = settled_frames("1 heartbeat");
     let (dock_row, dock_col) = locate(&frames, "1 heartbeat").expect("the dock row renders");
-    let (hint_row, hint_col) = locate(&frames, "manage").expect("the tray hint renders");
+    // yusAgent (YA-10, ticket 56): no hint any more; the line under the input sits right above the
+    // dock.
+    let (hint_row, hint_col) = (dock_row - 1, 2);
     let outcome = run_plan(vec![
         HeadlessStep::WaitIdle { timeout_ms: 30_000 },
         HeadlessStep::WaitRender {

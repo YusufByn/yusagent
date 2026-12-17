@@ -808,6 +808,9 @@ async fn run_agents_view_surface(
         &surface_mounted,
         options.show_hardware_cursor,
     )?;
+    // yusAgent (YA-10, ticket 56): light or dark, asked once before the first frame.
+    let headless = !matches!(renderer, Renderer::Terminal { .. });
+    crate::ya_cli::theme::detect_at_startup(&options.theme, headless, &mut mode.theme).await;
     // The first frame renders from the live roster the moment the surface mounts: the
     // saved-catalog fetch applies as an input when it lands instead of holding the frame.
     renderer.draw(&mut mode);

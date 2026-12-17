@@ -2105,6 +2105,8 @@ Constat et plan : `docs/tickets/53-corrections-affichage.md`.
 
 **Lignes upstream** : 10 modifiées et 7 ajoutées dans 5 fichiers (`git diff --numstat` : 17 insertions, 10 suppressions). Budget de Yusuf : 10 et 13.
 
+**Suite (17/12/2026, sur la branche de la PR #119)** : `crates/pa-daemon/tests/saved_session_wake_e2e.rs` (test upstream, 2 lignes modifiées, `:428`, `:440`). Le test comptait « again » dans l'historique de la session réveillée et en attendait 2. Depuis la PR A, le worker écrit `[python-state-restored]` dans l'historique, et ce texte contient « These names are available again » (`session_engine/state_restore_notice.rs:31`). Si le kernel de la session réveillée est prêt avant le deuxième envoi, le compte passe à 3 et n'en redescend jamais. Cause trouvée et reproduite par Yusuf (venv du kernel installée comme en CI, 10 s d'attente avant le `kill`, 8 s avant l'envoi `s2`). Échecs vus : `main` au run 50036467412, puis la branche `ya-56-cli` aux runs 50072749804, 50076169912 et 50110578986 (shard 4/8, `:228`, « condition never became true »). Ce n'est pas une instabilité. Correction : le deuxième envoi dit « second ping », et le test compte « second ping ». Aucun code du produit. Les autres comptes d'un mot dans les tests de pa-daemon et pa-cli ne cherchent aucun mot du texte de la ligne.
+
 ## Corrections d'affichage vues au contrôle de la PR #117 (YA-10, ticket 55)
 
 Constat, plan et réponses de Yusuf : `docs/tickets/55-corrections-affichage.md`.
@@ -2126,6 +2128,45 @@ Constat, plan et réponses de Yusuf : `docs/tickets/55-corrections-affichage.md`
 | `extensions/vscode/test/e2e/suite-real.ts` | modif. (test du fork) | Le test `edit()` attend « Undone » sur la rangée, et plus seulement le fichier disparu, avant le message suivant : course du test vue au run 50007482671. | YA-10 (ticket 55) |
 
 **Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** : 0.
+
+## Refonte du CLI, PR 1 : thème, barres et ligne sous la saisie (YA-10, ticket 56)
+
+Constat, plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md`. Affichage seulement : touches, actions, `-p`, RPC, ACP et ce que sert le démon inchangés.
+- Thèmes `yusagent-dark` et `yusagent-light` (couleurs de `docs/design/cli/README.md`). Texte courant : couleur du terminal (`"text": ""`) ; couleurs du README sur les fonds peints (saisie, message, panneaux, diff). Contrôle de la PR 1, point 1 : un passage sur l'image finie (`ya_cli/paint.rs`) donne la couleur `userMessageText` à tout texte sans couleur propre posé sur un fond peint (texte tapé, curseur et sélection de la saisie, commandes slash, lignes sélectionnées, panneaux, diff) ; sans effet sous `prime`, `dark` et `light`, dont le `userMessageText` est vide.
+- Thème non réglé : requête OSC 11 une fois, après le lancement du lecteur et avant la première image, 100 ms au plus ; sombre sans réponse. Un thème réglé est gardé, rien n'est demandé. La vue Agents ouverte en premier (`yusagent agents`, `--resume`, `--continue`) pose la même question, au même moment (contrôle de la PR 1, point 2) ; une seule question par processus. La réponse, même tardive, est retirée par le lecteur avant le garde des séquences (`ya_cli/osc.rs`).
+- Barre du haut : dossier en gras, branche (lue dans `HEAD`, sans lancer git, toutes les 2 s au plus), nom de session en gris coupé par une ellipse, absent s'il est égal au dossier affiché ; modèle · effort à droite. Le coût passe sur la ligne sous la saisie.
+- Ligne sous la saisie (à la place de la barre du bas) : « auto · no sandbox » ou la surcharge à gauche ; contexte de la dernière requête (entrée, cache compris, sur la fenêtre), part lue du cache, coût. Après une compaction, contexte absent jusqu'à la requête suivante. « ← manage » retiré de l'affichage (touche inchangée, ligne ajoutée dans `/hotkeys`).
+- Saisie : `›` en couleur de travail, « Ask yusAgent ». Message de l'utilisateur : une bande d'une ligne, sans les lignes vides, `›` en colonne 1 et texte en colonne 4 comme la saisie, lignes suivantes comprises (contrôle de la PR 1, point 4).
+- « Collapsed mode (ctrl+o to expand) » retiré de l'affichage (touche inchangée, déjà dans `/hotkeys`).
+- Dock : sans filet, sans groupe à 0, absent si tout est à 0 ; sélectionné, il montre tous les groupes comme avant.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-tui/src/ya_cli/` (`mod.rs`, `theme.rs`, `osc.rs`, `top_bar.rs`, `line.rs`, `band.rs`, `dock.rs`, `paint.rs`, `tests/`) | nouveau (fork) | Le module de la refonte et ses tests. | YA-10 (ticket 56) |
+| `crates/pa-cli/tests/ya_agents_view_theme_pty_e2e.rs` | nouveau (fork) | Vue Agents ouverte en premier, dans un pty : la question OSC 11 avant toute image, une seule fois, et l'image en thème clair après une réponse claire. | YA-10 (ticket 56) |
+| `crates/pa-types/themes/yusagent-dark.json`, `yusagent-light.json` | nouveau (fork) | Les deux thèmes. | YA-10 (ticket 56) |
+| `crates/pa-types/src/themes.rs` | modif. upstream | Les deux noms dans `BUILTIN_THEME_NAMES` et `builtin_theme_json`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/lib.rs` | modif. upstream | `mod ya_cli`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/app.rs` | modif. upstream | `load_theme` : thème vide → `ya_cli::theme::or_default` ; noms connus = `BUILTIN_THEME_NAMES`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/interactive/run.rs` | modif. upstream | `detect_at_startup` après `Renderer::setup`, avant la première image. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/agents_view.rs` | modif. upstream | Même appel dans `run_agents_view_surface`, sur `mode.theme`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/frame.rs`, `view/flush.rs`, `agents_view/render.rs` | modif. upstream | `ya_cli::paint` sur l'image plein écran, sur l'image de la vue Agents et sur les lignes du transcript écrites à la sortie. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/input.rs` | modif. upstream | Le lecteur passe chaque écriture par `ReplyFilter::strip` avant `merge_legacy_meta_escapes`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view.rs` | modif. upstream | Champ `ya_usage`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/apply.rs` | modif. upstream | `ya_usage.record` sur une réponse finie, `ya_usage.compacted` sur une compaction réussie. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/chrome.rs` | modif. upstream | `render_top_bar` → `ya_cli::top_bar` ; `render_prompt_context` rend une ligne vide. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/panels.rs` | modif. upstream | Ligne sous la saisie à la place de `render_tray_with_hint`, dock par `ya_cli::dock`, texte d'attente « Ask yusAgent ». | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/editor_surface.rs` | modif. upstream | Invite `› `, en couleur de travail. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/rows.rs`, `view/geometry.rs` | modif. upstream | Message de l'utilisateur et son compte de lignes par `ya_cli::band`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/settings.rs` | modif. upstream | Valeur courante de la ligne Theme de `/settings` quand le réglage est vide : le thème détecté (était `prime`). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/hotkeys.rs` | modif. upstream | Ligne « Manage sessions (when editor is empty) ». | YA-10 (ticket 56) |
+| `.changes/ya-56-cli.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
+| `scripts/check_link_frames.py`, `scripts/check_ipython_diff_frames.py` | modif. upstream (contrôles) | La parité avec TS se mesure, côté Rust, sous le thème `prime` (réglé dans le `settings.json` du cas Rust) : un thème non réglé vaut maintenant `yusagent-dark`. | YA-10 (ticket 56) |
+| `scripts/check_dock_events.py`, `scripts/test_check_dock_events.py` | modif. upstream (contrôles) | Dock replié : 0 sous-agent se lit à l'absence du groupe. | YA-10 (ticket 56) |
+| Tests upstream adaptés (pa-tui) : `chrome/tests.rs`, `view/tests.rs`, `view/click.rs`, `view/restyle.rs`, `selection.rs`, `interactive/tests.rs`, `tests/chat_detail_persist_headless.rs`, `chat_open_first_frame_headless.rs`, `dock_arrows_headless.rs`, `dock_click_headless.rs`, `effort_tray_label_headless.rs`, `esc_repeat_ladder_headless.rs`, `info_panel_headless.rs`, `mouse_click_open_headless.rs`, `mouse_selection_headless.rs`, `touch_click_headless.rs`, `transcript_window_headless.rs`, `tray_prompt_down_headless.rs` | modif. upstream (tests) | Ancres de l'ancien affichage remplacées : ligne du mode de détail, `← manage`, filet et groupes à 0 du dock, invite `>`, message sur trois lignes (puis, au contrôle de la PR 1, son texte en colonne 4 dans `mouse_selection_headless.rs`), coût dans la barre du haut, `model:effort`. Les colonnes cherchées par `str::find` comptent les cellules (le `›` fait trois octets). Les tests du clic sur `← manage` laissent place à un test de son absence. | YA-10 (ticket 56) |
+| Tests upstream adaptés (pa-cli) : `tests/agents_view_subagents_e2e.rs`, `cursor_visibility_e2e.rs`, `interactive_daemon_e2e.rs`, `session_stop_dock_e2e.rs`, `subagent_panel_nav_e2e.rs`, `suspend_signal_e2e.rs`, `transcript_window_e2e.rs` | modif. upstream (tests) | Mêmes ancres. `transcript_window_e2e` : à la descente, la frontière de la compaction peut tomber entre deux pages ; le test exige le résumé une fois, après le dernier tour compacté et avant le suivant, dans une image qui montre au moins l'un des deux. | YA-10 (ticket 56) |
+
+**Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** (hors tests) : 53 ajoutées, 20 retirées (`git diff --numstat 58b85b036 HEAD -- <les 18 fichiers upstream ci-dessus>`, base de la branche). Contrôle de la PR 1 : 12 ajoutées, 2 retirées, dont 9 et 2 pour le point 1 (`view/frame.rs` 2/1, `view/flush.rs` 4/0, `agents_view/render.rs` 3/1) et 3 pour le point 2 (`agents_view.rs`).
 
 ## Code repris d'Unharnessed
 

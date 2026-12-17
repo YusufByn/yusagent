@@ -567,3 +567,11 @@ Le module de test du skill qui lève est posé dans le dossier temporaire du tes
   4. Un tour sans texte de réponse affiche l'en-tête yusAgent vide. Ticket 55.
 
 Tickets 51 et 34 clos par la PR #117.
+
+## 13. Suite : `saved_session_wake_e2e` (17/12/2026)
+
+- **Symptôme** : `crates/pa-daemon/tests/saved_session_wake_e2e.rs:228`, « condition never became true » (shard 4/8). Vu sur `main` (run 50036467412), puis à chaque run de la branche `ya-56-cli` (50072749804, 50076169912, 50110578986).
+- **Cause** (trouvée et reproduite par Yusuf) : le dernier `wait_until` attend `text.matches("again").count() == 2`. Depuis la PR A, le worker écrit `[python-state-restored]` dans l'historique, et son texte contient « These names are available again » (`crates/pa-core/src/session_engine/state_restore_notice.rs:31`). Si le kernel de la session réveillée est prêt avant le deuxième envoi, le compte vaut 3 et n'en redescend jamais. Reproduction : venv du kernel installée comme en CI, 10 s d'attente avant le `kill`, 8 s avant l'envoi `s2`.
+- **Correction**, sur la branche de la PR #119 (commit YA-18 séparé) : le deuxième envoi dit « second ping », et le test compte « second ping » (`:428`, `:440`). Deux lignes de test upstream, aucun code du produit.
+- **Autres tests vérifiés** : dans pa-daemon et pa-cli, aucun autre compte (`matches(…).count()`, `filter(contains).count()`, `match_indices`, `split().count()`) ne cherche un mot du texte de la ligne. Les tests qui comptent des messages ou des lignes, plutôt qu'un mot, n'ont pas été passés en revue.
+- Ce n'est pas une instabilité : rien n'est noté dans « Instabilité probable ».
