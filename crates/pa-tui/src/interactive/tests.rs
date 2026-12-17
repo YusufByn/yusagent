@@ -329,13 +329,11 @@ fn the_startup_placeholder_carries_the_dock_a_fresh_session_mounts() {
         .iter()
         .map(|line| line.iter().map(|span| span.content.as_str()).collect())
         .collect();
-    assert_eq!(
-        rows[rows.len() - 2..],
-        [
-            "\u{2500}".repeat(100),
-            " \u{25c6} 0 subagents  \u{b7}  \u{25f7} 0 heartbeats  \u{b7}  \u{25b8} 0 shells"
-                .to_string(),
-        ],
-        "the placeholder's last two rows are the dock's rule and zero row"
+    // yusAgent (YA-10, ticket 56): a dock at zero is not drawn, on the placeholder as on the
+    // landed frame, so the geometry still matches.
+    assert!(
+        rows.iter()
+            .all(|row| !row.contains('\u{2500}') && !row.contains("subagents")),
+        "the placeholder draws no rule and no zero dock: {rows:?}"
     );
 }

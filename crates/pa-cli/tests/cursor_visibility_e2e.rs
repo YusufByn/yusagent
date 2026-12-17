@@ -223,18 +223,20 @@ fn shell_markers_are_reserved_for_the_exit_transcript() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut harness = CursorHarness::start();
     harness.wait_from_start("\x1b[?2026l", "the attached transcript frame finished");
+    // yusAgent (YA-10, ticket 56): no rule above the dock and no dock at 0, so the editor sits on
+    // row 22 here too.
     let mark = harness.mark();
     harness.write(b"hi");
     harness.wait_from(
         mark,
-        "\x1b[?25l\x1b[20;7H",
+        "\x1b[?25l\x1b[22;7H",
         "the editor parked the hidden caret after the typed text",
     );
     let mark = harness.mark();
     harness.write(b"\x7f\x7f");
     harness.wait_from(
         mark,
-        "\x1b[?25l\x1b[20;5H",
+        "\x1b[?25l\x1b[22;5H",
         "the editor emptied back to the bare caret",
     );
     harness.write(b"\x04");

@@ -314,14 +314,13 @@ async fn down_arrow_focuses_the_dock_and_enter_opens_the_scoped_agents_view() {
             .await
             .expect("parent session run");
 
-    // The dock renders at attach as the one-line activity row (unfocused;
-    // Enter is the direct launcher). The consolidated subagents segment
-    // reads zero (the passivated child is finished) and stays mounted —
-    // the child remains browsable history.
-    let attached = first_frame_of(&parent_run.frames, "subagent");
+    // yusAgent (YA-10, ticket 56): the consolidated subagents segment reads zero (the passivated
+    // child is finished), so the unfocused dock is not drawn; Down still focuses it and the child
+    // remains browsable history.
+    let attached = first_frame_of(&parent_run.frames, "worker dispatched");
     assert!(
-        attached.contains("\u{25c6} 0 subagents"),
-        "the unfocused dock shows the consolidated subagents segment:\n{attached}"
+        !attached.contains("subagent"),
+        "the unfocused dock hides a group at zero:\n{attached}"
     );
     assert!(
         !parent_run
@@ -419,8 +418,8 @@ async fn down_arrow_focuses_the_dock_and_enter_opens_the_scoped_agents_view() {
             .expect("child session run");
     let child_frame = frame_of(&child_run.frames, "work complete alpha");
     assert!(
-        child_frame.contains("\u{2190} manage  depth 1"),
-        "the drilled-in child tray shows the manage hint and its depth:\n{child_frame}"
+        child_frame.contains("depth 1") && !child_frame.contains("manage"),
+        "the drilled-in child's line shows its depth, without the manage hint (yusAgent, YA-10, ticket 56):\n{child_frame}"
     );
     assert!(
         child_run.return_to_agents_view,
@@ -499,14 +498,16 @@ async fn the_title_bills_a_passive_subagents_spend() {
         .await
         .expect("parent session run");
     // The top bar row: the chat name plus the family rollup, with no split.
-    let top_bar = frame_of(&run.frames, "$1.30")
+    // yusAgent (YA-10, ticket 56): the spend moved from the top bar to the line under the input.
+    let frame = frame_of(&run.frames, "$1.30");
+    let top_bar = frame.lines().next().expect("the top bar row").to_string();
+    let line = frame
         .lines()
-        .next()
-        .expect("the top bar row")
-        .to_string();
+        .find(|row| row.trim_end().ends_with("$1.30"))
+        .unwrap_or_default();
     assert!(
-        top_bar.contains("title bill parent") && top_bar.contains("$1.30"),
-        "the top bar bills the family rollup beside the chat name:\n{top_bar}"
+        top_bar.contains("title bill parent") && !line.is_empty(),
+        "the line under the input bills the family rollup:\n{frame}"
     );
 }
 
@@ -604,13 +605,15 @@ async fn the_title_bills_a_deleted_subagents_spend() {
     // The top bar row (render_top_bar): the parent's own $1.00 plus the
     // deleted child's $0.30, the family rollup - the child's spend
     // bills through the bucket even though no row exists for it.
-    let top_bar = frame_of(&run.frames, "$1.30")
+    // yusAgent (YA-10, ticket 56): the spend moved from the top bar to the line under the input.
+    let frame = frame_of(&run.frames, "$1.30");
+    let top_bar = frame.lines().next().expect("the top bar row").to_string();
+    let line = frame
         .lines()
-        .next()
-        .expect("the top bar row")
-        .to_string();
+        .find(|row| row.trim_end().ends_with("$1.30"))
+        .unwrap_or_default();
     assert!(
-        top_bar.contains("title del parent") && top_bar.contains("$1.30"),
-        "the top bar bills the family rollup beside the chat name:\n{top_bar}"
+        top_bar.contains("title del parent") && !line.is_empty(),
+        "the line under the input bills the family rollup:\n{frame}"
     );
 }

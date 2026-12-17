@@ -281,7 +281,8 @@ fn marker_rows(frame: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
-const ROWS_PER_MESSAGE: isize = 3;
+// yusAgent (YA-10, ticket 56): the user message is one row, no blank row above it.
+const ROWS_PER_MESSAGE: isize = 2;
 
 /// The transcript row at the frame's top, from its marker lines above any gap row
 /// (which must agree). The first message has no leading spacer, so it is skipped.

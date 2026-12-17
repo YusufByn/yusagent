@@ -465,8 +465,9 @@ fn repeated_escape_converges_to_the_inert_empty_state() {
         !last.contains(TREE_PANE),
         "the final frame is the inert empty editor, not the reopened selector: {last}"
     );
+    // yusAgent (YA-10, ticket 56): the prompt mark is `›`.
     assert!(
-        last.contains('>') && !last.contains("No entries in session"),
+        last.contains('\u{203a}') && !last.contains("No entries in session"),
         "the final frame shows the empty prompt, not a tree or note row: {last}"
     );
 }

@@ -427,8 +427,8 @@ fn line_of(frame: &str, needle: &str) -> Option<usize> {
 /// its row); unfocusing collapses it back to the single line.
 #[test]
 fn focus_expands_the_dock_into_one_row_per_group_and_unfocus_collapses_it() {
-    let collapsed =
-        " \u{25c6} 0 subagents  \u{b7}  \u{25f7} 1 heartbeat  \u{b7}  \u{25b8} 0 shells  \u{b7}  Pursuing goal (0s)";
+    // yusAgent (YA-10, ticket 56): the collapsed dock draws only its groups with work.
+    let collapsed = " \u{25f7} 1 heartbeat  \u{b7}  Pursuing goal (0s)";
     let steps = vec![
         HeadlessStep::WaitRender {
             needle: collapsed.to_string(),
@@ -619,15 +619,14 @@ fn a_rebound_right_keeps_its_configured_action() {
     );
 }
 
-/// The all-zero dock (the operator's 2026-09-28 directive): the dock row still renders zero
-/// counts, and Enter on the Subagents group opens the scoped agents view's empty roster.
+/// The all-zero dock (the operator's 2026-09-28 directive): Enter on the Subagents group opens
+/// the scoped agents view's empty roster. yusAgent (YA-10, ticket 56): the collapsed dock is not
+/// drawn when every group is at 0; the focus key still expands it.
 #[test]
 fn an_all_zero_dock_renders_and_opens_the_empty_scoped_agents_view() {
     let steps = vec![
         HeadlessStep::WaitRender {
-            needle:
-                " \u{25c6} 0 subagents  \u{b7}  \u{25f7} 0 heartbeats  \u{b7}  \u{25b8} 0 shells"
-                    .to_string(),
+            needle: "Ask yusAgent".to_string(),
             timeout_ms: 5_000,
         },
         HeadlessStep::Key(alt_a()),
@@ -636,10 +635,8 @@ fn an_all_zero_dock_renders_and_opens_the_empty_scoped_agents_view() {
     let outcome = run_plan(steps, None, None);
     let all = outcome.frames.join("\n");
     assert!(
-        all.contains(
-            " \u{25c6} 0 subagents  \u{b7}  \u{25f7} 0 heartbeats  \u{b7}  \u{25b8} 0 shells"
-        ),
-        "the all-zero dock renders:\n{all}"
+        !all.contains("\u{25c6} 0 subagents"),
+        "the all-zero dock is not drawn:\n{all}"
     );
     assert!(
         outcome.return_to_agents_view,
@@ -748,14 +745,15 @@ fn a_roster_push_alone_remounts_the_dock_count_and_the_title_cost() {
 #[test]
 fn b_a_goal_update_alone_mounts_the_dock_goal_row() {
     let steps = vec![HeadlessStep::WaitRender {
-        needle: "shells  \u{b7}  Pursuing goal (12s)".to_string(),
+        needle: "Pursuing goal (12s)".to_string(),
         timeout_ms: 5_000,
     }];
     let pushes = vec![goal_event_push(12)];
     let outcome = run_plan_with_roster(steps, None, None, Vec::new(), pushes);
     let last = outcome.frames.last().cloned().unwrap_or_default();
+    // yusAgent (YA-10, ticket 56): the goal is the only group with work, so it stands alone.
     assert!(
-        last.contains("shells  \u{b7}  Pursuing goal (12s)"),
+        last.lines().any(|row| row.trim() == "Pursuing goal (12s)"),
         "the goal update mounted the dock's goal row:\n{}",
         outcome.frames.join("\n")
     );
@@ -765,10 +763,18 @@ fn b_a_goal_update_alone_mounts_the_dock_goal_row() {
 /// on its own event.
 #[test]
 fn c_a_child_settle_alone_drops_the_dock_running_count() {
-    let steps = vec![HeadlessStep::WaitRender {
-        needle: "\u{25c6} 0 subagents".to_string(),
-        timeout_ms: 5_000,
-    }];
+    // yusAgent (YA-10, ticket 56): the subagents group at 0 is not drawn, so the settle is the
+    // running count leaving the dock.
+    let steps = vec![
+        HeadlessStep::WaitRender {
+            needle: "dock arrows session".to_string(),
+            timeout_ms: 5_000,
+        },
+        HeadlessStep::WaitGone {
+            needle: "\u{25c6} 1 subagent".to_string(),
+            timeout_ms: 5_000,
+        },
+    ];
     let roster = vec![roster_snapshot(&[
         parent_row(),
         child_row("c1", "running", 0.42),
@@ -777,7 +783,7 @@ fn c_a_child_settle_alone_drops_the_dock_running_count() {
     let outcome = run_plan_with_roster(steps, None, None, roster, pushes);
     let last = outcome.frames.last().cloned().unwrap_or_default();
     assert!(
-        last.contains("\u{25c6} 0 subagents"),
+        !last.contains("subagent"),
         "the settle push dropped the dock's running count:\n{}",
         outcome.frames.join("\n")
     );

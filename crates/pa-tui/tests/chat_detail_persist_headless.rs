@@ -384,13 +384,13 @@ fn ctrl_o() -> KeyEvent {
     KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL)
 }
 
-const DETAILS_LABEL: &str = "Details mode (Ctrl+O to expand)";
-const ALL_LABEL: &str = "Expanded mode (Ctrl+O to collapse)";
-const OVERVIEW_LABEL: &str = "Collapsed mode (Ctrl+O to expand)";
+// yusAgent (YA-10, ticket 56): the detail mode is no longer shown (its key and its setting are
+// unchanged), so the level is read from what Ctrl+O saves: the cycle is overview -> details ->
+// all -> overview, and each press saves the level it lands on.
 
-fn wait_label(label: &str) -> HeadlessStep {
+fn wait_text(text: &str) -> HeadlessStep {
     HeadlessStep::WaitRender {
-        needle: label.to_string(),
+        needle: text.to_string(),
         timeout_ms: 10_000,
     }
 }
@@ -403,7 +403,7 @@ fn ctrl_o_pick_persists_and_a_later_chat_reopens_at_it() {
     // Run one: an unset store, so the chat starts at the `overview` startup level (the collapse
     // mode); one Ctrl+O reveals the thinking (details-with-thinking) and saves it.
     let run_one = Arc::new(StubSettings::default());
-    let frames = run_plan(
+    run_plan(
         run_one.clone(),
         MockSession {
             active: "s1",
@@ -411,53 +411,56 @@ fn ctrl_o_pick_persists_and_a_later_chat_reopens_at_it() {
             name: "detail persist session",
         },
         vec![
-            wait_label(OVERVIEW_LABEL),
+            wait_text("detail persist session"),
             HeadlessStep::Key(ctrl_o()),
-            wait_label(DETAILS_LABEL),
+            HeadlessStep::WaitMs(300),
         ],
-    );
-    let all = frames.join("\n");
-    assert!(
-        all.contains(OVERVIEW_LABEL),
-        "the chat starts at the collapsed startup level: {all}"
-    );
-    assert!(
-        all.contains(DETAILS_LABEL),
-        "ctrl+o reveals the thinking level: {all}"
     );
     assert_eq!(
         run_one.stored().as_deref(),
         Some("details"),
-        "the ctrl+o pick saves the chatDetail setting"
+        "the chat starts at the collapsed level and the ctrl+o pick saves details"
     );
 
     // Run two: a fresh process whose store carries the saved level, opening a different chat. TS
-    // #2709 (`next = createMode(harness)`): it starts at `details`, no key pressed.
+    // #2709 (`next = createMode(harness)`): it starts at `details`, so one press lands on `all`.
     let run_two = Arc::new(StubSettings {
         chat_detail: Mutex::new(Some("details".to_string())),
     });
-    let frames = run_plan(
+    run_plan(
         run_two.clone(),
         MockSession {
             active: "s2",
             wire: "sess-2",
             name: "the next chat",
         },
-        vec![wait_label(DETAILS_LABEL)],
-    );
-    let all = frames.join("\n");
-    assert!(
-        !all.contains(OVERVIEW_LABEL),
-        "a later chat opens at the saved level, not the collapsed default: {all}"
-    );
-    assert!(
-        all.contains(DETAILS_LABEL),
-        "a later chat renders the saved details level: {all}"
+        vec![wait_text("the next chat"), HeadlessStep::WaitMs(300)],
     );
     assert_eq!(
         run_two.stored().as_deref(),
         Some("details"),
         "opening at the saved level re-saves nothing"
+    );
+    let run_three = Arc::new(StubSettings {
+        chat_detail: Mutex::new(Some("details".to_string())),
+    });
+    run_plan(
+        run_three.clone(),
+        MockSession {
+            active: "s3",
+            wire: "sess-3",
+            name: "the chat after",
+        },
+        vec![
+            wait_text("the chat after"),
+            HeadlessStep::Key(ctrl_o()),
+            HeadlessStep::WaitMs(300),
+        ],
+    );
+    assert_eq!(
+        run_three.stored().as_deref(),
+        Some("all"),
+        "a later chat opens at the saved details level: one press lands on all"
     );
 }
 
@@ -466,7 +469,7 @@ fn the_cycle_saves_the_overview_wrap_too() {
     let settings = Arc::new(StubSettings {
         chat_detail: Mutex::new(Some("all".to_string())),
     });
-    let frames = run_plan(
+    run_plan(
         settings.clone(),
         MockSession {
             active: "s1",
@@ -474,15 +477,10 @@ fn the_cycle_saves_the_overview_wrap_too() {
             name: "wrap session",
         },
         vec![
-            wait_label(ALL_LABEL),
+            wait_text("wrap session"),
             HeadlessStep::Key(ctrl_o()),
-            wait_label(OVERVIEW_LABEL),
+            HeadlessStep::WaitMs(300),
         ],
-    );
-    let all = frames.join("\n");
-    assert!(
-        all.contains(OVERVIEW_LABEL),
-        "ctrl+o wraps all -> overview: {all}"
     );
     assert_eq!(
         settings.stored().as_deref(),

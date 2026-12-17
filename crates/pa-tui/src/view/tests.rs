@@ -801,7 +801,8 @@ fn inline_frame_is_transcript_plus_dock_without_padding() {
     assert!(inline.iter().any(|l| text_of(l).contains("reply 29")));
     assert!(frame.len() == 24 && inline.len() != frame.len());
     let joined = inline.iter().map(text_of).collect::<Vec<_>>().join("\n");
-    assert!(joined.contains("Collapsed mode"));
+    // yusAgent (YA-10, ticket 56): the detail mode is no longer shown; the placeholder is.
+    assert!(joined.contains("Ask yusAgent"));
 }
 
 #[test]
@@ -813,7 +814,8 @@ fn dock_pads_window_between_splash_and_editor() {
     let frame = v.render_frame(60, 40);
     assert_eq!(frame.len(), 40);
     let joined = frame.iter().map(text_of).collect::<Vec<_>>().join("\n");
-    assert!(joined.contains("Collapsed mode"));
+    // yusAgent (YA-10, ticket 56): the detail mode is no longer shown; the placeholder is.
+    assert!(joined.contains("Ask yusAgent"));
 }
 
 fn view_with(entries: Vec<ChatEntry>) -> AgentView {
@@ -1328,14 +1330,15 @@ fn streaming_assistant_updates_across_frames() {
 fn action_toasts_render_as_a_pill_coalesce_and_auto_dismiss() {
     // A transcript taller than the window puts real content on the
     // window's top row, so the pill lands over a covered row.
-    let mut view = view_with(
-        (0..40)
-            .map(|index| ChatEntry::Status {
-                text: format!("covered line {index}"),
-                kind: crate::chat::StatusKind::Info,
-            })
-            .collect(),
-    );
+    // yusAgent (YA-10, ticket 56): one status of 40 lines, so no spacer row can land under the
+    // pill whatever the window's height.
+    let mut view = view_with(vec![ChatEntry::Status {
+        text: (0..40)
+            .map(|index| format!("covered line {index}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        kind: crate::chat::StatusKind::Info,
+    }]);
     view.toasts.push("Copied to clipboard");
     let frame = view.render_frame(60, 24);
     let rows: Vec<String> = frame

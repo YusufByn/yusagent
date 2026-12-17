@@ -277,11 +277,6 @@ fn run_open(transcript: &OpeningTranscript) -> Vec<String> {
     outcome.frames
 }
 
-/// The dock's divider rule: one full-width row of box-drawing heavies.
-fn is_divider_row(line: &str, width: usize) -> bool {
-    !line.is_empty() && line.chars().count() == width && line.chars().all(|c| c == '\u{2500}')
-}
-
 /// The dock's counts are first-frame state: every captured frame carries both rows with the final
 /// count, so the delayed dock data never repaints the row in late.
 #[test]
@@ -291,10 +286,8 @@ fn the_activity_dock_is_in_every_frame_from_the_first() {
     let offenders: Vec<usize> = frames
         .iter()
         .enumerate()
-        .filter(|(_, frame)| {
-            !frame.contains("\u{25f7} 1 heartbeat")
-                || !frame.lines().any(|line| is_divider_row(line, 100))
-        })
+        // yusAgent (YA-10, ticket 56): the dock has no divider rule any more.
+        .filter(|(_, frame)| !frame.contains("\u{25f7} 1 heartbeat"))
         .map(|(index, _)| index)
         .collect();
     assert!(
@@ -323,7 +316,9 @@ fn a_direct_open_into_content_never_renders_the_splash() {
         "the pinned title row rides the first content frame:\n{first}"
     );
     assert!(
-        frames.iter().all(|frame| !frame.contains("yusAgent")),
+        // yusAgent (YA-10, ticket 56): the input's placeholder reads "Ask yusAgent"; the splash
+        // is the versioned brand line.
+        frames.iter().all(|frame| !frame.contains("yusAgent v")),
         "the brand splash never renders for a direct open into content:\n{}",
         frames.join("\n---frame---\n")
     );
