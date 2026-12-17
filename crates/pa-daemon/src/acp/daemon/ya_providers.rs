@@ -171,7 +171,7 @@ pub(super) fn serves(method: &str) -> bool {
 
 /// The client's notifications: `login_cancel` cancels the running sign-in. yusAgent (YA-18,
 /// ticket 43, PR 4): `_yus/kernel/watch` goes to the kernel panel, through this hook (no upstream
-/// line).
+/// line); since ticket 55 (control), the `session/load` request too (every frame comes here).
 pub(super) fn notified(incoming: &Incoming) {
     super::super::ya_turns::kernel::notified(incoming);
     if let Incoming::Notification { method, .. } = incoming {

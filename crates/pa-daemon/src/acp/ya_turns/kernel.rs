@@ -33,7 +33,9 @@
 //! once, and the worker answers `Kernel is not running` until it has restored and bootstrapped. A
 //! variables read refused so while the view is visible is made again every 2 s, for 60 s at most,
 //! until one succeeds (an empty list too) or the view closes. A `watch` for a session not installed
-//! yet looks it up again on the same timer.
+//! yet looks it up again on the same timer. Since the control, only for the session the client
+//! loaded (`session/load`, a resume): a new conversation has no variable before its first cell,
+//! whose end reads them.
 //!
 //! Nothing here reaches the model, the session file or a log: ids and counts at most.
 //! Listed in `docs/fork-changes.md`.
@@ -247,16 +249,20 @@ pub(crate) fn notified(incoming: &jsonrpc::Incoming) {
 
 /// What a client frame asks of the watcher.
 fn input_of_frame(incoming: &jsonrpc::Incoming) -> Option<Input> {
-    let jsonrpc::Incoming::Notification { method, params } = incoming else {
-        return None;
-    };
-    if method != WATCH {
-        return None;
+    match incoming {
+        jsonrpc::Incoming::Notification { method, params } if method == WATCH => {
+            Some(Input::Watch {
+                acp: params.get("sessionId").and_then(Value::as_str)?.to_string(),
+                open: params.get("open").and_then(Value::as_bool)?,
+            })
+        }
+        // Read before the bridge installs the session (`daemon.rs`, `handle_incoming`), so before
+        // any `watch` for it. A refused load marks an id no session gets.
+        jsonrpc::Incoming::Request { method, params, .. } if method == "session/load" => Some(
+            Input::Resumed(super::super::ya_history::requested_id(params)),
+        ),
+        _ => None,
     }
-    Some(Input::Watch {
-        acp: params.get("sessionId").and_then(Value::as_str)?.to_string(),
-        open: params.get("open").and_then(Value::as_bool)?,
-    })
 }
 
 /// The watcher's state, on its own task.
@@ -305,10 +311,11 @@ struct Retry {
 
 impl Retry {
     /// A refusal for `acp`: the window opens, if it is not open already (a refusal does not
-    /// stretch it).
+    /// stretch it). Only for the session the client loaded.
     fn arm(&mut self, acp: &str, now: Instant) {
-        let _ = acp;
-        self.until.get_or_insert(now + RETRY_WINDOW);
+        if self.resumed.as_deref() == Some(acp) {
+            self.until.get_or_insert(now + RETRY_WINDOW);
+        }
     }
 
     /// The client loaded `acp`.
@@ -393,7 +400,8 @@ impl Watcher {
                         wanted.commands = true;
                         wanted.variables = true;
                     } else {
-                        // Ticket 55: not installed yet; looked up again on the retry's timer.
+                        // Ticket 55: not installed yet; looked up again on the retry's timer (a loaded
+                        // session only).
                         self.retry.arm(&acp, Instant::now());
                     }
                     self.open = Some(acp);
