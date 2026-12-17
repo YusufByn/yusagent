@@ -434,6 +434,17 @@ Contrôle de Yusuf : clair et sombre conformes dans Warp, quatre corrections, un
 
 Touches, préfixe, `-p`, RPC et ACP inchangés. Lignes upstream recomptées dans `docs/fork-changes.md`.
 
+### Clôture de la PR 1 (17/12/2026)
+
+- **Second contrôle de Yusuf**, conforme dans Warp sur `57f87282e` : clair, sombre, environ 50 colonnes, message aligné, nom de session, vue Agents. tmux non contrôlé.
+- **Commits après ce contrôle** : `d3a4c93d5` et `be8d2836c` (tests seulement : sélection par `select_left`, réponse DA1 dans le test pty) ; `5e25b74de` (YA-18, ticket 51 : `saved_session_wake_e2e` compte « second ping », voir le ticket 51 §13).
+- **CI du dernier commit** (`5e25b74de`) : les 17 checks requis en succès (`gh pr checks 119`), run `ci` 50119302002. Build macOS 50119283618 vert à la tentative 2 : la tentative 1 a été annulée sans runner ni étape, relance notée sur la PR. Binaire installé par `bench/smoke/tools/install-bin.sh 50119283618 5e25b74de919233c5e041020036e9037945e8899`.
+- **Merge** : PR #119 mergée sur l'accord de Yusuf, commit `58a51029c` sur `main`.
+- **Reporté** :
+  - contexte et cache pré-remplis après une reprise : PR 2 ;
+  - glyphes ou ASCII, accueil et rappel des touches : PR 4 ;
+  - onboarding en thème clair : PR 4.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
