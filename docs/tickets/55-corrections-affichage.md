@@ -241,3 +241,11 @@ Pour un tour arrêté ou en échec avec des fichiers et sans texte, la ligne de 
 - `crates/pa-daemon/src/acp/ya_turns/kernel.rs` : la requête `session/load` arrive au crochet du fork qui transmet déjà `_yus/kernel/watch` (`crates/pa-daemon/src/acp/daemon.rs:1134`, `daemon/ya_providers.rs:176`). Elle y est lue avant l'installation de la session, donc avant tout `watch` pour elle. `Retry::arm` n'ouvre la fenêtre que pour la session chargée.
 - Écart : le test e2e de la reprise ouvrait sa session par `--resume` puis `session/new`. Ce chemin n'est plus relu ; le test charge maintenant la conversation par `session/load`, comme l'extension (`extensions/vscode/src/session.ts:110-113`).
 - `suite-real.ts` : le test `edit()` attend « See Undone » sur la rangée du fichier. Les tests de `suite.ts` qui font Undo puis envoient un message l'attendaient déjà (`suite.ts:2490-2491`, `suite.ts:2562-2563`).
+
+## Clôture (17/12/2026)
+
+- Contrôle manuel de Yusuf conforme sur b90c4e008, en sombre et en clair, en Simple et en Details.
+- Écarts acceptés : relecture des variables pour une reprise par `session/load` seulement ; rouge des tests unitaires Rust pas vu en CI (la prochaine fois, PR en « ready » le temps de voir le rouge).
+- Build macOS de la branche : run 50026802989, relancé une fois (job annulé sans runner ni étape), succès.
+- PR #118 mergée sur b90c4e008 après revérification des 17 checks requis ; commit de merge 58b85b036.
+- Build macOS de `main` : run 50036474730 (workflow_dispatch sur 58b85b036), succès sans relance (10:55:42 à 11:08:04 UTC).
