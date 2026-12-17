@@ -1,8 +1,9 @@
 //! The top bar of the `Ligne` mock-up (answer 5): the folder in bold, its git branch, the session
 //! name in grey cut by an ellipsis; the model and its effort on the right. The cost left the bar
 //! for the line under the input. When room runs out, the session name goes first, then the branch,
-//! then the model; the folder stays. The branch is read from the repository's `HEAD` file, without
-//! running git, at most once every two seconds.
+//! then the model; the folder stays. A session named after its folder shows the folder once. The
+//! branch is read from the repository's `HEAD` file, without running git, at most once every two
+//! seconds.
 
 use crate::chrome::ChromeState;
 use crate::theme::{Theme, ThemeColor};
@@ -22,7 +23,8 @@ const BRANCH_TTL: Duration = Duration::from_secs(2);
 pub(crate) fn render(state: &ChromeState, theme: &Theme, width: usize) -> Line {
     let folder = folder_name(&state.cwd);
     let branch = cached_branch(&state.cwd);
-    let name = clean_name(&state.chat_name);
+    // A name equal to the folder shown says nothing more.
+    let name = clean_name(&state.chat_name).filter(|name| *name != folder);
     let model = model_label(state);
     let muted = theme.fg_style(ThemeColor::Muted);
     let dim = theme.fg_style(ThemeColor::Dim);
