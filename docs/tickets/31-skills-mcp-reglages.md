@@ -622,6 +622,7 @@ Total, estimé : environ 37 lignes ajoutées dans 7 fichiers upstream, 0 dans `w
 ### Tickets à part, ajout du 24/11/2026
 
 - **Ticket 34, « lignes du tour suivant absentes du fichier du worker »** : dans le démon, les lignes custom de la file du tour suivant d'upstream (`[python-state-restored]`, suite d'objectif, `[python-skills-unavailable]`) atteignent le modèle sans être écrites dans le fichier de session ni envoyées aux clients (`run_once.rs:162-245`). À la reconstruction du worker, l'historique relu les perd : un miss non journalisé possible. Lu à `upstream/main` `798d97032` (23/11/2026) : `run_once.rs` ne les transmet toujours pas. Constat d'abord ; non traité dans le 31.
+  - **Clos le 16/12/2026** par la PR #117 (ticket 51, PR A, `docs/tickets/51-skills-indisponibles-kernel.md`, §9 à §12) : sous le démon, le worker écrit et diffuse les lignes de la boîte du tour suivant avec ses lignes de tête, et l'admission n'envoie que des lignes écrites. `main` = `90f0f3c36`.
 
 ### 8.5 Push 3 (`8205f0bbe`), contrôles et contrôle de Yusuf (24/11/2026)
 

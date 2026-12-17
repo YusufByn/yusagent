@@ -546,3 +546,24 @@ Le module de test du skill qui lève est posé dans le dossier temporaire du tes
   - elle partirait donc avant le `turnStart` différé ;
   - l'extension la rattacherait alors au tour vivant (`chat.ts:769`).
 - Décision de Yusuf (16/12/2026) : ni modification de `daemon.rs`, ni attente dans l'extension. La limite reste telle quelle.
+
+## 12. Clôture (17/12/2026)
+
+- **PR B** (#116) : mergée le 16/12/2026 sur `409c6f654` (venv du kernel de la CI avec les skills Python du dépôt).
+- **PR A** (#117), dans l'ordre :
+  - tests rouges en CI avant le code : runs 49788763023 et 49791397165 (§11) ;
+  - code `714ada26c` : la CI 49793912052 échoue sur un `async` sans `await` (clippy) et sur deux tests unitaires qui dépendaient des skills de la machine. Corrigé dans `1afd7e12a`, CI 49796872768 verte ;
+  - contrôle de Yusuf sur `1afd7e12a` : la ligne remise en file au retour prend le type `ya-resources-changed` (§11.1). Tests rouges `3a42f348c` (CI 49813921137), puis correctif `0eb7c2499` et doc `66ef0e5c8`, CI 49816843567 verte ;
+  - « secret guard (macos-15) » (run 49816844121) : annulé deux fois sans runner ni étape (jobs 153488298213 et 153508985740). La première relance a été faite avec l'accord de Yusuf ; la suivante, selon sa règle (30 min entre deux tentatives, 5 au plus). Vert à la relance 1 (job 153544249788). Relances notées en PR.
+- **Contrôle de Yusuf** (16/12/2026) sur `66ef0e5c8`, binaire du build 49816826448 : conforme sur la reprise, le retour en arrière et la commande arrêtée. Chaque ligne a son propre type, une seule fois, dans le bon ordre.
+- **Merge** : PR #117 fusionnée le 16/12/2026 à 15:37:15 UTC, commit de merge, `--match-head-commit 66ef0e5c8c4d409bc4608ec0fb84444863ebd5cc`, avec les 17 checks requis verts. `main` = `90f0f3c36d60afe9dcee37480fb13eb25f7478b4`.
+- **Build macOS de `main`** : run 49835085873 (`workflow_dispatch`) sur `90f0f3c36`.
+  - 1er essai annulé sans runner (job 153553212836, 15:37:25 → 15:52:26 UTC). Relance du job seul le 17/12 à 07:16 UTC, en retard sur la règle : ma surveillance s'était arrêtée pendant l'attente. Vert (job 154121040084).
+  - `install-bin.sh 49835085873 90f0f3c36…` lancé par Claude : somme OK, installé dans `~/.cache/yusagent-bin/90f0f3c36d60afe9dcee37480fb13eb25f7478b4`, `--version` = `0.10.2-continuous.90f0f3c36…`.
+- **Points vus au contrôle, non corrigés ici** :
+  1. `[python-state-restored]` cite `agent_message`, `agent_observe`, `goal` et `rlm_heartbeat` comme noms restaurés : la sauvegarde du kernel semble prendre les skills sans fonction `run` pour des variables (cause à confirmer). Reporté au ticket 54.
+  2. Après une reprise, la pastille Python peut manquer alors que les variables existent. Cause probable : la vue ne lit les variables qu'une fois à l'ouverture, avant la fin de la restauration (`ya_turns/kernel.rs`, `Input::Watch`). Même cause que le premier échec de T-A3 et que le contournement de `ya51_prefix.py`. Ticket 55.
+  3. L'ombre du panneau « Agent's REPL variables » est coupée en rectangle net sous le panneau. Ticket 55.
+  4. Un tour sans texte de réponse affiche l'en-tête yusAgent vide. Ticket 55.
+
+Tickets 51 et 34 clos par la PR #117.
