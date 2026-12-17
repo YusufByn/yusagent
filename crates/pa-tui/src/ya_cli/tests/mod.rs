@@ -4,6 +4,7 @@ mod band;
 mod dock;
 mod line;
 mod osc;
+mod paint;
 mod theme;
 mod top_bar;
 mod view;
