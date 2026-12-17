@@ -242,6 +242,7 @@ impl SessionUi {
                 if epoch != self.bash_list_epoch {
                     return;
                 }
+                self.dirty |= self.ya_panel_poll(&data, view); // yusAgent (YA-10, ticket 56).
                 if self.bash_activities == data {
                     return;
                 }

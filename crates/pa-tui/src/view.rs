@@ -106,8 +106,8 @@ pub struct AgentView {
     pub settings_menu: Option<crate::settings_menu::SettingsMenu>,
     /// yusAgent (YA-11, ticket 20): the open permission panel (`crate::ya_permission_panel`).
     pub ya_permission: Option<crate::ya_permission_panel::PermissionPanel>,
-    /// yusAgent (YA-10, ticket 56): the last request's input, for the line under the input.
-    pub(crate) ya_usage: crate::ya_cli::line::Usage,
+    /// yusAgent (YA-10, ticket 56): the measures of the line under the input and of the side panel.
+    pub(crate) ya_cli: crate::ya_cli::State,
     /// The read-only info panel (operator directive 2026-09-26: the
     /// `/context`-family displays dock instead of flooding the transcript).
     pub info_panel: Option<crate::info_panel::InfoPanel>,
@@ -317,7 +317,7 @@ impl AgentView {
             side_pane: None,
             settings_menu: None,
             ya_permission: None,
-            ya_usage: crate::ya_cli::line::Usage::default(),
+            ya_cli: crate::ya_cli::State::default(),
             info_panel: None,
             show_images: true,
             show_hardware_cursor: false,

@@ -232,4 +232,8 @@ pub trait ClientSettings: Send + Sync {
     fn set_telemetry_notice_shown(&self) -> Result<()> {
         Ok(())
     }
+    // yusAgent (YA-10, ticket 56): a global flag of the fork, written first when `set` is given.
+    fn ya_flag(&self, _key: &str, _set: Option<bool>) -> Option<bool> {
+        None
+    }
 }

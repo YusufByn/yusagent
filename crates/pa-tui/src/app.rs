@@ -266,7 +266,7 @@ pub(crate) fn draw(
     let frame_area = ratatui::layout::Rect::new(0, 0, area.width, area.height);
     let width = area.width as usize;
     let height = area.height as usize;
-    let frame = view.render_frame(width, height);
+    let frame = crate::ya_cli::panel::frame(view, width, height); // yusAgent (YA-10, ticket 56).
     let cursor = view.frame_cursor();
     // The frame's embedded OSC 8 sequences drive the paint backend's hyperlink injection; install
     // the ranges before the draw (which strips the sequences from the painted cells).

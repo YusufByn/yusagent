@@ -8,6 +8,8 @@
 //!   the cache are unknown until the next request. A provider that never returns the cache shows no
 //!   share. Nothing known, nothing shown.
 //! - Narrow: the cache goes first, then the gauge, then the cost, then the context.
+//! - Beside the side panel (PR 2, `Main` mock-up): the model and its effort on the left, the mode
+//!   on the right, no measure (they are in the panel).
 
 use super::theme::{DARK, LIGHT};
 use crate::chrome::ChromeState;
@@ -19,7 +21,7 @@ use serde_json::Value;
 
 /// The providers whose replies never carry the cache, as in the daemon's ACP frame
 /// (`crates/pa-daemon/src/acp/ya_usage.rs`).
-const NO_CACHE_PROVIDERS: &[&str] = &["mistral"];
+pub(super) const NO_CACHE_PROVIDERS: &[&str] = &["mistral"];
 const GAUGE_CELLS: usize = 8;
 const BETWEEN: &str = "   ";
 /// The narrowest gap between the left side and the measures.
@@ -42,16 +44,16 @@ struct Request {
 
 impl Usage {
     /// A finished assistant reply. One without any input (stopped before the request was counted)
-    /// changes nothing.
-    pub(crate) fn record(&mut self, message: &Value) {
+    /// changes nothing. Whether it counted.
+    pub(crate) fn record(&mut self, message: &Value) -> bool {
         let Some(usage) = message.get("usage") else {
-            return;
+            return false;
         };
         let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
         let cache_read = count("cacheRead");
         let sent = count("input") + cache_read + count("cacheWrite");
         if sent == 0 {
-            return;
+            return false;
         }
         let provider = message
             .get("provider")
@@ -62,6 +64,21 @@ impl Usage {
             cache_read,
             cache: !NO_CACHE_PROVIDERS.contains(&provider),
         });
+        true
+    }
+
+    /// The share of the last request read from the cache, in whole percent rounded down (the
+    /// extension's `usage.ts`); `None` for a provider without a cache.
+    #[must_use]
+    pub(crate) fn cache_share(&self) -> Option<u64> {
+        let last = self.last.filter(|last| last.cache)?;
+        Some(last.cache_read * 100 / last.sent)
+    }
+
+    /// The input of the last request, cache included.
+    #[must_use]
+    pub(crate) fn sent(&self) -> Option<u64> {
+        self.last.map(|last| last.sent)
     }
 
     /// A compaction happened: the context is unknown until the next request.
@@ -72,6 +89,9 @@ impl Usage {
 
 #[must_use]
 pub(crate) fn render(chrome: &ChromeState, usage: &Usage, theme: &Theme, width: usize) -> Line {
+    if super::panel::drawn() {
+        return beside_panel(chrome, theme, width);
+    }
     let left = left_side(chrome, theme);
     let left_width = line_width(&left);
     let measures = Measures::new(chrome, usage, theme);
@@ -96,6 +116,41 @@ pub(crate) fn render(chrome: &ChromeState, usage: &Usage, theme: &Theme, width: 
         line.extend(right);
         line.push(Span::raw(" "));
     }
+    line
+}
+
+/// With the side panel (PR 2, `Main` mock-up): the model and its effort on the left, the mode on the
+/// right; the measures are in the panel.
+fn beside_panel(chrome: &ChromeState, theme: &Theme, width: usize) -> Line {
+    let muted = theme.fg_style(ThemeColor::Muted);
+    let mut left: Line = vec![Span::raw(" ")];
+    if let Some(label) = &chrome.tray_override {
+        left.push(Span::styled(label.clone(), muted));
+    } else if let Some(model) = super::top_bar::model_label(chrome) {
+        left.push(theme.fg_span(ThemeColor::Dim, model));
+    }
+    let mut right: Line = Vec::new();
+    if chrome.ya_auto_no_sandbox && chrome.tray_override.is_none() {
+        right.push(theme.fg_span(ThemeColor::Warning, crate::ya_permission_panel::AUTO_BADGE));
+    }
+    if let Some(depth) = chrome.tray_depth.filter(|depth| *depth > 0) {
+        if !right.is_empty() {
+            right.push(Span::raw("  "));
+        }
+        right.push(Span::styled(format!("depth {depth}"), muted));
+    }
+    if !right.is_empty() {
+        right.push(Span::raw(" "));
+    }
+    let right_width = line_width(&right);
+    if line_width(&left) + right_width + MIN_GAP > width {
+        right.clear();
+    }
+    let left = crate::width::truncate_line(&left, width, "\u{2026}");
+    let fill = width.saturating_sub(line_width(&left) + line_width(&right));
+    let mut line = left;
+    line.push(Span::raw(" ".repeat(fill)));
+    line.extend(right);
     line
 }
 
@@ -202,7 +257,7 @@ impl Measures {
 }
 
 /// The full part of a gauge: the README's color in the two themes, the accent elsewhere.
-fn gauge_full(theme: &Theme) -> Style {
+pub(super) fn gauge_full(theme: &Theme) -> Style {
     let rgb = match theme.name.as_str() {
         DARK => (0x5c, 0x6f, 0xa3),
         LIGHT => (0x8e, 0x9b, 0xe6),

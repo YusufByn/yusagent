@@ -107,6 +107,7 @@ impl SessionUi {
             pending_model_provider: None,
             pending_thinking_suffix: None,
             ya_permission_auto: false,
+            ya_panel: crate::ya_cli::state::Attached::default(),
             pending_queue: None,
             queue_selection: crate::queued::QueueSelection::default(),
             context: None,
@@ -406,6 +407,7 @@ impl SessionUi {
         self.user_bash_running = resync_bash.snap_running;
         self.resync_bash = Some(resync_bash);
         let reconstructed = reconstruct(&attach);
+        self.ya_panel.read(&attach.snapshot); // yusAgent (YA-10, ticket 56).
         let mounted_session_changes = previous != attach.active_session_id;
         self.active_session_id = attach.active_session_id;
         // Retire the superseded id's subscription now, addressed by the captured previous id (the
@@ -624,6 +626,7 @@ impl SessionUi {
         }
         let snapshot = self.pending_snapshot.take().unwrap_or_default();
         self.replace_transcript(snapshot, view);
+        self.ya_panel_rebuilt(view); // yusAgent (YA-10, ticket 56).
         if let Some(message) = self.pending_model_fallback_message.take() {
             view.push_entry(ChatEntry::Status {
                 text: format!("\u{26a0} {message}"),

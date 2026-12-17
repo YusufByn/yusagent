@@ -442,6 +442,8 @@ impl SessionUi {
                 result,
                 is_error,
             } => {
+                // yusAgent (YA-10, ticket 56): the side panel's edits and variables.
+                self.ya_panel_tool_ended(&tool_call_id, &result, view);
                 // The landed-result gate keeps the loader safe: a late end frame from the aborted
                 // run must not rewrite the new turn's activity label or clear its loader note.
                 if self.apply_tool_result(&tool_call_id, &result, is_error, false, view) {
@@ -553,7 +555,7 @@ impl SessionUi {
             } => {
                 view.compaction = None;
                 if let Some(result) = result {
-                    view.ya_usage.compacted();
+                    view.ya_cli.compacted();
                     // The display transcript keeps every row: the summary appends at the
                     // compaction's own position.
                     view.push_entry(ChatEntry::CompactionSummary {
@@ -740,7 +742,7 @@ impl SessionUi {
         } else {
             self.working_tokens.settle(usage_output);
             self.record_speed_sample(message, view);
-            view.ya_usage.record(message);
+            view.ya_cli.record(message);
         }
         if let Some(text) = blocks.iter().rev().find_map(|block| match block {
             MessageBlock::Text(text) => Some(text.clone()),

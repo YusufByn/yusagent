@@ -23,6 +23,8 @@ mod stream;
 mod window;
 // yusAgent (YA-11, ticket 20): the permission requests of the session.
 mod ya_permissions;
+// yusAgent (YA-10, ticket 56): the side panel's data and `/panel`.
+mod ya_panel;
 pub(crate) use window::TranscriptPageNote;
 
 pub(crate) use apply::CompactionAbortNote;
@@ -242,6 +244,8 @@ pub(crate) struct SessionUi {
     /// yusAgent (YA-11, ticket 20): the session runs in "auto" (attach state, `/permissions`,
     /// `ya_permission_mode`); the tray's badge follows it on every rebuild (decision D4).
     ya_permission_auto: bool,
+    /// yusAgent (YA-10, ticket 56): the attach's snapshot, for the side panel's rebuild.
+    ya_panel: crate::ya_cli::state::Attached,
     pending_queue: Option<crate::queued::QueuedMessages>,
     queue_selection: crate::queued::QueueSelection,
     context: Option<crate::chrome::ContextUsage>,

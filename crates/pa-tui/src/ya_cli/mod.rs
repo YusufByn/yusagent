@@ -2,14 +2,22 @@
 //! `yusagent-light` chosen from the terminal's background, the top bar, the line under the input
 //! (direction C), the one-row user message, the quiet activity dock. Display only: the keys, the
 //! actions and what the daemon serves are unchanged. Listed in `docs/fork-changes.md`.
+//!
+//! PR 2: the side panel (`panel`, `state`, `uydu`), `/panel`.
 
 pub(crate) mod band;
 pub(crate) mod dock;
 pub(crate) mod line;
 pub(crate) mod osc;
 pub(crate) mod paint;
+pub(crate) mod panel;
+pub(crate) mod state;
 pub(crate) mod theme;
 pub(crate) mod top_bar;
+pub(crate) mod uydu;
+mod uydu_pixels;
+
+pub(crate) use state::State;
 
 /// The gate the upstream renderers check before handing over to this module.
 pub(crate) const ENABLED: bool = true;

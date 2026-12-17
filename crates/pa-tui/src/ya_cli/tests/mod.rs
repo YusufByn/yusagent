@@ -5,6 +5,7 @@ mod dock;
 mod line;
 mod osc;
 mod paint;
+mod panel;
 mod theme;
 mod top_bar;
 mod view;

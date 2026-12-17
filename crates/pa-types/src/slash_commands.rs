@@ -45,6 +45,8 @@ const CANONICAL_BUILTIN_SLASH_COMMANDS: &[BuiltinSlashCommand] = &[
     BuiltinSlashCommand { name: "fast", description: "Toggle OpenAI Fast mode", execution: SlashCommandExecution::Client, argument_hint: None, aliases: &[], takes_argument: false },
     // yusAgent (YA-11, ticket 20): the permission mode of the session.
     BuiltinSlashCommand { name: "permissions", description: "Show or set the permission mode: manual asks before each tool call, auto runs them without asking (no sandbox)", execution: SlashCommandExecution::Client, argument_hint: Some("[manual|auto]"), aliases: &[], takes_argument: true },
+    // yusAgent (YA-10, ticket 56): the side panel of the TUI, shown or hidden (choice kept).
+    BuiltinSlashCommand { name: "panel", description: "Show or hide the side panel (from 120 columns; the choice is kept)", execution: SlashCommandExecution::Client, argument_hint: Some("[show|hide]"), aliases: &[], takes_argument: true },
     BuiltinSlashCommand { name: "tier", description: "Show or set the service tier", execution: SlashCommandExecution::Client, argument_hint: Some("[default|flex|priority|auto]"), aliases: &[], takes_argument: false },
     BuiltinSlashCommand { name: "export", description: "Export session (HTML default, or specify path: .html/.jsonl)", execution: SlashCommandExecution::Client, argument_hint: Some("[path]"), aliases: &[], takes_argument: true },
     BuiltinSlashCommand { name: "import", description: "Import and resume a session from a JSONL file", execution: SlashCommandExecution::Client, argument_hint: Some("<path.jsonl>"), aliases: &[], takes_argument: true },
