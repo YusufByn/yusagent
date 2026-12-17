@@ -83,3 +83,35 @@ fn the_other_themes_are_unchanged() {
         );
     }
 }
+
+/// The pass colors only the spans on a painted background without a color of their own.
+#[test]
+fn only_bare_text_on_a_painted_background_is_colored() {
+    use crate::ya_cli::paint::{color, ink, inked};
+    use ratatui::style::Style;
+    let theme = Theme::builtin("yusagent-light", ColorMode::TrueColor);
+    let expected = color(&theme);
+    assert_eq!(expected, text_color(&theme));
+    let surface = Color::Rgb(0xEE, 0xF0, 0xF4);
+    let row: Line = vec![
+        Span::styled("bare", Style::default().bg(surface)),
+        Span::styled("reset", Style::default().fg(Color::Reset).bg(surface)),
+        Span::styled("dim", Style::default().fg(Color::Blue).bg(surface)),
+        Span::raw("terminal"),
+        Span::styled("reset bg", Style::default().bg(Color::Reset)),
+    ];
+    let mut rows = vec![row.clone()];
+    ink(&mut rows, &theme);
+    let fg: Vec<_> = rows[0].iter().map(|span| span.style.fg).collect();
+    assert_eq!(fg, vec![expected, expected, Some(Color::Blue), None, None]);
+    assert_eq!(inked(std::slice::from_ref(&row), expected)[0], rows[0]);
+    // A theme without the color leaves the rows as they were.
+    let prime = Theme::builtin("prime", ColorMode::TrueColor);
+    let mut rows = vec![row.clone()];
+    ink(&mut rows, &prime);
+    assert_eq!(rows[0], row);
+    assert!(matches!(
+        inked(std::slice::from_ref(&row), color(&prime)),
+        std::borrow::Cow::Borrowed(_)
+    ));
+}

@@ -1104,7 +1104,9 @@ impl Renderer {
                 show_hardware_cursor,
             } => {
                 let area = term.size().expect("terminal size");
-                let (lines, cursor) = mode.render_frame(area.width as usize, area.height as usize);
+                let (mut lines, cursor) =
+                    mode.render_frame(area.width as usize, area.height as usize);
+                crate::ya_cli::paint::ink(&mut lines, &mode.theme);
                 crate::hyperlinks::install_frame(&lines);
                 // ratatui's `set_cursor_position` shows unconditionally, so only the show case may
                 // hand it the caret; the hidden case queues the bare MoveTo after the paint.

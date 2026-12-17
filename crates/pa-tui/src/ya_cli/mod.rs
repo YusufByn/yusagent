@@ -7,6 +7,7 @@ pub(crate) mod band;
 pub(crate) mod dock;
 pub(crate) mod line;
 pub(crate) mod osc;
+pub(crate) mod paint;
 pub(crate) mod theme;
 pub(crate) mod top_bar;
 
