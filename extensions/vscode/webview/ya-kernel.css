@@ -72,6 +72,24 @@ body.vscode-high-contrast-light .dock {
   overflow: hidden;
 }
 
+/* yusAgent (ticket 55, défaut 2) : le repli ne coupe ce qui dépasse que pendant l'animation. Une fois ouvert,
+   au bout de son ouverture (420 ms), il laisse dépasser l'ombre du verre de la liste (`--ya-glass-shadow`,
+   jusqu'à 44 px sous elle en sombre), sur les deux niveaux : la liste ouverte et le panneau entier. À la
+   fermeture, la règle de base n'a pas de transition : la coupe revient tout de suite. `overflow` est une
+   propriété discrète : `allow-discrete` décale son changement. */
+.kernel-collapse.is-shown > div {
+  overflow: visible;
+  transition: overflow 0s 420ms allow-discrete;
+}
+
+/* Sans animation, le repli s'ouvre et se ferme d'un coup, et l'ombre paraît avec lui. */
+@media (prefers-reduced-motion: reduce) {
+  .kernel-collapse,
+  .kernel-collapse.is-shown > div {
+    transition: none;
+  }
+}
+
 /* yusAgent : la règle `.dock` d'Unharnessed (styles.css, « .dock { position: relative; … } »), sans
    laquelle le panneau, posé en absolu au-dessus du dock, se place hors de la vue. */
 .dock {
