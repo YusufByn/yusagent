@@ -310,10 +310,11 @@ fn top_layout() -> (usize, usize, usize, usize, usize, usize) {
 #[test]
 fn press_drag_release_copies_the_spanned_transcript_text() {
     let (row0, col0, ..) = top_layout();
+    // yusAgent (YA-10, ticket 56): the message's text sits in the input's column, 4.
     assert_eq!(
         (row0, col0),
-        (1, 2),
-        "the first user message renders at 1:2"
+        (1, 4),
+        "the first user message renders at 1:4"
     );
     let steps = vec![
         // The located press targets are valid only while the view sits at the transcript top.
@@ -344,7 +345,7 @@ fn multi_row_drag_copies_each_line() {
         HeadlessStep::Mouse(release(answer_col + 8, answer_row + 1)),
     ];
     let (_, copies) = run_plan(steps, true);
-    // `row 0` from column 2; one blank spacer row; ` answer 1` up to column 8 — the leading pad
+    // `row 0` from column 4; one blank spacer row; ` answer 1` up to column 8 — the leading pad
     // is TS-faithful (only the trailing side trims).
     assert_eq!(
         copies,
