@@ -47,9 +47,10 @@ const STAR = "M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 
 /**
  * La réponse de l'agent, après ses étapes : le logo (32 px, complet, animé selon `state`) dans sa colonne,
  * aligné en haut ; à sa droite le nom (et pendant la réflexion, trois points), puis la bulle du texte final
- * (`texts`, dès qu'il arrive) et les rangées de fichier (`files`), alignées sur la bulle.
+ * (`texts`, dès qu'il arrive) et les rangées de fichier (`files`), alignées sur la bulle. Ticket 55 : `end`, la
+ * ligne sous le nom d'un tour sans texte (`ReplyEnd`).
  */
-export function AgentReply({ state, texts, renderItem, files }: { state: LogoState; texts: number[]; renderItem: (at: number) => ReactNode; files?: ReactNode }) {
+export function AgentReply({ state, texts, renderItem, files, end }: { state: LogoState; texts: number[]; renderItem: (at: number) => ReactNode; files?: ReactNode; end?: ReactNode }) {
   return (
     <div className="ya-reply">
       <Logo size={32} state={state} />
@@ -64,6 +65,7 @@ export function AgentReply({ state, texts, renderItem, files }: { state: LogoSta
             </span>
           )}
         </div>
+        {end}
         {texts.length > 0 && (
           <div className="ya-answer">
             <div className="ya-answer-text">{texts.map((at) => renderItem(at))}</div>
@@ -83,6 +85,17 @@ export function AgentReply({ state, texts, renderItem, files }: { state: LogoSta
       </div>
     </div>
   );
+}
+
+/**
+ * Ticket 55 (réponses 4 et 5) : sous le nom d'un tour sans texte de réponse, « Stopped », l'erreur du tour, ou
+ * « No reply. » en gris quand rien d'autre du tour ne se voit (`replyShape`, `src/ya/steps.ts`). Mêmes classes
+ * qu'après le bloc (`Chat.tsx`).
+ */
+export function ReplyEnd({ end, error }: { end: "stopped" | "error" | "empty"; error?: string }) {
+  if (end === "stopped") return <p className="turn-end">Stopped</p>;
+  if (end === "error") return <p className="error turn-error">{error}</p>;
+  return <p className="ya-reply-note">No reply.</p>;
 }
 
 /** La conversation vide : le logo complet, à 112 px de la maquette, qui salue puis attend. Pas de texte. */

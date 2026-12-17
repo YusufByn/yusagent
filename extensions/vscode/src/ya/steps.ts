@@ -446,6 +446,31 @@ export function stepLinks(detail: StepDetail, open = false): string[] {
  */
 export type ReplyShape = { head: false } | { head: true; end?: "stopped" | "error" | "empty" };
 
-export function replyShape(_turn: Turn, _seen: { files: boolean; others: boolean }): ReplyShape {
-  return { head: true };
+export function replyShape(turn: Turn, seen: { files: boolean; others: boolean }): ReplyShape {
+  if (turn.state === "running" || answered(turn)) return { head: true };
+  const end = replyEnd(turn);
+  if (end) return { head: true, end };
+  // L'échec d'authentification garde son bloc après le tour (`AuthFailure`), comme avant.
+  if (seen.files || (turn.state === "failed" && turn.auth)) return { head: true };
+  return seen.others ? { head: false } : { head: true, end: "empty" };
+}
+
+/**
+ * Ticket 55 (réponse 5) : la fin d'un tour arrêté ou en échec qui passe sous le nom, quand le tour n'a pas de
+ * texte de réponse : `Chat.tsx` ne la répète pas après le bloc. Avec un texte, elle reste après, comme avant.
+ */
+export function replyEnd(turn: Turn): "stopped" | "error" | undefined {
+  if (turn.state === "running" || answered(turn)) return undefined;
+  if (turn.state === "cancelled") return "stopped";
+  if (turn.state === "failed" && !turn.auth && turn.error) return "error";
+  return undefined;
+}
+
+/** Un texte non vide après la dernière cellule : la bulle de la réponse (`answerTexts`, `webview/ya-agent.tsx`). */
+function answered(turn: Turn): boolean {
+  let answer = 0;
+  turn.items.forEach((item, at) => {
+    if (item.kind === "tool") answer = at + 1;
+  });
+  return turn.items.some((item, at) => at >= answer && item.kind === "text" && item.text !== "");
 }

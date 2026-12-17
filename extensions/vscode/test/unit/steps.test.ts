@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { BashRun, FileEdit, TurnItem } from "../../src/protocol";
-import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, turnTally, detailText, foldDots, foldText, linesText, program, readRange, replyShape, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
+import { cellParts, cellPrint, codeTitle, diffBlocks, stepOutput, detailsText, turnSummary, turnTally, detailText, foldDots, foldText, linesText, program, readRange, replyEnd, replyShape, shortTime, stepDetail, stepLinks, stepState, stepTitle, turnSteps, type ToolStep } from "../../src/ya/steps";
 import { cellOfRuns } from "../../src/ya/cells";
 import type { Turn } from "../../src/ya/turn-state";
 
@@ -387,4 +387,12 @@ test("ticket 55 : tour arrêté ou en échec sans texte : « Stopped » ou l'err
   assert.deepEqual(replyShape(turn({ state: "failed", error: "boom", items: [tool({ id: "c" })] }), visible), { head: true, end: "error" });
   assert.deepEqual(replyShape(turn({ state: "failed", error: "Not logged in", auth: { provider: "anthropic" }, items: [] }), { files: false, others: false }), { head: true }, "ya-auth : son bloc, après, comme avant");
   assert.deepEqual(replyShape(turn({ state: "failed", items: [tool({ id: "c" })] }), visible), { head: false }, "en échec sans erreur à dire : comme un tour fini");
+});
+
+test("ticket 55 : la fin qui passe sous le nom n'est pas répétée après le bloc", () => {
+  assert.equal(replyEnd(turn({ state: "cancelled", items: [tool({ id: "c" })] })), "stopped");
+  assert.equal(replyEnd(turn({ state: "cancelled", items: [tool({ id: "c" }), { kind: "text", text: "fait" }] })), undefined, "avec un texte : après le bloc");
+  assert.equal(replyEnd(turn({ state: "failed", error: "boom", items: [] })), "error");
+  assert.equal(replyEnd(turn({ state: "failed", error: "Not logged in", auth: { provider: null }, items: [] })), undefined, "ya-auth : son bloc");
+  assert.equal(replyEnd(turn({ state: "done", items: [] })), undefined);
 });

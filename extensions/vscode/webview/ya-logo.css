@@ -290,6 +290,17 @@
   min-height: calc(var(--ya-u) * 22);
 }
 
+/* Ticket 55 (réponses 4 et 5) : sous le nom d'un tour sans texte, « Stopped », l'erreur ou « No reply. » (gris). */
+.ya-reply-main > .turn-end,
+.ya-reply-main > .turn-error,
+.ya-reply-note {
+  margin: 0;
+}
+
+.ya-reply-note {
+  color: var(--ya-muted);
+}
+
 /* La conversation vide : le logo au centre du chat, sans texte. */
 .ya-empty {
   display: flex;
