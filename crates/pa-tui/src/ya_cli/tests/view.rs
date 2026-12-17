@@ -39,7 +39,7 @@ fn the_frame_has_the_new_bars() {
         .filter(|row| row.contains("Ajoute une marge"))
         .collect();
     assert_eq!(band.len(), 1, "{all}");
-    assert!(band[0].starts_with("\u{203a} Ajoute une marge"), "{all}");
+    assert!(band[0].starts_with(" \u{203a}  Ajoute une marge"), "{all}");
     // The input: `›` and the placeholder.
     assert!(
         rows.iter()
@@ -71,4 +71,37 @@ fn the_bash_prompt_is_unchanged() {
         "{}",
         rows.join("\n")
     );
+}
+
+/// The message's `›` and text sit in the input's columns, its wrapped rows included (control of
+/// PR 1, point 4).
+#[test]
+fn the_message_lines_up_with_the_input() {
+    let mut view = view();
+    let message = "Un test de refresh échoue maintenant : trouve pourquoi, corrige le code, puis \
+                   relance toute la suite et dis-moi ce qui a changé.";
+    view.push_entry(ChatEntry::User {
+        text: message.to_string(),
+    });
+    view.editor.set_text("Ajoute une marge");
+    let rows = frame(&mut view);
+    let all = rows.join("\n");
+    let column = |row: &str, needle: &str| row.find(needle).map(|at| row[..at].chars().count());
+    let input = rows
+        .iter()
+        .find(|row| row.contains("Ajoute une marge"))
+        .unwrap();
+    let first = rows.iter().position(|row| row.contains("Un test")).unwrap();
+    assert_eq!(column(input, "\u{203a}"), Some(1), "{all}");
+    assert_eq!(column(&rows[first], "\u{203a}"), Some(1), "{all}");
+    assert_eq!(
+        column(&rows[first], "Un test"),
+        column(input, "Ajoute"),
+        "{all}"
+    );
+    // The message wraps, and its next row starts in the same column.
+    let next = &rows[first + 1];
+    let start = next.chars().take_while(|c| *c == ' ').count();
+    assert!(next.trim().len() > 1, "{all}");
+    assert_eq!(Some(start), column(input, "Ajoute"), "{all}");
 }
