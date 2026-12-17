@@ -132,44 +132,6 @@ impl MockSupervisor {
                 "list_kernel_bash" => {
                     write_json(&mut writer, &bash_data(id));
                 }
-                // yusAgent (YA-10, ticket 56): the dock draws only its groups with work; one
-                // running subagent keeps the subagents group on the collapsed row.
-                "roster_subscribe" => {
-                    write_json(
-                        &mut writer,
-                        &json!({
-                            "type": "response",
-                            "id": id,
-                            "command": "roster_subscribe",
-                            "success": true,
-                            "data": { "roster": [
-                                {
-                                    "agentId": "s1",
-                                    "status": "idle",
-                                    "summary": {
-                                        "sessionId": "sess-1",
-                                        "activeSessionId": "s1",
-                                        "sessionFile": "/tmp/sess-1.jsonl",
-                                        "lifecycle": "live",
-                                        "runtimeKind": "top-level",
-                                    },
-                                },
-                                {
-                                    "agentId": "c1",
-                                    "status": "running",
-                                    "summary": {
-                                        "sessionId": "c1-sess",
-                                        "activeSessionId": "c1-live",
-                                        "sessionFile": "/tmp/c1.jsonl",
-                                        "lifecycle": "live",
-                                        "runtimeKind": "subagent",
-                                        "parentActiveSessionId": "s1",
-                                    },
-                                },
-                            ] },
-                        }),
-                    );
-                }
                 "detach" => {
                     write_json(
                         &mut writer,
@@ -189,7 +151,7 @@ impl MockSupervisor {
                             "id": id,
                             "command": command_type,
                             "success": true,
-                            "data": {},
+                            "data": default_data(&command_type),
                         }),
                     );
                 }
@@ -246,6 +208,40 @@ fn attach_data(id: &str) -> Value {
             "lastEventCursor": null,
         },
     })
+}
+
+/// yusAgent (YA-10, ticket 56): the dock draws only its groups with work; one running subagent
+/// keeps the subagents group on the collapsed row (the `roster_subscribe` answer); every other
+/// command answers an empty `data`.
+fn default_data(command_type: &str) -> Value {
+    if command_type != "roster_subscribe" {
+        return json!({});
+    }
+    json!({ "roster": [
+        {
+            "agentId": "s1",
+            "status": "idle",
+            "summary": {
+                "sessionId": "sess-1",
+                "activeSessionId": "s1",
+                "sessionFile": "/tmp/sess-1.jsonl",
+                "lifecycle": "live",
+                "runtimeKind": "top-level",
+            },
+        },
+        {
+            "agentId": "c1",
+            "status": "running",
+            "summary": {
+                "sessionId": "c1-sess",
+                "activeSessionId": "c1-live",
+                "sessionFile": "/tmp/c1.jsonl",
+                "lifecycle": "live",
+                "runtimeKind": "subagent",
+                "parentActiveSessionId": "s1",
+            },
+        },
+    ] })
 }
 
 /// One scoped heartbeat: the dock's heartbeats group reads one live job (the heartbeats view's
