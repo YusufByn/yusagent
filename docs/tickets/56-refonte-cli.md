@@ -423,6 +423,17 @@ Ordre proposé : 1, 2, 3, 4, 5, 6. La PR 2 peut passer avant la 1 si Yusuf préf
 14. **Fonctions coupées** : `/update` refusé tout de suite (sans confirmation ni « downloading ») et `/traces on` refusé sans login, ce qui change un peu leur fonctionnement : d'accord, ou libellés seulement ?
 15. **Seuil** : panneau à partir de 120 colonnes, 34 de large (28 utiles), 3 d'écart, comme le README le propose ?
 
+## 10. Contrôle de la PR 1 (PR #119, 17/12/2026)
+
+Contrôle de Yusuf : clair et sombre conformes dans Warp, quatre corrections, un test vu rouge puis vert pour chacune. Tests rouges : commits `15a57273a`, `df7ba44e2`, `4d7ac3028`, `b099bbb69`, run `ci` 50072749804 (shard 5/8 : `ya_cli::tests::paint`, `top_bar`, `band`, `view` ; shard 7/8 : `ya_agents_view_theme_pty_e2e`, « timeout waiting for the background query »). Le shard 4/8 de ce run a aussi échoué sur `saved_session_wake_e2e.rs:228` (pa-daemon, « condition never became true »), comme sur `main` au run 50036467412 : hors de cette PR.
+
+1. **Texte sur les fonds peints.** Fonds dont le texte gardait la couleur du terminal (relevé avant correction) : saisie (`view/editor_surface.rs:47`, texte `prompt_highlight.rs:410`, curseur `editor_surface.rs:106-109`, sélection en inversé) ; commandes slash (`chat_slash.rs:38`, `Span::raw` en `:70`, `:82`) ; lignes sélectionnées (`chrome.rs:958`, `menu_panel.rs:143`, `mcp_view.rs:625`, `heartbeats_picker/render.rs:200`, `:227`, `bash_view/render.rs:116`, `:142`, `tree_list/render.rs:36`, `agents_view/render.rs:889`) ; diff (`tool_card/ipython/diffs.rs:192`, `custom_message/refinement/layout.rs:31`, `:62`, `:93`). Déjà en couleur : `chat.rs:326`, `side_question.rs:188`, `ya_cli/band.rs:23`, `view/panels.rs:105`, `tool_card/mod.rs:168`. Correction : un passage sur l'image finie (`ya_cli/paint.rs`) au lieu d'une retouche par site, 9 lignes upstream (`view/frame.rs`, `view/flush.rs`, `agents_view/render.rs`). Tout span sans couleur (ou `Reset`) sur un fond peint prend `userMessageText`. Sous `prime`, `dark` et `light`, `userMessageText` est vide : le passage ne fait rien.
+2. **Vue Agents ouverte en premier.** `detect_at_startup` prend le thème à changer (`&mut Theme`) ; `run_agents_view_surface` l'appelle après `Renderer::setup`, avant la première image. Une seule question par processus (`ASKED`) : la vue de conversation ouverte ensuite reprend la réponse.
+3. **Barre du haut.** Le nom de session égal au dossier affiché n'est pas montré.
+4. **Message de l'utilisateur.** `›` en colonne 1, texte en colonne 4 sur toutes ses lignes, deux colonnes de marge à droite, comme la saisie. Largeur du texte `width - 6` ; `band::row_count` passe `width - 2` au compte upstream (qui retire 4), ce qui donne la même largeur pour toute valeur de `width`.
+
+Touches, préfixe, `-p`, RPC et ACP inchangés. Lignes upstream recomptées dans `docs/fork-changes.md`.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
