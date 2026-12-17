@@ -160,3 +160,63 @@ Nouveau binaire (pont). Le .vsix ne change pas : l'extension traite déjà `chan
 5. Défaut 3 : pour un tour arrêté ou en échec, faut-il passer « Stopped » et l'erreur sous le nom, dans la colonne de la bulle, ou les laisser où ils sont ?
 6. Découpage : une seule PR (binaire et .vsix), ou deux (défaut 1 côté binaire ; défauts 2 et 3 côté .vsix) ?
 7. Branche : les deux commits de doc (`ed1342b8e`, puis ce constat) sont locaux. Je pousse la branche et j'ouvre la PR en brouillon pour la relecture, ou j'attends tes réponses ?
+
+## Réponses de Yusuf (17/12/2026)
+
+1. Défaut 1, ni A ni B : **option C**.
+   - Quand la lecture des variables échoue avec « Kernel is not running » et que la vue est visible, la boucle du pont la refait avec sa minuterie (`next_timer`), toutes les 2 s, pendant 60 s au plus.
+   - Elle s'arrête à la première lecture réussie, même vide, ou quand la vue se ferme. 0 ligne upstream.
+   - Vérifier aussi le `watch` reçu avant que la session soit chargée.
+   - Test rouge : reprise avec une variable, vue ouverte pendant le démarrage du kernel, aucun prompt ; la variable arrive au client.
+2. Sans objet : le test « the resume notice wakes nothing » reste tel quel.
+3. Défaut 2, **option A** : `overflow` masqué pendant l'animation d'ouverture et de fermeture, visible une fois ouvert. Vérifier que le repli extérieur ne coupe pas l'ombre à son tour. Comportement correct avec `prefers-reduced-motion`.
+4. Défaut 3, tour fini sans texte ni fichier :
+   - pas de logo ni de nom si une autre ligne du tour se voit (étapes, réflexion, compaction) ;
+   - sinon l'en-tête avec « No reply. » en gris ;
+   - même règle en direct et au rejeu, en Simple et en Details.
+5. Quand le tour n'a pas de texte, « Stopped » ou l'erreur passe sous le nom. Avec du texte, rien ne change. L'erreur de connexion (ya-auth) ne change pas.
+6. Une seule PR.
+7. Pousser les tests rouges, ouvrir la PR en brouillon, puis coder.
+
+## Réalisation
+
+PR #118, branche `ya-55-affichage`.
+
+### Défaut 1 (nouveau binaire)
+
+`crates/pa-daemon/src/acp/ya_turns/kernel.rs` (fichier du fork) :
+- **Relance** : `Retry` ouvre une fenêtre de 60 s au premier refus `Kernel is not running` d'une lecture des variables faite pendant que la vue montre la session. Un refus suivant ne l'allonge pas.
+  - Tant qu'elle est ouverte et qu'une vue est visible, `next_timer` ajoute un délai de 2 s et dit ce que la minuterie lit (`due`). Les commandes ne sont relues que si leur propre minuterie tombe aussi.
+  - Une lecture réussie, même vide, ferme la fenêtre. Fermer la vue aussi.
+- **`watch` avant l'installation de la session** : avec l'extension, ce cas n'arrive pas.
+  - Le pont installe la session avant la réponse à `session/load` (`crates/pa-daemon/src/acp/daemon.rs:1425-1438`).
+  - L'extension n'envoie `watch` qu'une fois la session « open », c'est-à-dire après cette réponse (`extensions/vscode/src/session.ts:53-55`, `src/kernel.ts:162-169`).
+  - Pour un autre client, un tel `watch` ouvre la même fenêtre : à chaque tick, `rejoin` cherche de nouveau la session, la suit dès qu'elle est installée, puis lit les deux listes.
+- **Coût borné** : une session sans instantané n'a pas de kernel avant sa première cellule. Vue ouverte, elle fait au plus 30 lectures refusées (60 s, toutes les 2 s), puis plus rien.
+
+### Défaut 2 (.vsix)
+
+`extensions/vscode/webview/ya-kernel.css` :
+- `.kernel-collapse.is-shown > div` passe à `overflow: visible` après 420 ms (`transition: overflow 0s 420ms allow-discrete`). La règle de base n'a pas de transition d'`overflow` : à la fermeture, la coupe revient tout de suite.
+- La règle vaut pour les deux replis imbriqués. Le repli extérieur coupait aussi : à 12 px sur les côtés et 8 px au-dessus (padding de `.kernel-tray`).
+- `prefers-reduced-motion: reduce` : les replis n'ont plus de transition. Ils s'ouvrent d'un coup, et l'ombre paraît avec eux.
+  - Avant, l'ouverture s'animait même avec ce réglage.
+  - Garder l'animation de la hauteur en rendant `overflow` visible tout de suite aurait montré le contenu hors du repli pendant qu'il grandit.
+
+### Défaut 3 (.vsix)
+
+`extensions/vscode/src/ya/steps.ts` :
+- `replyShape(turn, { files, others })` dit si l'en-tête se montre, et quelle ligne passe sous le nom :
+  - en cours, ou avec un texte de réponse : l'en-tête, comme avant ;
+  - arrêté sans texte : « Stopped » ;
+  - en échec sans texte, avec une erreur autre que de connexion : l'erreur ;
+  - erreur de connexion : comme avant ;
+  - avec des rangées de fichier : l'en-tête ;
+  - sinon, rien si une autre ligne du tour se voit, ou l'en-tête et « No reply. ».
+- `replyEnd(turn)` dit à `Chat.tsx` de ne pas répéter « Stopped » ni l'erreur après le bloc.
+
+Ce que chaque vue compte comme autre ligne visible :
+- **Simple** : les étapes (repli compris), une compaction, une annonce. La réflexion d'un tour sans cellule n'est pas montrée en Simple : un tel tour reçoit « No reply. » en Simple, et pas d'en-tête en Details, où sa réflexion se voit.
+- **Details** : les étapes, la ligne de bilan, une réflexion, une compaction, une annonce.
+
+Pour un tour arrêté ou en échec avec des fichiers et sans texte, la ligne de fin passe sous le nom, au-dessus des fichiers.

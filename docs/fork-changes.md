@@ -2105,6 +2105,26 @@ Constat et plan : `docs/tickets/53-corrections-affichage.md`.
 
 **Lignes upstream** : 10 modifiées et 7 ajoutées dans 5 fichiers (`git diff --numstat` : 17 insertions, 10 suppressions). Budget de Yusuf : 10 et 13.
 
+## Corrections d'affichage vues au contrôle de la PR #117 (YA-10, ticket 55)
+
+Constat, plan et réponses de Yusuf : `docs/tickets/55-corrections-affichage.md`.
+- Pastille Python après une reprise : une lecture des variables refusée (« Kernel is not running ») pendant que la vue est visible est refaite toutes les 2 s, 60 s au plus. La relance s'arrête à la première lecture réussie ou quand la vue se ferme.
+- Ombre du panneau du kernel : les replis ne coupent ce qui dépasse que pendant l'animation.
+- En-tête yusAgent d'un tour sans texte : pas d'en-tête si une autre ligne du tour se voit, sinon « No reply. ». « Stopped » ou l'erreur passent sous le nom quand le tour n'a pas de texte.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-daemon/src/acp/ya_turns/kernel.rs` | modif. (fichier du fork) | `Retry` (fenêtre de 60 s ouverte au premier refus), `Watcher::rejoin` (un `watch` reçu avant l'installation de la session), `Watcher::visible`. `next_timer` dit ce que lit la minuterie (`due`). Test unitaire de la fenêtre. | YA-10 (ticket 55) |
+| `extensions/vscode/webview/ya-kernel.css` | modif. (fork) | `.kernel-collapse.is-shown > div` : `overflow: visible` après 420 ms (`allow-discrete`). `prefers-reduced-motion` : sans transition. | YA-10 (ticket 55) |
+| `extensions/vscode/src/ya/steps.ts` | modif. (fork) | `replyShape`, `replyEnd`. | YA-10 (ticket 55) |
+| `extensions/vscode/webview/ya-agent.tsx`, `Chat.tsx`, `ya-details.tsx`, `ya-logo.css` | modif. (fork) | `AgentReply` reçoit `end`, `ReplyEnd`. Les deux vues rendent l'en-tête selon `replyShape`. `Chat.tsx` ne répète pas « Stopped » ni l'erreur passés sous le nom. Style de la ligne de fin et de « No reply. » (`--ya-muted`). | YA-10 (ticket 55) |
+| `extensions/vscode/test/unit/kernel-shadow.test.ts` | nouveau (test du fork) | Test statique de la feuille : coupe de base, `overflow` visible après l'ouverture, `prefers-reduced-motion`. | YA-10 (ticket 55) |
+| `extensions/vscode/test/unit/steps.test.ts` | modif. (test du fork) | `replyShape`, `replyEnd`. | YA-10 (ticket 55) |
+| `extensions/vscode/test/fake-agent/fake-agent.mjs`, `test/e2e/suite.ts` | modif. (tests du fork) | Cas `cellule sans réponse`, `sans réponse`, `répond puis attend`. Quatre tests e2e de l'en-tête. | YA-10 (ticket 55) |
+| `crates/pa-cli/tests/ya_acp_kernel_e2e.rs` | modif. (test du fork) | Reprise, vue montrée une fois pendant le démarrage du kernel, aucun prompt : la variable restaurée arrive au client. | YA-10 (ticket 55) |
+
+**Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** : 0.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :
