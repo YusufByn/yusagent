@@ -2127,6 +2127,38 @@ Constat, plan et réponses de Yusuf : `docs/tickets/55-corrections-affichage.md`
 
 **Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** : 0.
 
+## Refonte du CLI, PR 1 : thème, barres et ligne sous la saisie (YA-10, ticket 56)
+
+Constat, plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md`. Affichage seulement : touches, actions, `-p`, RPC, ACP et ce que sert le démon inchangés.
+- Thèmes `yusagent-dark` et `yusagent-light` (couleurs de `docs/design/cli/README.md`). Texte courant : couleur du terminal (`"text": ""`) ; couleurs du README sur les fonds peints (saisie, message, panneaux, diff).
+- Thème non réglé : requête OSC 11 une fois, après le lancement du lecteur et avant la première image, 100 ms au plus ; sombre sans réponse. Un thème réglé est gardé, rien n'est demandé. La réponse, même tardive, est retirée par le lecteur avant le garde des séquences (`ya_cli/osc.rs`).
+- Barre du haut : dossier en gras, branche (lue dans `HEAD`, sans lancer git, toutes les 2 s au plus), nom de session en gris coupé par une ellipse ; modèle · effort à droite. Le coût passe sur la ligne sous la saisie.
+- Ligne sous la saisie (à la place de la barre du bas) : « auto · no sandbox » ou la surcharge à gauche ; contexte de la dernière requête (entrée, cache compris, sur la fenêtre), part lue du cache, coût. Après une compaction, contexte absent jusqu'à la requête suivante. « ← manage » retiré de l'affichage (touche inchangée, ligne ajoutée dans `/hotkeys`).
+- Saisie : `›` en couleur de travail, « Ask yusAgent ». Message de l'utilisateur : une bande d'une ligne, `› `, sans les lignes vides.
+- « Collapsed mode (ctrl+o to expand) » retiré de l'affichage (touche inchangée, déjà dans `/hotkeys`).
+- Dock : sans filet, sans groupe à 0, absent si tout est à 0 ; sélectionné, il montre tous les groupes comme avant.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-tui/src/ya_cli/` (`mod.rs`, `theme.rs`, `osc.rs`, `top_bar.rs`, `line.rs`, `band.rs`, `dock.rs`, `tests/`) | nouveau (fork) | Le module de la refonte et ses tests. | YA-10 (ticket 56) |
+| `crates/pa-types/themes/yusagent-dark.json`, `yusagent-light.json` | nouveau (fork) | Les deux thèmes. | YA-10 (ticket 56) |
+| `crates/pa-types/src/themes.rs` | modif. upstream | Les deux noms dans `BUILTIN_THEME_NAMES` et `builtin_theme_json`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/lib.rs` | modif. upstream | `mod ya_cli`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/app.rs` | modif. upstream | `load_theme` : thème vide → `ya_cli::theme::or_default` ; noms connus = `BUILTIN_THEME_NAMES`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/interactive/run.rs` | modif. upstream | `detect_at_startup` après `Renderer::setup`, avant la première image. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/input.rs` | modif. upstream | Le lecteur passe chaque écriture par `ReplyFilter::strip` avant `merge_legacy_meta_escapes`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view.rs` | modif. upstream | Champ `ya_usage`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/apply.rs` | modif. upstream | `ya_usage.record` sur une réponse finie, `ya_usage.compacted` sur une compaction réussie. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/chrome.rs` | modif. upstream | `render_top_bar` → `ya_cli::top_bar` ; `render_prompt_context` rend une ligne vide. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/panels.rs` | modif. upstream | Ligne sous la saisie à la place de `render_tray_with_hint`, dock par `ya_cli::dock`, texte d'attente « Ask yusAgent ». | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/editor_surface.rs` | modif. upstream | Invite `› `, en couleur de travail. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/rows.rs`, `view/geometry.rs` | modif. upstream | Message de l'utilisateur et son compte de lignes par `ya_cli::band`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/settings.rs` | modif. upstream | Valeur courante de la ligne Theme de `/settings` quand le réglage est vide : le thème détecté (était `prime`). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/hotkeys.rs` | modif. upstream | Ligne « Manage sessions (when editor is empty) ». | YA-10 (ticket 56) |
+| `.changes/ya-56-cli.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
+
+**Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** (hors tests) : 41 ajoutées ou modifiées (`git diff --numstat c83ac68b3 -- <fichiers upstream>`, à recompter au dernier commit).
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :
