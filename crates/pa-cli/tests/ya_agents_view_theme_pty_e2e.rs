@@ -20,6 +20,10 @@ use pa_tui::agents_view::{AgentsViewOptions, AgentsViewUiMode};
 const CHILD_SOCKET_ENV: &str = "YA_AGENTS_THEME_CHILD_SOCKET";
 /// The background query (`ya_cli::theme::QUERY`).
 const QUERY: &[u8] = b"\x1b]11;?\x07";
+/// The primary device attributes query, part of the startup's kitty probe.
+const DA1_QUERY: &[u8] = b"\x1b[c";
+/// A terminal's answer to it (VT220, no kitty flags): the probe ends at once.
+const DA1_REPLY: &[u8] = b"\x1b[?62;c";
 /// A white background, ended by ST.
 const LIGHT_REPLY: &[u8] = b"\x1b]11;rgb:ffff/ffff/ffff\x1b\\";
 /// The `vars` of `yusagent-dark` and `yusagent-light` that carry text (soft, faint, hair, work),
@@ -94,8 +98,11 @@ fn the_agents_view_opened_first_asks_the_background() {
     let mut child = ChildGuard(spawn_child(&socket, &pty.slave));
     let mut master = PtyReader::new(pty.master);
 
-    // The query comes before any frame; the reply is a terminal's.
+    // The query comes before any frame; the replies are a terminal's, in the order asked.
     let asked = master.wait_for(QUERY, "the background query");
+    if contains(&master.output[..asked], DA1_QUERY) {
+        master.write(DA1_REPLY);
+    }
     assert!(
         !LIGHT_COLORS
             .iter()
