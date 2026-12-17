@@ -87,6 +87,10 @@ def capture(binary, kind, case, width, root):
     settings_path = root / 'agent/settings.json'
     settings = json.loads(settings_path.read_text())
     settings['chatDetail'] = 'overview'
+    # yusAgent (YA-10, ticket 56): an unset theme is now yusagent-dark; the parity with TS is
+    # measured on the theme the Rust binary used by default before.
+    if kind == 'rust':
+        settings['theme'] = 'prime'
     settings_path.write_text(json.dumps(settings))
     if kind == 'ts':
         env['PI_PACKAGE_DIR'] = str(binary.parent)

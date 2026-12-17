@@ -396,7 +396,11 @@ fn tray_label_stays_bare_without_reasoning() {
         "the bare model id renders in the tray:\n{all}"
     );
     assert!(
-        !all.contains("gpt-4o-mini \u{b7}"),
+        // yusAgent (YA-10, ticket 56): the top bar reads `model · effort · tier`; the session's
+        // tier badge (`auto`) follows the bare model.
+        all.lines()
+            .filter(|row| row.contains("gpt-4o-mini \u{b7}"))
+            .all(|row| row.trim_end().ends_with("gpt-4o-mini \u{b7} auto")),
         "a model without reasoning never carries an effort suffix:\n{all}"
     );
 }

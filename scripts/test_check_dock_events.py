@@ -45,7 +45,9 @@ class CaptureTests(unittest.TestCase):
     def test_count_has_integer_boundaries(self):
         self.assertFalse(running_visible('10 subagents', 0))
         self.assertFalse(running_visible('12 subagents', 2))
-        self.assertTrue(running_visible('● 0 subagents  ·', 0))
+        # yusAgent (YA-10, ticket 56): the collapsed dock does not draw a group at 0.
+        self.assertTrue(running_visible('◷ 1 heartbeat  ·  Pursuing goal', 0))
+        self.assertFalse(running_visible('● 0 subagents  ·', 0))
 
     def test_unknown_geometry_is_recorded(self):
         screen = DockScreen()

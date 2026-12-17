@@ -343,9 +343,11 @@ fn info_commands_open_inline_panels_that_esc_closes_without_transcript_rows() {
     // The transcript after every panel closed: the editor dock and none of the panel content (the
     // operator's no-flooding directive).
     let last = frames.last().expect("frames");
-    // yusAgent (YA-10, ticket 56): the detail mode is no longer shown; the input's placeholder is.
+    // yusAgent (YA-10, ticket 56): the detail mode is no longer shown; the input's row, with its
+    // `\u{203a}` mark, is.
     assert!(
-        last.contains("Ask yusAgent"),
+        last.lines()
+            .any(|row| row.trim_start().starts_with('\u{203a}')),
         "the editor dock returned after every panel closed:\n{last}"
     );
     for absent in [
