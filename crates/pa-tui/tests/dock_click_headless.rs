@@ -132,6 +132,44 @@ impl MockSupervisor {
                 "list_kernel_bash" => {
                     write_json(&mut writer, &bash_data(id));
                 }
+                // yusAgent (YA-10, ticket 56): the dock draws only its groups with work; one
+                // running subagent keeps the subagents group on the collapsed row.
+                "roster_subscribe" => {
+                    write_json(
+                        &mut writer,
+                        &json!({
+                            "type": "response",
+                            "id": id,
+                            "command": "roster_subscribe",
+                            "success": true,
+                            "data": { "roster": [
+                                {
+                                    "agentId": "s1",
+                                    "status": "idle",
+                                    "summary": {
+                                        "sessionId": "sess-1",
+                                        "activeSessionId": "s1",
+                                        "sessionFile": "/tmp/sess-1.jsonl",
+                                        "lifecycle": "live",
+                                        "runtimeKind": "top-level",
+                                    },
+                                },
+                                {
+                                    "agentId": "c1",
+                                    "status": "running",
+                                    "summary": {
+                                        "sessionId": "c1-sess",
+                                        "activeSessionId": "c1-live",
+                                        "sessionFile": "/tmp/c1.jsonl",
+                                        "lifecycle": "live",
+                                        "runtimeKind": "subagent",
+                                        "parentActiveSessionId": "s1",
+                                    },
+                                },
+                            ] },
+                        }),
+                    );
+                }
                 "detach" => {
                     write_json(
                         &mut writer,
@@ -433,34 +471,17 @@ fn a_click_on_the_shells_group_opens_the_bash_view() {
 /// The handoff carries this session's scope.
 #[test]
 fn a_click_on_the_subagents_group_hands_off_to_the_scoped_agents_view() {
-    // yusAgent (YA-10, ticket 56): the subagents group at 0 is not drawn in the collapsed dock;
-    // the focused dock (Down from the empty prompt) lists it on its own row.
-    let focused = || {
-        vec![
-            HeadlessStep::WaitIdle { timeout_ms: 30_000 },
-            HeadlessStep::WaitRender {
-                needle: "1 heartbeat".to_string(),
-                timeout_ms: 10_000,
-            },
-            HeadlessStep::Key(crossterm::event::KeyEvent::new(
-                crossterm::event::KeyCode::Down,
-                crossterm::event::KeyModifiers::NONE,
-            )),
-            HeadlessStep::WaitRender {
-                needle: "\u{25c6} subagents".to_string(),
-                timeout_ms: 10_000,
-            },
-        ]
-    };
-    let frames = run_plan(focused()).frames;
-    let (row, col) =
-        locate(&frames, "\u{25c6} subagents").expect("the dock's subagents group renders");
-    let mut steps = focused();
-    steps.extend([
+    let frames = settled_frames("1 heartbeat");
+    let (row, col) = locate(&frames, "subagent").expect("the dock's subagents group renders");
+    let outcome = run_plan(vec![
+        HeadlessStep::WaitIdle { timeout_ms: 30_000 },
+        HeadlessStep::WaitRender {
+            needle: "subagent".to_string(),
+            timeout_ms: 10_000,
+        },
         HeadlessStep::Mouse(press(col + 4, row + 1)),
         HeadlessStep::Mouse(release(col + 4, row + 1)),
     ]);
-    let outcome = run_plan(steps);
     assert!(
         outcome.return_to_agents_view,
         "the click handed the pane to the agents view"
