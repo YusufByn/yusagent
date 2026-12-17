@@ -192,7 +192,7 @@ PR #118, branche `ya-55-affichage`.
   - Le pont installe la session avant la réponse à `session/load` (`crates/pa-daemon/src/acp/daemon.rs:1425-1438`).
   - L'extension n'envoie `watch` qu'une fois la session « open », c'est-à-dire après cette réponse (`extensions/vscode/src/session.ts:53-55`, `src/kernel.ts:162-169`).
   - Pour un autre client, un tel `watch` ouvre la même fenêtre : à chaque tick, `rejoin` cherche de nouveau la session, la suit dès qu'elle est installée, puis lit les deux listes.
-- **Coût borné** : une session sans instantané n'a pas de kernel avant sa première cellule. Vue ouverte, elle fait au plus 30 lectures refusées (60 s, toutes les 2 s), puis plus rien.
+- **Coût borné** : une session sans instantané n'a pas de kernel avant sa première cellule. Vue ouverte, elle fait au plus 30 lectures refusées (60 s, toutes les 2 s), puis plus rien. Remplacé au contrôle : seule une session chargée par `session/load` est relue (voir « Contrôle »).
 
 ### Défaut 2 (.vsix)
 
@@ -220,3 +220,24 @@ Ce que chaque vue compte comme autre ligne visible :
 - **Details** : les étapes, la ligne de bilan, une réflexion, une compaction, une annonce.
 
 Pour un tour arrêté ou en échec avec des fichiers et sans texte, la ligne de fin passe sous le nom, au-dessus des fichiers.
+
+## Contrôle (17/12/2026)
+
+### Échec du job « e2e vrai binaire » (run 50007482671)
+
+- « refus : fichier absent, Declined, le tour s'arrête ; le message porte [user-reverted] » : `texte fixe à la fin du message, dans la session` (`extensions/vscode/test/e2e/suite-real.ts:250`).
+- « Stop pendant une cellule » : `délai dépassé : carte call-slow en attente d'accord`. Conséquence du premier : « suivant » n'est pas parti, la réponse « jamais demandé… » restée dans le script a répondu à « lent ».
+- Cause, établie à la lecture et vue une seule fois : `yaUndoFile` retire le fichier (`extensions/vscode/src/chat.ts:1273`) avant de noter `[user-reverted]` (`chat.ts:1279`). Le test `edit()` passait au message suivant dès le fichier disparu (`suite-real.ts:237`).
+- La piste de la relecture des variables ne tenait pas : la fin de la première cellule lit les variables avec succès et arrête la relecture, avant le test en échec.
+
+### Réponses de Yusuf
+
+1. Pas de relance du job : le push suivant refait le run.
+2. La relecture ne s'arme que pour une session reprise (`session/load`), le reste de l'option C gardé. Le `watch` reçu avant l'installation de la session suit la même règle. 0 ligne upstream.
+3. Corriger la course dans `suite-real.ts`, dans un commit à part : attendre « Undone » sur la rangée. Pas de changement dans `chat.ts`, pas d'entrée dans « Instabilité probable ».
+
+### Réalisation
+
+- `crates/pa-daemon/src/acp/ya_turns/kernel.rs` : la requête `session/load` arrive au crochet du fork qui transmet déjà `_yus/kernel/watch` (`crates/pa-daemon/src/acp/daemon.rs:1134`, `daemon/ya_providers.rs:176`). Elle y est lue avant l'installation de la session, donc avant tout `watch` pour elle. `Retry::arm` n'ouvre la fenêtre que pour la session chargée.
+- Écart : le test e2e de la reprise ouvrait sa session par `--resume` puis `session/new`. Ce chemin n'est plus relu ; le test charge maintenant la conversation par `session/load`, comme l'extension (`extensions/vscode/src/session.ts:110-113`).
+- `suite-real.ts` : le test `edit()` attend « See Undone » sur la rangée du fichier. Les tests de `suite.ts` qui font Undo puis envoient un message l'attendaient déjà (`suite.ts:2490-2491`, `suite.ts:2562-2563`).
