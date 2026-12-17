@@ -283,8 +283,9 @@ fn frame_is_exactly_height_rows() {
     assert!(frame.iter().all(|l| str_width(&text_of(l)) <= 80));
     let joined = frame.iter().map(text_of).collect::<Vec<_>>().join("\n");
     assert!(joined.contains("yusAgent v0.0.0"));
-    assert!(joined.contains("Collapsed mode (Ctrl+O to expand)"));
-    assert!(joined.contains('>'));
+    // yusAgent (YA-10, ticket 56): the detail mode is no longer shown; the input's `›`.
+    assert!(!joined.contains("Collapsed mode (Ctrl+O to expand)"));
+    assert!(joined.contains('\u{203a}'));
 }
 
 /// Fill the transcript past one window so there is scrollable history.
@@ -1055,7 +1056,8 @@ fn shell_completion_row() -> ChatEntry {
 }
 
 /// TS `UserMessageComponent` is a Box(2,1): its vertical padding row
-/// is the first of two blanks before a tool card.
+/// is the first of two blanks before a tool card. yusAgent (YA-10, ticket 56): the message is one
+/// band without padding rows, so the tool's leading spacer is the only blank.
 #[test]
 fn tool_card_after_user_message_keeps_ts_two_blank_seam() {
     let mut view = view_with(vec![
@@ -1076,12 +1078,11 @@ fn tool_card_after_user_message_keeps_ts_two_blank_seam() {
     // The box padding row carries the OSC 133 zone-end markers behind
     // its background spaces; both seam rows are visually empty.
     let empty = |row: &str| crate::width::str_width(row.trim()) == 0;
-    assert!(empty(&flat[user + 1]), "box bottom padding row");
-    assert!(empty(&flat[user + 2]), "tool leading spacer row");
+    assert!(empty(&flat[user + 1]), "tool leading spacer row");
     assert!(
-        flat[user + 3].trim().starts_with("bash"),
-        "card after the two blanks: {:?}",
-        &flat[user + 3..]
+        flat[user + 2].trim().starts_with("bash"),
+        "card after the blank: {:?}",
+        &flat[user + 2..]
     );
 }
 
@@ -1450,7 +1451,7 @@ fn browse_header_pair_sits_below_the_editor_top_row() {
         joined[header_row + 1]
     );
     assert!(
-        joined[header_row + 2].contains("> "),
+        joined[header_row + 2].contains("\u{203a} "),
         "the content rows shift below the header pair: {:?}",
         joined[header_row + 2]
     );

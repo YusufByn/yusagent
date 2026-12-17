@@ -41,7 +41,8 @@ pub fn load_theme(name: &str) -> Theme {
     let mode = crate::theme::detect_color_mode();
     // The default brand theme when the caller passes none (empty) or an
     // unknown name; only known builtins resolve.
-    let known = ["prime", "dark", "light"];
+    let known = pa_types::themes::BUILTIN_THEME_NAMES;
+    let name = crate::ya_cli::theme::or_default(name);
     let name = if known.contains(&name) { name } else { "prime" };
     Theme::builtin(name, mode)
 }

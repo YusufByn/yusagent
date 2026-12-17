@@ -1,19 +1,216 @@
-//! The line under the input (stub).
+//! The line under the input (direction C, the `Ligne` mock-up), where the old tray was.
+//!
+//! - Left: the auto mode without a sandbox (ticket 20, decision D4), or the tray override while it
+//!   is set, and a sub-session's depth. The `← manage` hint is gone; its key is unchanged.
+//! - Right: the context of the last request (its input, cache included, over the model's window),
+//!   the share of that input read from the cache, the session's cost. The extension's definitions
+//!   (`extensions/vscode/src/ya/usage.ts`, answers 3 a and 3 c). After a compaction the context and
+//!   the cache are unknown until the next request. A provider that never returns the cache shows no
+//!   share. Nothing known, nothing shown.
+//! - Narrow: the cache goes first, then the gauge, then the cost, then the context.
 
+use super::theme::{DARK, LIGHT};
 use crate::chrome::ChromeState;
-use crate::theme::Theme;
-use crate::Line;
+use crate::theme::{rgb_to_256, ColorMode, Theme, ThemeColor};
+use crate::width::line_width;
+use crate::{Line, Span};
+use ratatui::style::{Color, Style};
 use serde_json::Value;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Usage;
+/// The providers whose replies never carry the cache, as in the daemon's ACP frame
+/// (`crates/pa-daemon/src/acp/ya_usage.rs`).
+const NO_CACHE_PROVIDERS: &[&str] = &["mistral"];
+const GAUGE_CELLS: usize = 8;
+const BETWEEN: &str = "   ";
+/// The narrowest gap between the left side and the measures.
+const MIN_GAP: usize = 2;
 
-impl Usage {
-    pub(crate) fn record(&mut self, _message: &Value) {}
-
-    pub(crate) fn compacted(&mut self) {}
+/// The last request's input, as its reply reported it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Usage {
+    last: Option<Request>,
 }
 
-pub(crate) fn render(_chrome: &ChromeState, _usage: &Usage, _theme: &Theme, _width: usize) -> Line {
-    Vec::new()
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Request {
+    /// `input` + `cacheRead` + `cacheWrite`.
+    sent: u64,
+    cache_read: u64,
+    /// Whether the provider reports the cache at all.
+    cache: bool,
+}
+
+impl Usage {
+    /// A finished assistant reply. One without any input (stopped before the request was counted)
+    /// changes nothing.
+    pub(crate) fn record(&mut self, message: &Value) {
+        let Some(usage) = message.get("usage") else {
+            return;
+        };
+        let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+        let cache_read = count("cacheRead");
+        let sent = count("input") + cache_read + count("cacheWrite");
+        if sent == 0 {
+            return;
+        }
+        let provider = message
+            .get("provider")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        self.last = Some(Request {
+            sent,
+            cache_read,
+            cache: !NO_CACHE_PROVIDERS.contains(&provider),
+        });
+    }
+
+    /// A compaction happened: the context is unknown until the next request.
+    pub(crate) fn compacted(&mut self) {
+        self.last = None;
+    }
+}
+
+#[must_use]
+pub(crate) fn render(chrome: &ChromeState, usage: &Usage, theme: &Theme, width: usize) -> Line {
+    let left = left_side(chrome, theme);
+    let left_width = line_width(&left);
+    let measures = Measures::new(chrome, usage, theme);
+    let right = measures
+        .choices()
+        .into_iter()
+        .find(|right| right.is_empty() || left_width + MIN_GAP + line_width(right) + 1 <= width)
+        .unwrap_or_default();
+    if left_width >= width {
+        return crate::width::truncate_line(&left, width, "\u{2026}");
+    }
+    let mut line = left;
+    let right_width = if right.is_empty() {
+        0
+    } else {
+        line_width(&right) + 1
+    };
+    line.push(Span::raw(
+        " ".repeat(width.saturating_sub(left_width + right_width)),
+    ));
+    if !right.is_empty() {
+        line.extend(right);
+        line.push(Span::raw(" "));
+    }
+    line
+}
+
+fn left_side(chrome: &ChromeState, theme: &Theme) -> Line {
+    let muted = theme.fg_style(ThemeColor::Muted);
+    let mut left: Line = vec![Span::raw(" ")];
+    if let Some(label) = &chrome.tray_override {
+        left.push(Span::styled(label.clone(), muted));
+        return left;
+    }
+    if chrome.ya_auto_no_sandbox {
+        left.push(theme.fg_span(ThemeColor::Warning, crate::ya_permission_panel::AUTO_BADGE));
+    }
+    if let Some(depth) = chrome.tray_depth.filter(|depth| *depth > 0) {
+        if left.len() > 1 {
+            left.push(Span::raw("  "));
+        }
+        left.push(Span::styled(format!("depth {depth}"), muted));
+    }
+    left
+}
+
+/// The measures, each in its long and short form.
+struct Measures {
+    context: Option<(Line, Line)>,
+    cache: Option<Line>,
+    cost: Option<Line>,
+}
+
+impl Measures {
+    fn new(chrome: &ChromeState, usage: &Usage, theme: &Theme) -> Self {
+        let dim = theme.fg_style(ThemeColor::Dim);
+        let text = theme.fg_style(ThemeColor::Text);
+        let window = chrome
+            .context
+            .map(|context| context.context_window)
+            .filter(|window| *window > 0);
+        let context = usage.last.map(|last| {
+            let label = Span::styled("context ", dim);
+            let Some(window) = window else {
+                let count = crate::chrome::format_token_count(last.sent);
+                let line = vec![label, Span::styled(count, text)];
+                return (line.clone(), line);
+            };
+            let share = (last.sent as f64 / window as f64).min(1.0);
+            let percent = format!("{}%", (share * 100.0).round() as u64);
+            let full = ((share * GAUGE_CELLS as f64).round() as usize).min(GAUGE_CELLS);
+            let mut long = vec![label.clone()];
+            if full > 0 {
+                long.push(Span::styled("\u{2500}".repeat(full), gauge_full(theme)));
+            }
+            if full < GAUGE_CELLS {
+                long.push(theme.fg_span(
+                    ThemeColor::BorderMuted,
+                    "\u{2500}".repeat(GAUGE_CELLS - full),
+                ));
+            }
+            long.push(Span::styled(format!(" {percent}"), text));
+            (long, vec![label, Span::styled(percent, text)])
+        });
+        let cache = usage.last.filter(|last| last.cache).map(|last| {
+            let percent = (last.cache_read as f64 / last.sent as f64 * 100.0 + 1e-9).floor();
+            vec![
+                Span::styled("cache ", dim),
+                theme.fg_span(ThemeColor::Success, format!("{}%", percent as u64)),
+            ]
+        });
+        let cost = chrome
+            .cost_usd
+            .filter(|cost| *cost >= 0.0)
+            .map(|cost| vec![Span::styled(format!("${cost:.2}"), text)]);
+        Self {
+            context,
+            cache,
+            cost,
+        }
+    }
+
+    /// The right side, from the widest to nothing.
+    fn choices(&self) -> Vec<Line> {
+        let long = self.context.as_ref().map(|(long, _)| long);
+        let short = self.context.as_ref().map(|(_, short)| short);
+        let steps = [
+            [long, self.cache.as_ref(), self.cost.as_ref()],
+            [long, None, self.cost.as_ref()],
+            [short, None, self.cost.as_ref()],
+            [short, None, None],
+            [None, None, None],
+        ];
+        steps
+            .iter()
+            .map(|parts| {
+                let mut line: Line = Vec::new();
+                for part in parts.iter().flatten() {
+                    if !line.is_empty() {
+                        line.push(Span::raw(BETWEEN));
+                    }
+                    line.extend(part.iter().cloned());
+                }
+                line
+            })
+            .collect()
+    }
+}
+
+/// The full part of a gauge: the README's color in the two themes, the accent elsewhere.
+fn gauge_full(theme: &Theme) -> Style {
+    let rgb = match theme.name.as_str() {
+        DARK => (0x5c, 0x6f, 0xa3),
+        LIGHT => (0x8e, 0x9b, 0xe6),
+        _ => return theme.fg_style(ThemeColor::Accent),
+    };
+    let color = match theme.mode {
+        ColorMode::TrueColor => Color::Rgb(rgb.0, rgb.1, rgb.2),
+        ColorMode::Color256 => Color::Indexed(rgb_to_256(rgb)),
+    };
+    Style::default().fg(color)
 }

@@ -51,7 +51,8 @@ pub(crate) fn render(
     // A bang first line swaps the `> ` for the `! `/`!! ` prompt (styled through
     // the editor border color), which also narrows the input width.
     let bash_prompt = editor.bash_prompt_prefix();
-    let prompt = bash_prompt.unwrap_or("> ");
+    let prompt = bash_prompt.unwrap_or("\u{203a} ");
+    let mark = crate::ya_cli::prompt_style(theme, bg);
     let prompt_width = str_width(prompt);
     let input_width = content_width.saturating_sub(prompt_width).max(1);
     let layout_width = input_width;
@@ -96,7 +97,7 @@ pub(crate) fn render(
     for (index, line) in visible.iter().enumerate() {
         if index == 0 && placeholder_row.is_some() {
             let mut row: Line = vec![Span::styled(" ".to_string(), bg)];
-            let style = if bash_prompt.is_some() { border } else { bg };
+            let style = if bash_prompt.is_some() { border } else { mark };
             row.push(Span::styled(prompt.to_string(), style));
             row.push(Span::styled(" ".to_string(), bg));
             let placeholder_width = input_width.saturating_sub(1);
@@ -118,7 +119,7 @@ pub(crate) fn render(
         }
         let mut row: Line = vec![Span::styled(" ".to_string(), bg)];
         if index == 0 {
-            let style = if bash_prompt.is_some() { border } else { bg };
+            let style = if bash_prompt.is_some() { border } else { mark };
             row.push(Span::styled(prompt.to_string(), style));
         } else {
             row.push(Span::styled(" ".repeat(prompt_width), bg));

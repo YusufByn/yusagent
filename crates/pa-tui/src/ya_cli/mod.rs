@@ -13,5 +13,14 @@ pub(crate) mod top_bar;
 /// The gate the upstream renderers check before handing over to this module.
 pub(crate) const ENABLED: bool = true;
 
+/// The input's `›`, in the work color on the input's background.
+#[must_use]
+pub(crate) fn prompt_style(
+    theme: &crate::theme::Theme,
+    bg: ratatui::style::Style,
+) -> ratatui::style::Style {
+    bg.patch(theme.fg_style(crate::theme::ThemeColor::Accent))
+}
+
 #[cfg(test)]
 mod tests;

@@ -119,6 +119,7 @@ where
     let thread_waker = waker.clone();
     let handle = std::thread::spawn(move || {
         let mut guard = SequenceGuard::default();
+        let mut replies = crate::ya_cli::osc::ReplyFilter::new(crate::ya_cli::theme::record);
         let mut coalescer = BurstCoalescer::new(BURST_CONTINUATION);
         loop {
             if thread_stop.load(Ordering::Acquire) {
@@ -184,7 +185,7 @@ where
                     // A` folds to `Esc` + `[` + SHIFT-ed letter, and the guard would hold the
                     // wrapper's `Esc` head and reassemble the inner `ESC [ A` as plain Up, losing
                     // the option identity.
-                    let events = merge_legacy_meta_escapes(events);
+                    let events = merge_legacy_meta_escapes(replies.strip(events));
                     let mut outputs = Vec::new();
                     for event in events {
                         outputs.extend(guard.feed(event, Instant::now()));

@@ -4,9 +4,7 @@
 //! a chat entry's cached layout rows.
 
 use super::AgentView;
-use crate::chat::{
-    render_assistant_with_style, render_text_rows, render_user_block_with_style, ChatEntry,
-};
+use crate::chat::{render_assistant_with_style, render_text_rows, ChatEntry};
 use crate::theme::ThemeColor;
 use crate::Line;
 
@@ -125,7 +123,7 @@ impl AgentView {
                 if !first && !follows_skill_card {
                     rows.push(Vec::new());
                 }
-                rows.extend(render_user_block_with_style(text, &self.theme, &md, width));
+                rows.extend(crate::ya_cli::band::render(text, &self.theme, &md, width));
                 rows
             }
             ChatEntry::SlashCommand { text } => {

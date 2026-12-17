@@ -812,6 +812,8 @@ fn splash_renders_logo_version_model_and_cwd() {
     assert!(!lines.iter().any(|l| text(l).contains("prime agent")));
 }
 
+/// yusAgent (YA-10, ticket 56): the bar is the fork's (`ya_cli::top_bar`): the name follows the
+/// folder, and the cost moved to the line under the input.
 #[test]
 fn top_bar_centers_name_with_cost() {
     let state = ChromeState {
@@ -821,9 +823,8 @@ fn top_bar_centers_name_with_cost() {
     };
     let line = render_top_bar(&state, &theme(), 120);
     let text = line.iter().map(|s| s.content.as_str()).collect::<String>();
-    assert!(text.contains("shared-cwd  $0.00"));
-    let start = text.find("shared-cwd").unwrap();
-    assert_eq!(start, 55);
+    assert!(text.contains("shared-cwd"));
+    assert!(!text.contains("$0.00"));
 }
 
 #[test]

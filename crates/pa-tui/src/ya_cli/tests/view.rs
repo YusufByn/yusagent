@@ -64,11 +64,10 @@ fn the_frame_has_the_new_bars() {
 #[test]
 fn the_bash_prompt_is_unchanged() {
     let mut view = view();
-    view.editor.handle_input("!ls");
+    view.editor.set_text("!ls");
     let rows = frame(&mut view);
     assert!(
-        rows.iter()
-            .any(|row| row.contains("! ls") || row.contains("!ls")),
+        rows.iter().any(|row| row.contains("!  ls")),
         "{}",
         rows.join("\n")
     );
