@@ -99,7 +99,7 @@ impl SessionUi {
         if read {
             self.ya_read_variables(view);
         }
-        std::mem::take(&mut lock(&live).changed)
+        std::mem::take(&mut lock(&view.ya_cli.live).changed)
     }
 
     /// Reads the kernel's variables off the UI thread; a read already running owes another.
