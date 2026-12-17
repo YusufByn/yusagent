@@ -122,6 +122,8 @@ pub mod view;
 pub mod width;
 // yusAgent (YA-11, ticket 20): the permission panel.
 pub mod ya_permission_panel;
+// yusAgent (YA-10, ticket 56): the new look of the CLI.
+pub(crate) mod ya_cli;
 
 use ratatui::style::Style;
 

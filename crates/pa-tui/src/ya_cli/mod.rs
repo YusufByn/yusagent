@@ -1,0 +1,17 @@
+//! yusAgent (YA-10, ticket 56, PR 1): the new look of the CLI. Themes `yusagent-dark` and
+//! `yusagent-light` chosen from the terminal's background, the top bar, the line under the input
+//! (direction C), the one-row user message, the quiet activity dock. Display only: the keys, the
+//! actions and what the daemon serves are unchanged. Listed in `docs/fork-changes.md`.
+
+pub(crate) mod band;
+pub(crate) mod dock;
+pub(crate) mod line;
+pub(crate) mod osc;
+pub(crate) mod theme;
+pub(crate) mod top_bar;
+
+/// The gate the upstream renderers check before handing over to this module.
+pub(crate) const ENABLED: bool = true;
+
+#[cfg(test)]
+mod tests;
