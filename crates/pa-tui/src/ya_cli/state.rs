@@ -354,7 +354,7 @@ impl State {
             .filter(|row| row.get("status").and_then(Value::as_str) == Some("running"))
             .filter_map(|row| {
                 Some(Server {
-                    label: label(row.get("command").and_then(Value::as_str)?),
+                    label: super::program::program(row.get("command").and_then(Value::as_str)?),
                     group: row.get("pid").and_then(Value::as_i64)?,
                 })
             })
@@ -380,12 +380,6 @@ impl State {
     pub(crate) fn variables(&self) -> Option<usize> {
         lock(&self.live).variables
     }
-}
-
-/// A command's name: its program, without its folder.
-fn label(command: &str) -> String {
-    let program = command.split_whitespace().next().unwrap_or_default();
-    program.rsplit('/').next().unwrap_or(program).to_string()
 }
 
 /// `2026-12-17T10:00:00.000Z` (or with an offset) in milliseconds since the Unix epoch.

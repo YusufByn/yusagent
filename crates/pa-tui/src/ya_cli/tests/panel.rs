@@ -196,7 +196,7 @@ fn the_blocks_read_the_session() {
     assert!(panel.contains("src/auth.rs"), "{panel}");
     assert!(panel.contains("+3 -1"), "{panel}");
     // Servers and variables.
-    assert!(panel.contains("python3 :8000"), "{panel}");
+    assert!(panel.contains("http.server :8000"), "{panel}");
     assert!(panel.contains("3 variables"), "{panel}");
     // Uydu and its state.
     assert!(panel.contains('\u{2580}'), "{panel}");

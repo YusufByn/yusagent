@@ -11,6 +11,7 @@ pub(crate) mod line;
 pub(crate) mod osc;
 pub(crate) mod paint;
 pub(crate) mod panel;
+pub(crate) mod program;
 pub(crate) mod state;
 pub(crate) mod theme;
 pub(crate) mod top_bar;
