@@ -2105,6 +2105,8 @@ Constat et plan : `docs/tickets/53-corrections-affichage.md`.
 
 **Lignes upstream** : 10 modifiées et 7 ajoutées dans 5 fichiers (`git diff --numstat` : 17 insertions, 10 suppressions). Budget de Yusuf : 10 et 13.
 
+**Suite (17/12/2026, sur la branche de la PR #119)** : `crates/pa-daemon/tests/saved_session_wake_e2e.rs` (test upstream, 2 lignes modifiées, `:428`, `:440`). Le test comptait « again » dans l'historique de la session réveillée et en attendait 2. Depuis la PR A, le worker écrit `[python-state-restored]` dans l'historique, et ce texte contient « These names are available again » (`session_engine/state_restore_notice.rs:31`). Si le kernel de la session réveillée est prêt avant le deuxième envoi, le compte passe à 3 et n'en redescend jamais. Cause trouvée et reproduite par Yusuf (venv du kernel installée comme en CI, 10 s d'attente avant le `kill`, 8 s avant l'envoi `s2`). Échecs vus : `main` au run 50036467412, puis la branche `ya-56-cli` aux runs 50072749804, 50076169912 et 50110578986 (shard 4/8, `:228`, « condition never became true »). Ce n'est pas une instabilité. Correction : le deuxième envoi dit « second ping », et le test compte « second ping ». Aucun code du produit. Les autres comptes d'un mot dans les tests de pa-daemon et pa-cli ne cherchent aucun mot du texte de la ligne.
+
 ## Corrections d'affichage vues au contrôle de la PR #117 (YA-10, ticket 55)
 
 Constat, plan et réponses de Yusuf : `docs/tickets/55-corrections-affichage.md`.
