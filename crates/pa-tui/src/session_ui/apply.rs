@@ -742,7 +742,7 @@ impl SessionUi {
         } else {
             self.working_tokens.settle(usage_output);
             self.record_speed_sample(message, view);
-            view.ya_cli.record(message);
+            self.ya_panel_replied(message, view); // yusAgent (YA-10, ticket 56).
         }
         if let Some(text) = blocks.iter().rev().find_map(|block| match block {
             MessageBlock::Text(text) => Some(text.clone()),

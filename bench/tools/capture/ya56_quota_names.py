@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Quota relevé par yusAgent (ticket 56, PR 3, étape A) : noms et valeurs des en-têtes
-`anthropic-ratelimit-*` et `x-codex-*` de la dernière réponse, et dernier événement
-`codex.rate_limits`, par l'action `quota` du démon (`pa-daemon/src/ya_permissions/quota.rs`).
+"""Quota relevé par yusAgent (ticket 56, PR 3) : les fenêtres de forfait que les réponses ont
+portées, par fournisseur, par l'action `quota` du démon (`pa-daemon/src/ya_permissions/quota.rs`).
 
-Le worker ne garde que ces en-têtes et cet événement, en mémoire (`ya_quota`, pa-core). Ce script
-les lit sur le socket du démon et les affiche ; il n'écrit rien sur le disque, n'ouvre aucun fichier
-d'identifiants et ne fait aucun appel réseau.
+Le worker ne garde que ces fenêtres (durée, part utilisée, remise, limite), en mémoire (`ya_quota`,
+pa-core) : abonnement Claude (en-têtes `anthropic-ratelimit-unified-{5h,7d}-*`) et Codex
+(événement `codex.rate_limits`). Ce script les lit sur le socket du démon et les affiche ; il
+n'écrit rien sur le disque, n'ouvre aucun fichier d'identifiants et ne fait aucun appel réseau.
 
 Deux usages :
 
@@ -14,12 +14,11 @@ Deux usages :
    Socket : `--socket`, sinon `PRIME_AGENT_DAEMON_SOCKET`, sinon `$TMPDIR/yusagent-<uid>/daemon.sock`
    ou `/tmp/yusagent-<uid>/daemon.sock`. Chaque session vivante est interrogée.
 
-2. Contrôle sur le serveur de capture (modèle factice, en-têtes factices, `sandbox-exec`) :
+2. Contrôle sur le serveur de capture (modèle factice, quota factice, `sandbox-exec`) :
        DO_NOT_TRACK=1 PI_OFFLINE=1 PI_CACHE_RETENTION=short python3 -I \\
          bench/tools/capture/ya56_quota_names.py --check --binary <yusagent> --out <dossier neuf>
-   Une session Anthropic, une session Responses (en-têtes `x-codex-*` et événement) ; vérifie que
-   l'en-tête sans préfixe n'est pas gardé et qu'aucun nom d'en-tête de quota n'est écrit dans le
-   dossier agent (sessions, journaux d'usage).
+   Une session Anthropic (en-têtes), une session Responses (événement) ; vérifie les fenêtres lues
+   et qu'aucun nom d'en-tête ni champ de quota n'est écrit dans le dossier agent.
 """
 from __future__ import annotations
 
@@ -81,15 +80,15 @@ def quota(path: Path, session: str) -> dict:
 
 
 def show(row: dict, data: dict) -> list[str]:
-    out = [f"session {row.get('id')} ({row.get('cwd')})",
-           f"  réponses vues : {data.get('responses')} ; dernière : "
-           f"{data.get('provider')} / {data.get('model')}"]
-    headers = data.get("headers") or []
-    out.append(f"  en-têtes de quota de la dernière réponse : {len(headers)}")
-    out += [f"    {h.get('name')}: {h.get('value')}" for h in headers]
-    event = data.get("event")
-    out.append("  dernier événement codex.rate_limits : "
-               + (json.dumps(event, ensure_ascii=False) if event is not None else "aucun"))
+    out = [f"session {row.get('id')} ({row.get('cwd')})"]
+    providers = data.get("providers") or {}
+    if not providers:
+        out.append("  aucune fenêtre de forfait")
+    for provider, entry in providers.items():
+        out.append(f"  {provider}")
+        for window in entry.get("windows") or []:
+            out.append(f"    {window.get('minutes')} min : {window.get('usedPercent')} % utilisé, "
+                       f"remise {window.get('resetsAt')}, limite {window.get('limited')}")
     return out
 
 
@@ -143,18 +142,17 @@ def check(binary: Path, out: Path, cache: Path) -> int:
         print(f"== {api}")
         for row, data in results:
             print("\n".join(show(row, data)))
-        names = [h.get("name") for _, data in results for h in data.get("headers") or []]
-        events = [data.get("event") for _, data in results if data.get("event") is not None]
-        prefix = "anthropic-ratelimit-" if api == "anthropic-messages" else "x-codex-"
-        if not names or not all(name.startswith(prefix) for name in names):
-            failures.append(f"{api} : en-têtes gardés {names}")
-        if "x-capture-not-kept" in names:
-            failures.append(f"{api} : l'en-tête sans préfixe est gardé")
-        if api == "openai-responses" and not events:
-            failures.append(f"{api} : événement codex.rate_limits absent")
+        providers = {name: entry for _, data in results
+                     for name, entry in (data.get("providers") or {}).items()}
+        minutes = sorted(window.get("minutes") for entry in providers.values()
+                         for window in entry.get("windows") or [])
+        expected = [300, 10080] if api == "anthropic-messages" else [43200]
+        if minutes != expected or len(providers) != 1:
+            failures.append(f"{api} : fenêtres lues {providers}")
         written = [str(p) for p in agent.rglob("*") if p.is_file() and any(
             word in p.read_text(errors="ignore")
-            for word in ("anthropic-ratelimit", "x-codex-", "codex.rate_limits", "rate_limits"))]
+            for word in ("anthropic-ratelimit", "codex.rate_limits", "rate_limits", "usedPercent",
+                         "x-capture-not-kept"))]
         print(f"  fichiers du dossier agent qui citent le quota : {written or 'aucun'}")
         if written:
             failures.append(f"{api} : quota écrit dans {written}")

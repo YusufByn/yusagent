@@ -139,6 +139,10 @@ pub(crate) struct Live {
     pub(crate) ports: HashMap<i64, Vec<u16>>,
     /// One `lsof` at a time.
     pub(crate) probing: bool,
+    /// The plan windows by provider (`quota`, PR 3), one read at a time, another owed.
+    pub(crate) quota: super::quota::Quota,
+    pub(crate) quota_reading: bool,
+    pub(crate) quota_again: bool,
     /// Something changed since the UI last looked.
     pub(crate) changed: bool,
 }

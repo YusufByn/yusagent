@@ -6,9 +6,9 @@
 //!   cursor, the clicks and the selection keep their coordinates. `render_frame_text` (headless
 //!   dumps) stays without the panel.
 //! - Blocks: Uydu, fixed (the moon's first image; it moves in PR 4) and the state; the context;
-//!   the cache and its history; the session; « Edited »; the servers and the Python variables. No
-//!   « Plan left » (PR 3). When the height runs short they go in the README's order: servers and
-//!   variables, then « Edited », then the cache history, then Uydu.
+//!   the cache and its history; the session; « Plan left » (PR 3, `quota`); « Edited »; the servers
+//!   and the Python variables. When the height runs short they go in the README's order: servers
+//!   and variables, then « Edited », then the cache history, then Uydu; « Plan left » stays.
 //! - Mouse ([`mouse`]): a press begun on the panel, its drag, its release and the hover over the
 //!   panel stay there; a drag begun in the conversation goes on at the conversation's edge, and
 //!   ends there. The wheel scrolls the conversation.
@@ -281,6 +281,7 @@ fn groups(view: &AgentView, theme: &Theme, bg: Option<Color>) -> Vec<Vec<Block>>
         context_group(view, theme),
         cache_group(state, theme),
         session_group(view, theme),
+        plan_group(view, theme),
         edited_group(view, theme),
         kernel_group(state, theme),
     ]
@@ -441,6 +442,21 @@ fn session_group(view: &AgentView, theme: &Theme) -> Vec<Block> {
             vec![theme.fg_span(ThemeColor::Muted, tokens.join("  "))],
             age.map_or_else(Vec::new, |age| vec![theme.fg_span(ThemeColor::Muted, age)]),
         ));
+    }
+    vec![Block { rows, drop: 0 }]
+}
+
+/// « Plan left »: the current provider's windows (PR 3); it never leaves for the height.
+fn plan_group(view: &AgentView, theme: &Theme) -> Vec<Block> {
+    let now = super::quota::now();
+    let windows = super::quota::shown(
+        &super::state::lock(&view.ya_cli.live).quota,
+        view.chrome.model_provider.as_deref(),
+        now,
+    );
+    let rows = super::quota::rows(&windows, now, super::zone::Zone::local(), theme, INNER);
+    if rows.is_empty() {
+        return Vec::new();
     }
     vec![Block { rows, drop: 0 }]
 }

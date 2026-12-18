@@ -7,9 +7,11 @@ mod osc;
 mod paint;
 mod panel;
 mod program;
+mod quota;
 mod theme;
 mod top_bar;
 mod view;
+mod zone;
 
 use crate::Line;
 

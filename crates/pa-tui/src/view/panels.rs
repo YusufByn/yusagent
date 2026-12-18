@@ -38,7 +38,7 @@ impl AgentView {
         let tray_row = lines.len();
         // yusAgent (YA-10, ticket 56): the line under the input replaces the tray, without the hint.
         let tray =
-            crate::ya_cli::line::render(&self.chrome, &self.ya_cli.usage, &self.theme, width);
+            crate::ya_cli::line::render_state(&self.chrome, &self.ya_cli, &self.theme, width);
         let tray_hint: Option<std::ops::Range<usize>> = None;
         lines.push(tray);
         if let Some(hint) = tray_hint.filter(|hint| hint.start < width) {

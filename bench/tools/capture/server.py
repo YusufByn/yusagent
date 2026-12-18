@@ -488,32 +488,35 @@ def sse_data(event: bytes) -> str:
 
 
 def quota_headers(api: str) -> dict[str, str]:
-    """En-têtes de quota factices (`--quota-headers`, ticket 56, PR 3) : ceux de l'abonnement
-    Claude ou de ChatGPT, plus un en-tête sans le préfixe, que yusAgent ne doit pas garder.
-    Valeurs inventées : ce ne sont pas celles d'un vrai compte."""
+    """En-têtes de quota factices (`--quota-headers`, ticket 56, PR 3) : ceux de l'abonnement Claude
+    relevés par Yusuf le 18/12/2026 (noms et formats), ignorés compris, plus un en-tête sans le
+    préfixe. Valeurs inventées : ce ne sont pas celles d'un vrai compte. Rien pour Codex : son
+    quota arrive dans l'événement `codex.rate_limits` (aucun en-tête `x-codex-*` vu)."""
+    if api != "anthropic-messages":
+        return {}
     now = int(time.time())
-    if api == "anthropic-messages":
-        quota = {"anthropic-ratelimit-unified-5h-utilization": "0.25",
-                 "anthropic-ratelimit-unified-5h-reset": str(now + 7200),
-                 "anthropic-ratelimit-unified-7d-utilization": "0.6",
-                 "anthropic-ratelimit-unified-7d-reset": str(now + 3 * 86400)}
-    else:
-        quota = {"x-codex-primary-used-percent": "12.5",
-                 "x-codex-primary-window-minutes": "300",
-                 "x-codex-primary-reset-at": str(now + 7200)}
-    return {**quota, "x-capture-not-kept": "factice"}
+    prefix = "anthropic-ratelimit-unified-"
+    return {f"{prefix}5h-utilization": "0.18", f"{prefix}5h-reset": str(now + 3 * 3600),
+            f"{prefix}5h-status": "allowed",
+            f"{prefix}7d-utilization": "0.65", f"{prefix}7d-reset": str(now + 4 * 86400),
+            f"{prefix}7d-status": "allowed",
+            f"{prefix}status": "allowed", f"{prefix}reset": str(now + 3 * 3600),
+            f"{prefix}representative-claim": "five_hour",
+            f"{prefix}fallback-percentage": "0.5",
+            "x-capture-not-kept": "factice"}
 
 
 def quota_event() -> bytes:
-    """Événement `codex.rate_limits` factice, au format de Codex CLI `rust-v0.169.0`
-    (`codex-api/src/rate_limits.rs:104-133`)."""
+    """Événement `codex.rate_limits` factice, de la forme relevée par Yusuf le 18/12/2026 (compte
+    gratuit) : une seule fenêtre `primary` de 30 jours, `secondary` null, crédits ignorés."""
     now = int(time.time())
     return sse("codex.rate_limits", {
         "type": "codex.rate_limits", "plan_type": "free",
-        "rate_limits": {"primary": {"used_percent": 12.5, "window_minutes": 300,
-                                    "reset_at": now + 7200},
-                        "secondary": {"used_percent": 40.0, "window_minutes": 10080,
-                                      "reset_at": now + 3 * 86400}}})
+        "rate_limits": {"primary": {"used_percent": 2, "window_minutes": 43200,
+                                    "reset_at": now + 24 * 86400},
+                        "secondary": None},
+        "credits": {"has_credits": False, "unlimited": False, "balance": "0"},
+        "promo": None})
 
 
 def model_not_found(model: str) -> dict:

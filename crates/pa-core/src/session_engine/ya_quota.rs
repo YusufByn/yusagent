@@ -1,15 +1,19 @@
-//! yusAgent (YA-10, ticket 56, PR 3, step A): the plan quota that the responses already carry,
-//! kept to be read (`docs/tickets/56-refonte-cli.md`, §12). Nothing is requested: the hooks of
-//! the calls the session makes anyway are read.
-//! - `on_response`: the headers whose name starts with one of [`HEADER_PREFIXES`], name and value
-//!   (percentages and dates, not secrets). Any other header is ignored.
-//! - `on_usage`: the Codex backend's event [`RATE_LIMITS_EVENT`], whole
-//!   (`pa-ai/src/providers/openai_responses_stream.rs`, the case before `_ => {}`).
+//! yusAgent (YA-10, ticket 56, PR 3): the plan quota that the responses already carry
+//! (`docs/tickets/56-refonte-cli.md`, §12). Nothing is requested: the hooks of the calls the
+//! session makes anyway are read. Only the names and formats Yusuf saw on real responses
+//! (step A, 18/12/2026) are read; any other header or field is ignored.
+//! - Claude subscription, `on_response`: `anthropic-ratelimit-unified-{5h,7d}-utilization` (share
+//!   used, 0 to 1), `-reset` (Unix seconds), `-status` (`allowed`; any other value is a limit).
+//! - Codex, `on_usage`: the event [`RATE_LIMITS_EVENT`] (`pa-ai`, `openai_responses_stream.rs`, the
+//!   case before `_ => {}`), `rate_limits.{primary,secondary}` with `used_percent` (0 to 100),
+//!   `window_minutes` and `reset_at` (Unix seconds); a `null` window is absent. No `x-codex-*`
+//!   header was seen: they are not read (no Codex quota over SSE).
 //!
-//! In memory only, in the worker's process (one session per process, `pa-daemon/src/worker.rs:1`):
-//! never on disk, never in the usage journal (`usage_log` skips the event), never in the Output.
-//! Read by the daemon action `quota` (`pa-daemon/src/ya_permissions/quota.rs`). A new worker has
-//! no quota before its first response. Listed in `docs/fork-changes.md`.
+//! The windows are kept by provider, in memory only, in the worker's process (one session per
+//! process, `pa-daemon/src/worker.rs:1`): never on disk, never in the usage journal (`usage_log`
+//! skips the event), never in the Output. A response without quota keeps the provider's last
+//! windows. Read by the daemon action `quota` (`pa-daemon/src/ya_permissions/quota.rs`). A new
+//! worker has no quota before its first response. Listed in `docs/fork-changes.md`.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -17,72 +21,146 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use pa_agent::stream::{StreamFn, StreamRequestOptions};
 use serde_json::{json, Value};
 
-/// The prefixes of the headers kept, lower case (`pa-ai` lowercases the names it collects,
-/// `utils_inner/http.rs:309`; compared without case anyway).
-pub const HEADER_PREFIXES: [&str; 2] = ["anthropic-ratelimit-", "x-codex-"];
-
 /// The `type` of the Codex backend's quota event (Codex CLI `rust-v0.169.0`,
 /// `codex-api/src/rate_limits.rs:135-139`).
 pub const RATE_LIMITS_EVENT: &str = "codex.rate_limits";
 
-/// What the session's responses carried, last first.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Capture {
-    /// Responses seen by the hook (the main calls and the side questions).
-    pub responses: u64,
-    /// The provider and model of the last response.
-    pub provider: Option<String>,
-    pub model: Option<String>,
-    /// The quota headers of the last response, name (lower case) and value, in name order.
-    pub headers: Vec<(String, String)>,
-    /// The last [`RATE_LIMITS_EVENT`], whole.
-    pub event: Option<Value>,
+/// The prefix of the Claude subscription's quota headers.
+const ANTHROPIC_PREFIX: &str = "anthropic-ratelimit-unified-";
+/// The Claude subscription's windows: the headers' key and the window's minutes.
+const ANTHROPIC_WINDOWS: [(&str, u64); 2] = [("5h", 300), ("7d", 10_080)];
+/// The only status that is not a limit.
+const ALLOWED: &str = "allowed";
+/// The Codex event's windows.
+const CODEX_WINDOWS: [&str; 2] = ["primary", "secondary"];
+
+/// One window of a plan.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Window {
+    /// The window's length.
+    pub minutes: u64,
+    /// The share used, 0 to 100 as received (not bounded here).
+    pub used_percent: f64,
+    /// When the window starts again, Unix seconds.
+    pub resets_at: Option<i64>,
+    /// A status other than `allowed` came with it.
+    pub limited: bool,
 }
 
-impl Capture {
-    /// The answer of the daemon action `quota`.
-    #[must_use]
-    pub fn to_json(&self) -> Value {
-        let headers: Vec<Value> = self
-            .headers
-            .iter()
-            .map(|(name, value)| json!({ "name": name, "value": value }))
-            .collect();
+impl Window {
+    fn to_json(&self) -> Value {
         json!({
-            "responses": self.responses,
-            "provider": self.provider,
-            "model": self.model,
-            "headers": headers,
-            "event": self.event,
+            "minutes": self.minutes,
+            "usedPercent": self.used_percent,
+            "resetsAt": self.resets_at,
+            "limited": self.limited,
         })
     }
 }
 
-/// The capture of one process.
+/// The windows by provider.
+pub type Quota = BTreeMap<String, Vec<Window>>;
+
+/// The answer of the daemon action `quota`: `{ providers: { <provider>: { windows } } }`.
+#[must_use]
+pub fn to_json(quota: &Quota) -> Value {
+    let providers: serde_json::Map<String, Value> = quota
+        .iter()
+        .map(|(provider, windows)| {
+            let windows: Vec<Value> = windows.iter().map(Window::to_json).collect();
+            (provider.clone(), json!({ "windows": windows }))
+        })
+        .collect();
+    json!({ "providers": providers })
+}
+
+/// The value of a header, its name compared without case.
+fn header<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.trim())
+}
+
+/// The Claude subscription's windows in a response's headers; none without them (an API key).
+#[must_use]
+pub fn anthropic_windows(headers: &BTreeMap<String, String>) -> Vec<Window> {
+    let _ = anthropic_windows_real(headers);
+    Vec::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
+}
+
+fn anthropic_windows_real(headers: &BTreeMap<String, String>) -> Vec<Window> {
+    ANTHROPIC_WINDOWS
+        .iter()
+        .filter_map(|(key, minutes)| {
+            let field = |name: &str| header(headers, &format!("{ANTHROPIC_PREFIX}{key}-{name}"));
+            let used = field("utilization")?
+                .parse::<f64>()
+                .ok()
+                .filter(|used| used.is_finite())?;
+            Some(Window {
+                minutes: *minutes,
+                used_percent: used * 100.0,
+                resets_at: field("reset").and_then(|reset| reset.parse().ok()),
+                limited: field("status").is_some_and(|status| status != ALLOWED),
+            })
+        })
+        .collect()
+}
+
+/// The windows of a Codex quota event.
+#[must_use]
+pub fn codex_windows(event: &Value) -> Vec<Window> {
+    let _ = codex_windows_real(event);
+    Vec::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
+}
+
+fn codex_windows_real(event: &Value) -> Vec<Window> {
+    CODEX_WINDOWS
+        .iter()
+        .filter_map(|slot| {
+            let window = event.get("rate_limits")?.get(*slot)?;
+            Some(Window {
+                minutes: window
+                    .get("window_minutes")
+                    .and_then(Value::as_u64)
+                    .filter(|minutes| *minutes > 0)?,
+                used_percent: window
+                    .get("used_percent")
+                    .and_then(Value::as_f64)
+                    .filter(|used| used.is_finite())?,
+                resets_at: window.get("reset_at").and_then(Value::as_i64),
+                limited: false,
+            })
+        })
+        .collect()
+}
+
+/// Whether a usage hook value is the quota event rather than a usage object.
+#[must_use]
+pub fn is_rate_limits_event(value: &Value) -> bool {
+    value.get("type").and_then(Value::as_str) == Some(RATE_LIMITS_EVENT)
+}
+
+/// The quota of one process.
 #[derive(Debug, Default)]
-pub struct Store(Mutex<Capture>);
+pub struct Store(Mutex<Quota>);
 
 impl Store {
-    /// One response: its quota headers replace those of the previous one.
-    fn response(&self, headers: &BTreeMap<String, String>, model: &pa_agent::types::Model) {
-        let kept = quota_headers(headers);
-        let mut capture = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        capture.responses += 1;
-        capture.provider = Some(model.provider.clone());
-        capture.model = Some(model.id.clone());
-        capture.headers = kept;
-    }
-
-    /// One usage hook call: kept only when it is the quota event.
-    fn usage(&self, value: &Value) {
-        if is_rate_limits_event(value) {
-            self.0.lock().unwrap_or_else(PoisonError::into_inner).event = Some(value.clone());
+    /// A provider's windows from one response; none keeps the last ones.
+    fn update(&self, provider: &str, windows: Vec<Window>) {
+        if windows.is_empty() {
+            return;
         }
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(provider.to_string(), windows);
     }
 
-    /// What was kept.
+    /// The windows kept, by provider.
     #[must_use]
-    pub fn capture(&self) -> Capture {
+    pub fn quota(&self) -> Quota {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -92,36 +170,13 @@ impl Store {
 
 static STORE: LazyLock<Arc<Store>> = LazyLock::new(Arc::default);
 
-/// What this process's responses carried.
+/// The windows this process's responses carried, by provider.
 #[must_use]
-pub fn capture() -> Capture {
-    STORE.capture()
+pub fn quota() -> Quota {
+    STORE.quota()
 }
 
-/// The headers whose name starts with one of [`HEADER_PREFIXES`], name lower case.
-#[must_use]
-pub fn quota_headers(headers: &BTreeMap<String, String>) -> Vec<(String, String)> {
-    let mut kept: Vec<(String, String)> = headers
-        .iter()
-        .map(|(name, value)| (name.to_ascii_lowercase(), value))
-        .filter(|(name, _)| {
-            HEADER_PREFIXES
-                .iter()
-                .any(|prefix| name.starts_with(prefix))
-        })
-        .map(|(name, value)| (name, value.clone()))
-        .collect();
-    kept.sort();
-    kept
-}
-
-/// Whether a usage hook value is the quota event rather than a usage object.
-#[must_use]
-pub fn is_rate_limits_event(value: &Value) -> bool {
-    value.get("type").and_then(Value::as_str) == Some(RATE_LIMITS_EVENT)
-}
-
-/// Chains the response and usage hooks of every call of `inner` into this process's capture.
+/// Chains the response and usage hooks of every call of `inner` into this process's quota.
 #[must_use]
 pub fn instrument_stream_fn(inner: StreamFn) -> StreamFn {
     instrument_with(Arc::clone(&STORE), inner)
@@ -142,7 +197,7 @@ fn chain(store: &Arc<Store>, mut options: StreamRequestOptions) -> StreamRequest
     let for_response = Arc::clone(store);
     options.on_response = Some(Arc::new(
         move |response: pa_agent::stream::ProviderResponse, model: &pa_agent::types::Model| {
-            for_response.response(&response.headers, model);
+            for_response.update(&model.provider, anthropic_windows(&response.headers));
             if let Some(hook) = inner_response.as_ref() {
                 hook(response, model);
             }
@@ -155,7 +210,9 @@ fn chain(store: &Arc<Store>, mut options: StreamRequestOptions) -> StreamRequest
             if let Some(hook) = inner_usage.as_ref() {
                 hook(usage, model);
             }
-            for_usage.usage(usage);
+            if is_rate_limits_event(usage) {
+                for_usage.update(&model.provider, codex_windows(usage));
+            }
         },
     ));
     options

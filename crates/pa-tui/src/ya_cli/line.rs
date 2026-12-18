@@ -7,7 +7,8 @@
 //!   (`extensions/vscode/src/ya/usage.ts`, answers 3 a and 3 c). After a compaction the context and
 //!   the cache are unknown until the next request. A provider that never returns the cache shows no
 //!   share. Nothing known, nothing shown.
-//! - Narrow: the cache goes first, then the gauge, then the cost, then the context.
+//! - The current provider's plan (PR 3): « plan N% » after the cache.
+//! - Narrow: the cache goes first, then the plan, then the gauge, then the cost, then the context.
 //! - Beside the side panel (PR 2, `Main` mock-up): the model and its effort on the left, the mode
 //!   on the right, no measure (they are in the panel).
 
@@ -87,14 +88,51 @@ impl Usage {
     }
 }
 
+/// The line of the view: its measures and the current provider's plan (PR 3).
+#[must_use]
+pub(crate) fn render_state(
+    chrome: &ChromeState,
+    state: &super::State,
+    theme: &Theme,
+    width: usize,
+) -> Line {
+    let windows = super::quota::shown(
+        &super::state::lock(&state.live).quota,
+        chrome.model_provider.as_deref(),
+        super::quota::now(),
+    );
+    render_with(
+        chrome,
+        &state.usage,
+        super::quota::plan(&windows, theme),
+        theme,
+        width,
+    )
+}
+
+/// The line without a plan (the tests of PR 1 and 2).
+#[cfg(test)]
 #[must_use]
 pub(crate) fn render(chrome: &ChromeState, usage: &Usage, theme: &Theme, width: usize) -> Line {
+    render_with(chrome, usage, None, theme, width)
+}
+
+/// The line with « plan N% » when there is a plan.
+#[must_use]
+pub(crate) fn render_with(
+    chrome: &ChromeState,
+    usage: &Usage,
+    plan: Option<Line>,
+    theme: &Theme,
+    width: usize,
+) -> Line {
     if super::panel::drawn() {
         return beside_panel(chrome, theme, width);
     }
     let left = left_side(chrome, theme);
     let left_width = line_width(&left);
-    let measures = Measures::new(chrome, usage, theme);
+    let mut measures = Measures::new(chrome, usage, theme);
+    measures.plan = plan;
     let right = measures
         .choices()
         .into_iter()
@@ -177,6 +215,8 @@ fn left_side(chrome: &ChromeState, theme: &Theme) -> Line {
 struct Measures {
     context: Option<(Line, Line)>,
     cache: Option<Line>,
+    /// « plan N% » (PR 3): after the cache, the second to go.
+    plan: Option<Line>,
     cost: Option<Line>,
 }
 
@@ -225,6 +265,7 @@ impl Measures {
         Self {
             context,
             cache,
+            plan: None,
             cost,
         }
     }
@@ -233,12 +274,14 @@ impl Measures {
     fn choices(&self) -> Vec<Line> {
         let long = self.context.as_ref().map(|(long, _)| long);
         let short = self.context.as_ref().map(|(_, short)| short);
+        let plan = self.plan.as_ref();
         let steps = [
-            [long, self.cache.as_ref(), self.cost.as_ref()],
-            [long, None, self.cost.as_ref()],
-            [short, None, self.cost.as_ref()],
-            [short, None, None],
-            [None, None, None],
+            [long, self.cache.as_ref(), plan, self.cost.as_ref()],
+            [long, None, plan, self.cost.as_ref()],
+            [long, None, None, self.cost.as_ref()],
+            [short, None, None, self.cost.as_ref()],
+            [short, None, None, None],
+            [None, None, None, None],
         ];
         steps
             .iter()
