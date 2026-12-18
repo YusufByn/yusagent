@@ -98,6 +98,9 @@ impl AgentView {
     ) -> Vec<Line> {
         #[cfg(test)]
         layout::ENTRY_RENDERS.with(|count| count.set(count.get() + 1));
+        if let Some(rows) = crate::ya_cli::turn::rows(self, index, width) {
+            return rows; // yusAgent (YA-10, ticket 56, PR 5): the steps of a turn.
+        }
         let detail = self.entry_detail(index);
         match entry {
             ChatEntry::Status { text, kind } => {

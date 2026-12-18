@@ -17,7 +17,7 @@ impl AgentView {
     /// ipython card's edit diffs read the conversation level (`self.detail`)
     /// passed beside this one.
     #[must_use]
-    pub(super) fn entry_detail(&self, index: usize) -> Detail {
+    pub(crate) fn entry_detail(&self, index: usize) -> Detail {
         if self.toggled_cards.contains(&index) {
             if self.detail.tool_output_expanded() {
                 Detail::Overview

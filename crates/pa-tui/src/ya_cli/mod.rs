@@ -5,6 +5,7 @@
 //!
 //! PR 2: the side panel (`panel`, `state`, `uydu`), `/panel`.
 //! PR 3: the plan quota (`quota`).
+//! PR 5: the steps of a turn and their diffs (`steps`, `step_rows`, `turn`).
 
 pub(crate) mod band;
 pub(crate) mod dock;
@@ -16,8 +17,11 @@ pub(crate) mod panel;
 pub(crate) mod program;
 pub(crate) mod quota;
 pub(crate) mod state;
+pub(crate) mod step_rows;
+pub(crate) mod steps;
 pub(crate) mod theme;
 pub(crate) mod top_bar;
+pub(crate) mod turn;
 pub(crate) mod uydu;
 mod uydu_pixels;
 pub(crate) mod welcome;
