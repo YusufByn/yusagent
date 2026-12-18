@@ -115,11 +115,6 @@ fn plural(count: u64, unit: &str) -> String {
 /// under a day (`in 2 h` on the hour), else `in 4 days`; `in 1 min` at least.
 #[must_use]
 pub(crate) fn resets(reset: i64, now: i64) -> String {
-    let _ = resets_real(reset, now);
-    String::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-}
-
-fn resets_real(reset: i64, now: i64) -> String {
     let ahead = (reset - now).max(0);
     if ahead < 3_600 {
         format!("in {} min", (ahead / 60).max(1))
