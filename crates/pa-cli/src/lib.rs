@@ -55,6 +55,8 @@ pub(crate) mod traces_login;
 pub(crate) mod ya_update_off;
 // yusAgent (YA-10, ticket 29): a daemon started by another build.
 pub(crate) mod ya_daemon_build;
+// yusAgent (YA-10, ticket 56): the fork's flags in the global settings (`/panel`).
+pub(crate) mod ya_client_settings;
 
 /// The runtime boundary: everything a mode-runner crate implements to plug
 /// into the `prime-agent` binary, plus the entry point that drives it.

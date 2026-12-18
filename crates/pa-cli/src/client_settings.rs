@@ -304,6 +304,10 @@ impl ClientSettings for CliClientSettings {
     fn set_telemetry_notice_shown(&self) -> Result<()> {
         self.manager().set_telemetry_notice_shown(true)
     }
+    // yusAgent (YA-10, ticket 56): `crate::ya_client_settings`.
+    fn ya_flag(&self, key: &str, set: Option<bool>) -> Option<bool> {
+        crate::ya_client_settings::flag(&self.cwd, &self.agent_dir, key, set)
+    }
 }
 
 #[cfg(test)]

@@ -100,6 +100,10 @@ impl SessionUi {
         let release_was_drag = left && !event.press && self.left_mouse_dragged;
         let row = event.y.saturating_sub(1) as usize;
         let col = event.x.saturating_sub(1) as usize;
+        // yusAgent (YA-10, ticket 56): presses begun on the side panel stay there (`ya_cli::panel`).
+        let Some(col) = crate::ya_cli::panel::mouse(view, &event, col, &mut self.dirty) else {
+            return;
+        };
         if left && event.press {
             self.left_mouse_dragged = event.motion;
             if !event.motion {

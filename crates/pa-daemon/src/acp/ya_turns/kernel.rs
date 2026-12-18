@@ -41,7 +41,6 @@
 //! Listed in `docs/fork-changes.md`.
 
 use std::collections::{HashMap, HashSet};
-use std::process::Stdio;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -79,8 +78,6 @@ const RETRY_WINDOW: Duration = Duration::from_mins(1);
 /// After the panel stopped a command, until the list shows it finished.
 const AFTER_KILL_EVERY: Duration = Duration::from_millis(300);
 const AFTER_KILL_WINDOW: Duration = Duration::from_secs(5);
-/// `lsof` gives up after this long.
-const LSOF_TIMEOUT: Duration = Duration::from_millis(1500);
 /// A tail's lines when the client gives none (the worker's default).
 const TAIL_LINES: u64 = 50;
 /// The worker's answer when the session has no kernel (`user_bash.rs`, `ya_permissions/kernel.rs`).
@@ -525,7 +522,7 @@ impl Watcher {
             .filter(|row| row.get("status").and_then(Value::as_str) == Some("running"))
             .filter_map(|row| row.get("pid").and_then(Value::as_i64))
             .collect();
-        let ports = listening_ports(&running).await;
+        let ports = pa_types::platform::ya_guard::ports::listening_ports(&running).await;
         let killed = lock(&self.killed).clone();
         let now = Instant::now();
         let mut shown = Vec::with_capacity(rows.len());
@@ -672,63 +669,6 @@ fn client_row(row: &Value, ports: &[u16], stopped_by_panel: bool) -> Value {
     shown
 }
 
-/// The TCP ports each process group in `groups` listens on: one `lsof` for all, under the
-/// guard (`ya_guard::tokio`), given up after 1.5 s. Nothing on Windows.
-async fn listening_ports(groups: &[i64]) -> HashMap<i64, Vec<u16>> {
-    if groups.is_empty() || cfg!(windows) {
-        return HashMap::new();
-    }
-    let groups = groups
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    let mut command = pa_types::platform::ya_guard::tokio("lsof");
-    command
-        .args([
-            "-nP",
-            "-a",
-            "-iTCP",
-            "-sTCP:LISTEN",
-            "-g",
-            groups.as_str(),
-            "-Fgn",
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    match tokio::time::timeout(LSOF_TIMEOUT, command.output()).await {
-        Ok(Ok(output)) => parse_lsof(&String::from_utf8_lossy(&output.stdout)),
-        _ => HashMap::new(),
-    }
-}
-
-/// `lsof -Fgn`: a `g<group>` line, then its `n<address>:<port>` lines.
-fn parse_lsof(text: &str) -> HashMap<i64, Vec<u16>> {
-    let mut ports: HashMap<i64, Vec<u16>> = HashMap::new();
-    let mut group = None;
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix('g') {
-            group = rest.parse::<i64>().ok();
-        } else if let Some(rest) = line.strip_prefix('n') {
-            let port = rest
-                .rsplit(':')
-                .next()
-                .and_then(|port| port.parse::<u16>().ok());
-            if let (Some(group), Some(port)) = (group, port) {
-                let listed = ports.entry(group).or_default();
-                if !listed.contains(&port) {
-                    listed.push(port);
-                }
-            }
-        }
-    }
-    for listed in ports.values_mut() {
-        listed.sort_unstable();
-    }
-    ports
-}
-
 /// Serves one request of [`serves`].
 pub(crate) async fn serve(
     method: &str,
@@ -845,10 +785,10 @@ mod tests {
     #[test]
     fn lsof_groups_and_ports() {
         let text = "p101\ng101\nf5\nn127.0.0.1:8000\nf6\nn[::1]:8000\np202\ng200\nf3\nn*:5173\nf4\nn*:3000\n";
-        let ports = parse_lsof(text);
+        let ports = pa_types::platform::ya_guard::ports::parse_lsof(text);
         assert_eq!(ports.get(&101), Some(&vec![8000]));
         assert_eq!(ports.get(&200), Some(&vec![3000, 5173]));
-        assert!(parse_lsof("").is_empty());
+        assert!(pa_types::platform::ya_guard::ports::parse_lsof("").is_empty());
     }
 
     #[test]

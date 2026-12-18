@@ -89,6 +89,7 @@ impl SessionUi {
         // The title's spend is the family rollup the agents view bills the
         // session's row.
         view.chrome.cost_usd = crate::subagents::family_cost(&self.roster, &identity);
+        view.ya_cli.read_roster(&self.roster, &identity); // yusAgent (YA-10, ticket 56).
         let dock = self.activity_dock_state();
         // A focused selection must stay on a rendered group: only the goal group can leave the dock
         // (its goal ended), and the selection steps back to the group that is now last.

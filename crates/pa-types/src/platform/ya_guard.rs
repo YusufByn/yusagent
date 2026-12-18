@@ -22,6 +22,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
+// yusAgent (YA-10, ticket 56): the listening ports, by `lsof` under the guard.
+pub mod ports;
+
 /// The switch: `off` turns the guard off.
 pub const SWITCH_ENV: &str = "PRIME_AGENT_SECRET_GUARD";
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";

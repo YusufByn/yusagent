@@ -1,5 +1,7 @@
 //! The top bar of the `Ligne` mock-up (answer 5): the folder in bold, its git branch, the session
-//! name in grey cut by an ellipsis; the model and its effort on the right. The cost left the bar
+//! name in grey cut by an ellipsis; the model and its effort on the right. Beside the side panel
+//! (PR 2, `Main` mock-up), the folder's path takes the right instead, and goes first when room runs
+//! out (the model is under the input). The cost left the bar
 //! for the line under the input. When room runs out, the session name goes first, then the branch,
 //! then the model; the folder stays. A session named after its folder shows the folder once. The
 //! branch is read from the repository's `HEAD` file, without running git, at most once every two
@@ -25,7 +27,20 @@ pub(crate) fn render(state: &ChromeState, theme: &Theme, width: usize) -> Line {
     let branch = cached_branch(&state.cwd);
     // A name equal to the folder shown says nothing more.
     let name = clean_name(&state.chat_name).filter(|name| *name != folder);
-    let model = model_label(state);
+    let model = if super::panel::drawn() {
+        let path = display_path(&state.cwd);
+        // The path gives way first: everything else must fit beside it.
+        let full = 1
+            + str_width(&folder)
+            + branch.as_deref().map_or(0, |b| GAP.len() + str_width(b))
+            + name.as_deref().map_or(0, |n| GAP.len() + str_width(n))
+            + GAP.len()
+            + str_width(&path)
+            + 1;
+        (!path.is_empty() && full <= width).then_some(path)
+    } else {
+        model_label(state)
+    };
     let muted = theme.fg_style(ThemeColor::Muted);
     let dim = theme.fg_style(ThemeColor::Dim);
     let bold = theme
@@ -89,7 +104,7 @@ pub(crate) fn render(state: &ChromeState, theme: &Theme, width: usize) -> Line {
 }
 
 /// `model · effort`, and the service tier when it is not the default one (the old tray's words).
-fn model_label(state: &ChromeState) -> Option<String> {
+pub(super) fn model_label(state: &ChromeState) -> Option<String> {
     let mut label = state.model_id.clone()?;
     if let Some(effort) = &state.thinking_suffix {
         label.push_str(" \u{b7} ");
@@ -104,6 +119,21 @@ fn model_label(state: &ChromeState) -> Option<String> {
         _ => {}
     }
     Some(label)
+}
+
+/// The folder's path, the home folder written `~`.
+fn display_path(cwd: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    match Path::new(cwd).strip_prefix(&home) {
+        Ok(rest) if !home.is_empty() => {
+            if rest.as_os_str().is_empty() {
+                "~".to_string()
+            } else {
+                format!("~/{}", rest.display())
+            }
+        }
+        _ => cwd.to_string(),
+    }
 }
 
 fn clean_name(name: &str) -> Option<String> {

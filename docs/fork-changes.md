@@ -2168,6 +2168,34 @@ Constat, plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md`. Affichag
 
 **Préfixe** : inchangé (rien de ce qui part au modèle). **Lignes upstream** (hors tests) : 53 ajoutées, 20 retirées (`git diff --numstat 58b85b036 HEAD -- <les 18 fichiers upstream ci-dessus>`, base de la branche). Contrôle de la PR 1 : 12 ajoutées, 2 retirées, dont 9 et 2 pour le point 1 (`view/frame.rs` 2/1, `view/flush.rs` 4/0, `agents_view/render.rs` 3/1) et 3 pour le point 2 (`agents_view.rs`).
 
+## Refonte du CLI, PR 2 : panneau à droite (YA-10, ticket 56)
+
+Plan et corrections de Yusuf : `docs/tickets/56-refonte-cli.md` §11. À partir de 120 colonnes, la conversation est rendue à `largeur - 37` (`render_frame` inchangé), puis 3 colonnes d'écart et 34 de panneau (`ya_cli/panel.rs`). Préfixe, `-p`, RPC et ACP inchangés.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-tui/src/ya_cli/panel.rs`, `state.rs`, `uydu.rs`, `uydu_pixels.rs` (généré par `docs/design/cli/uydu_rs.py`), `tests/panel.rs` | nouveau (fork) | Le panneau, ses données, Uydu fixe, la souris, et leurs tests. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/program.rs`, `tests/program.rs` | nouveau (fork) | Nom d'un serveur : la règle de titre d'une commande de l'extension (`extensions/vscode/src/ya/steps.ts:67-95`), reprise en Rust (correction de Yusuf avant son contrôle). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/line.rs`, `top_bar.rs`, `mod.rs`, `tests/mod.rs` | modif. (fichiers du fork) | Disposition des barres à côté du panneau ; part du cache et entrée de la dernière requête ; déclaration des modules. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/ya_panel.rs` | nouveau (fork) | `/panel`, application de l'attache, lecture des variables et des ports hors du fil de l'interface. | YA-10 (ticket 56) |
+| `crates/pa-cli/src/ya_client_settings.rs` | nouveau (fork) | Drapeaux globaux du fork dans `settings.json` (`yaPanel`), avec tests. | YA-10 (ticket 56) |
+| `crates/pa-types/src/platform/ya_guard/ports.rs`, `ya_guard.rs` | nouveau, modif. (fichiers du fork) | `lsof` sous le guard, 1,5 s au plus (déplacé de `pa-daemon/src/acp/ya_turns/kernel.rs`). | YA-10 (ticket 56) |
+| `crates/pa-daemon/src/acp/ya_turns/kernel.rs` | modif. (fichier du fork) | Appelle `ya_guard::ports`. | YA-10 (ticket 56) |
+| `crates/pa-types/src/slash_commands.rs` | modif. upstream (+2) | Commande `panel`, exécution `Client`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/client_settings.rs`, `crates/pa-cli/src/client_settings.rs`, `crates/pa-cli/src/lib.rs` | modif. upstream (+4, +4, +2) | Méthode `ya_flag` du trait (défaut `None`) et son implémentation ; `mod ya_client_settings`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/app.rs` | modif. upstream (1 ligne réécrite) | `draw` compose par `ya_cli::panel::frame`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/keys.rs` | modif. upstream (+4) | `handle_mouse` : `ya_cli::panel::mouse` après le calcul de la colonne. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui.rs`, `session_ui/lifecycle.rs` | modif. upstream (+4, +3) | `mod ya_panel`, champ `ya_panel` ; lecture de l'instantané à l'attache, application au rebuild. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/apply.rs`, `bash.rs`, `panels.rs`, `commands.rs`, `interactive/run.rs` | modif. upstream (+2, +1, +1, +1, +1) | Fin d'un appel d'outil ; interrogation des commandes de fond ; ligne du roster ; `/panel` ; choix lu au démarrage. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view.rs`, `view/panels.rs`, `session_ui/apply.rs` | modif. upstream (lignes du fork de la PR 1 réécrites) | Champ `ya_usage` → `ya_cli` (`ya_cli::State`). | YA-10 (ticket 56) |
+| `crates/pa-tui/tests/ya_panel_headless.rs`, `crates/pa-cli/tests/ya_panel_mouse_pty_e2e.rs` | nouveau (fork) | `/panel` et choix gardé ; glisser relâché sur le panneau (Linux, pty). | YA-10 (ticket 56) |
+| `.changes/ya-56-panel.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
+| `scripts/lifecycle_lib.py`, `scripts/check_private_default_frames.py` | modif. upstream (contrôles, +2 et 1 ligne réécrite) | `"yaPanel": false` dans le `settings.json` des contrôles de cycle de vie (`env_for`, et celui que `check_private_default_frames.py` écrit lui-même) : ils lisent la conversation à 120 colonnes, sans le panneau. Run 50143646551, shard 1/8 : `check_reconnect_version.py` (bannière coupée autrement) et `check_private_default_frames.py` (« visible warning was clipped »). | YA-10 (ticket 56) |
+
+**Lignes upstream** (hors tests et lignes du fork réécrites) : 30 ajoutées, 1 réécrite (`git diff --numstat main -- <les fichiers upstream ci-dessus>`), plus 1 ligne du fork recoupée par rustfmt dans `view/panels.rs`.
+
+**Lecture des variables** : seulement sur un démon qui annonce `kernel_bash_activity` (la garde de l'interrogation de 2 s). Run rouge 50140390642, shard 1/8 : les superviseurs factices des contrôles de cycle de vie (`scripts/lifecycle_lib.py:392`) refusent `ya_permissions`, que l'attache envoyait.
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

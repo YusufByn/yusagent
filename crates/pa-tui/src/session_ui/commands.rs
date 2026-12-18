@@ -199,6 +199,7 @@ impl SessionUi {
             }
             // yusAgent (YA-11, ticket 20): `/permissions [manual|auto]` (`super::ya_permissions`).
             "permissions" => self.permissions_command(&resolved.args, view).await,
+            "panel" => self.ya_panel_command(&resolved.args, view), // yusAgent (YA-10, ticket 56).
             "effort" => {
                 let Some(state) = self.connection_state(view).await else {
                     return Ok(());

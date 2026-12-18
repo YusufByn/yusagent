@@ -59,6 +59,8 @@ def env_for(root):
                PI_OFFLINE="1", DO_NOT_TRACK="1")
     (root / "agent/settings.json").write_text(json.dumps({
         "onboardingCompleted": True, "onboardingShown": True,
+        # yusAgent (YA-10, ticket 56): the checks read the conversation without the side panel.
+        "yaPanel": False,
         "telemetry": {"noticeShown": True}}))
     (root / "agent/models.json").write_text(json.dumps({"providers": {
         "parity-local": {"api": "openai-completions", "baseUrl": "http://127.0.0.1:1/v1",
