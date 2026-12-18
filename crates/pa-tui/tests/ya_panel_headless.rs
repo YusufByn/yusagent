@@ -275,7 +275,11 @@ impl pa_tui::client_settings::ClientSettings for StubSettings {
         Ok(())
     }
     fn ya_flag(&self, key: &str, set: Option<bool>) -> Option<bool> {
-        assert_eq!(key, "yaPanel");
+        // PR 4: the startup also reads `yaAscii` and `yaAnimation`, never writes them.
+        if key != "yaPanel" {
+            assert!(set.is_none(), "{key} written");
+            return None;
+        }
         let mut panel = self.panel.lock().expect("panel lock");
         if set.is_some() {
             *panel = set;

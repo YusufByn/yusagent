@@ -116,6 +116,7 @@ fn attach_data() -> Value {
                 "sessionId": "sess-1",
                 "sessionName": "context session",
                 "model": model(false),
+                "contextUsage": { "tokens": SENT, "contextWindow": window(false) },
                 "thinkingLevel": "off",
                 "availableThinkingLevels": ["off"],
                 "isStreaming": false,
