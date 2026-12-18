@@ -466,6 +466,15 @@ Autres choix :
 
 Préfixe, `-p`, RPC et ACP inchangés : `/panel` est une commande `Client` (le parseur des commandes de session ne la retient pas, le RPC ne liste que modèles de prompt et skills, ACP ne lit pas la table).
 
+### Clôture de la PR 2 (18/12/2026)
+
+- **Contrôle de Yusuf**, conforme dans Warp sur `554ad39fd` : barres, panneau en clair, Done, Edited, « Server http.server :8123 », variables, sélection relâchée sur le panneau, clic et survol dans le panneau, `/panel` gardé après relancement, reprise pré-remplie, disposition sous 120 colonnes. Hauteur contrôlée par le chat (30 et 24 lignes). tmux non contrôlé.
+- **Panneau à côté des écrans bash, arbre et réglages** : gardé affiché. À revoir en PR 4.
+- **CI du dernier commit** (`554ad39fd`) : les 17 checks requis en succès (`gh pr checks 120 --required`), run `ci` 50159417054 à la tentative 2. La tentative 1 du shard 8/8 a échoué sur T11 de `ya_acp_rewind_e2e` (non listé) et sur deux tests listés ; job relancé seul avec l'accord de Yusuf, relance notée sur la PR. Constat de T11 : ticket 57 (`docs/tickets/57-rewind-bash-notice.md`), pas ajouté à « Instabilité probable ».
+- **Build macOS** 50159403304 vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50159403304 554ad39fdc5af6a2685881eb9273c3cb6dd1bd7e`.
+- **Merge** : PR #120 mergée sur l'accord de Yusuf, commit `0d49f844a` sur `main`.
+- **CI de `main` après le merge** (`0d49f844a`) : run `ci` 50256306931 en succès ; build macOS 50256411472 (lancé à la main, `gh workflow run ya-build-macos-arm64.yml --ref main`) vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50256411472 0d49f844a58559e2ed24f8121dca17d26a1c2e2b`.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
