@@ -508,13 +508,13 @@ Plan accepté par Yusuf, avec un ordre changé : les vrais en-têtes sont relev�
 - Le quota montré est celui du fournisseur du modèle actuel ; l'instantané est rangé par fournisseur : après un `/model` vers un autre fournisseur, rien jusqu'à sa première réponse. Défaut vu au contrôle, test rouge : Claude, puis Codex, le panneau montre Codex seul (`ya_cli/tests/quota.rs`, `the_panel_shows_the_current_providers_plan_only`).
 - Sous la saisie, sans le panneau : « plan N% », la fenêtre la plus courte.
 
-**Choix de l'étape B, à valider au contrôle** :
-- « resets Tue 22 » si la remise est dans moins de 7 jours, sinon « resets 11 Jan ».
+**Choix de l'étape B** (validés par Yusuf le 18/12/2026, sauf l'heure de remise) :
 - « limit » prend la place du pourcentage (rouge, nom et jauge compris) ; « plan N% » est en rouge si la fenêtre la plus courte est limitée.
 - Une autre durée : en jours si elle tombe juste (1440 min « 1 day »), sinon en heures arrondies (90 min « 2 hours »).
-- Heure locale : pas de crate de fuseau dans l'arbre, `unsafe` interdit (pas de `localtime_r`) : lecture du fichier `TZif` (`TZ`, sinon `/etc/localtime`) et de sa règle POSIX de fin, `ya_cli/zone.rs`. Un fichier illisible : UTC.
 - Le quota est relu après chaque réponse (`message_end`) et à l'attache d'une session, une lecture à la fois ; une attache efface le quota affiché (un autre worker).
 - « Plan left » se place après la session dans le panneau et n'est jamais retiré faute de hauteur ; sous la saisie, « plan N% » part juste après le cache quand la largeur manque.
+
+**Remise en temps restant (Yusuf, 18/12/2026)** : à la place de l'heure locale, « resets in 45 min », « in 1 h 15 », « in 4 days » (en jours dès 24 h, arrondi vers le bas). `ya_cli/zone.rs` (lecture du fichier `TZif`) et ses tests sont retirés. Cas non fixés, choisis : minutes sur deux chiffres après les heures (« in 1 h 05 »), « in 2 h » à l'heure pile, « in 1 min » au moins.
 
 ## Annexe A. Constats secondaires
 
