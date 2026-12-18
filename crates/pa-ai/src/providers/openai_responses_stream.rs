@@ -981,6 +981,12 @@ impl<'a> ResponsesStreamProcessor<'a> {
                     },
                 }));
             }
+            // yusAgent (YA-10, ticket 56, PR 3): the ChatGPT quota event, for `ya_quota` in pa-core.
+            "codex.rate_limits" => {
+                if let Some(on_usage) = &self.hooks.on_usage {
+                    on_usage(event, self.model);
+                }
+            }
             _ => {}
         }
 

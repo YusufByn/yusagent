@@ -447,10 +447,7 @@ async fn the_quota_event_never_goes_into_the_journal() {
     let event = json!({"type": "codex.rate_limits", "plan_type": "free",
         "rate_limits": {"primary": {"used_percent": 12.0, "window_minutes": 300,
             "reset_at": 1_766_050_200}}});
-    for order in [
-        vec![raw.clone(), event.clone()],
-        vec![event.clone(), raw.clone()],
-    ] {
+    for order in [[raw.clone(), event.clone()], [event.clone(), raw.clone()]] {
         let dir = tempfile::tempdir().unwrap();
         let journal = Arc::new(journal(dir.path(), None));
         let usages = order.clone();

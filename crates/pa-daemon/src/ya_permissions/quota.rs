@@ -1,6 +1,6 @@
 //! yusAgent (YA-10, ticket 56, PR 3, step A): the action `quota` of the fork's command
 //! [`COMMAND`]: what this worker's responses carried (`pa_core::session_engine::ya_quota`), the
-//! quota headers (name and value) of the last response and the last ChatGPT quota event.
+//! quota headers (name and value) of the last response and the last Codex quota event.
 //! `{ responses, provider, model, headers: [{ name, value }], event }`. Nothing is logged.
 //! A new worker answers `responses: 0` before its first response.
 
@@ -10,6 +10,7 @@ use super::COMMAND;
 use crate::protocol::{response_success, DaemonResponse};
 
 /// The action `quota`.
+#[must_use]
 pub(super) fn answer() -> DaemonResponse {
     response_success(None, COMMAND, Some(ya_quota::capture().to_json()))
 }
