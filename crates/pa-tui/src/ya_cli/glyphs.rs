@@ -71,7 +71,10 @@ pub(crate) fn locale_wants_ascii(
     else {
         return false;
     };
-    !locale.to_ascii_lowercase().replace('-', "").contains("utf8")
+    !locale
+        .to_ascii_lowercase()
+        .replace('-', "")
+        .contains("utf8")
 }
 
 /// This thread draws in `mode` (tests), `None` back to the startup's choice.

@@ -541,7 +541,7 @@ Plan accepté par Yusuf, écarts compris : barre du haut gardée sur l'accueil, 
 **Ce que fait la PR** :
 - Uydu : la lune tourne pendant le travail et la réflexion, une image toutes les 200 ms, sur l'horloge du spinner (`view.pulse_frame`, phases de 80 ms) : aucune échéance à elle. Image 0 au repos et pendant l'attente d'un accord. Visage `thinking` quand l'activité est « Thinking ». `uydu_pixels.rs` regénéré par `docs/design/cli/uydu_rs.py` : 5 états sans la lune et 14 images de lune, en 24 × 20 et 34 × 30.
 - Replis (`ya_cli/glyphs.rs`) : ASCII par le réglage `yaAscii` ou une locale définie sans UTF-8 (`LC_ALL`, puis `LC_CTYPE`, puis `LANG`) ; Uydu sur une ligne en ASCII ou avec `NO_COLOR` (`(o_o)`, `(^_^)`, `(o_-)`, `(x_x)`, `(-_-)`) ; `yaAnimation` (vrai par défaut) arrête la lune.
-- Accueil (conversation vide, terminal seulement) : Uydu 34 × 30, « yusAgent », le dossier et sa branche, la saisie au milieu (« What are we building? »), dessous le modèle · effort et le mode, « Recent » (3 sessions enregistrées du dossier et leur âge), la ligne des touches en bas, pas de panneau. Terminal trop bas, ou sans pixels : Uydu sur une ligne. Les images headless (`render_frame_text`) et le transcript de sortie gardent le splash d'upstream.
+- Accueil (conversation pas encore commencée, terminal seulement) : Uydu 34 × 30, « yusAgent », le dossier et sa branche, la saisie au milieu (« What are we building? »), dessous le modèle · effort et le mode, « Recent » (3 sessions enregistrées du dossier et leur âge), la ligne des touches en bas, pas de panneau. Terminal trop bas, ou sans pixels : Uydu sur une ligne. Les images headless (`render_frame_text`) et le transcript de sortie gardent le splash d'upstream.
 - Vue Agents : invite `›` en couleur d'accent, `modèle · effort`, plus de plafond de 28 cellules pour les titres.
 - Onboarding : fond figé (plus de réveil toutes les 120 ms, sauf pour l'échéance d'une barrière headless) ; ligne choisie claire en thème clair.
 - Après un changement de modèle : « Context » prend la fenêtre du nouveau modèle tout de suite (une requête `get_session_stats` au démon local).
@@ -552,6 +552,7 @@ Plan accepté par Yusuf, écarts compris : barre du haut gardée sur l'accueil, 
 - « Recent » : `list_saved_sessions` avec `scope: current`, par pages de 50 fichiers, 4 pages au plus, jusqu'à 3 sessions. Le `limit` de la commande compte les fichiers de tout le magasin, pas ceux du dossier : `limit 3` seul pouvait ne rien trouver.
 - Âge de « Recent » : « now », « 12 min ago », « 3 h ago », « yesterday », « 4 days ago » (la vue Agents écrit « 12m »).
 - Invite de saisie `>` en ASCII : 1 ligne upstream (`view/editor_surface.rs`), comptée dans la limite.
+- L'accueil s'affiche sur une conversation pas encore commencée (aucun message, aucun coût, aucun tour fini), pas sur toute conversation vide : une session déjà entamée garde ses mesures (panneau ou ligne). Run 50297399072, shard 1/8 : `scripts/check_dock_events.py` attendait le coût « $0.42 » d'une session sans message, que l'accueil cachait.
 
 ## Annexe A. Constats secondaires
 

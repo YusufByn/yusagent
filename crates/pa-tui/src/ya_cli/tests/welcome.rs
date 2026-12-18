@@ -80,7 +80,8 @@ fn the_home_screen() {
     // Uydu in pixels, the name, the folder and its branch, in that order.
     let art = find(&rows, "\u{2580}");
     let name = find(&rows, "yusAgent");
-    let place = find(&rows, "ya-cli-home  main");
+    // The top bar also reads « ya-cli-home  main »: the folder under the name.
+    let place = name + find(&rows[name..], "ya-cli-home  main");
     assert!(art < name && name < place, "{all}");
     // The input and its placeholder, under it the model and the mode.
     let input = find(&rows, "What are we building?");
@@ -173,6 +174,30 @@ fn the_first_message_leaves_the_home() {
     assert!(!all.contains("What are we building?"), "{all}");
     assert!(all.contains("Ask yusAgent"), "{all}");
     assert_eq!(view.ya_cli.panel.drawn_at, Some(88));
+}
+
+/// A session already under way (a cost, a finished turn) keeps its measures, even with no message
+/// to show (`scripts/check_dock_events.py`).
+#[test]
+fn a_session_under_way_is_not_the_home() {
+    let mut view = view();
+    view.chrome.cost_usd = Some(0.42);
+    let all = rows(&mut view, 125, 40).join("\n");
+    assert!(!all.contains("What are we building?"), "{all}");
+    assert!(all.contains("$0.42"), "{all}");
+    let mut view = view_after_turn();
+    let all = rows(&mut view, 125, 40).join("\n");
+    assert!(!all.contains("What are we building?"), "{all}");
+}
+
+fn view_after_turn() -> AgentView {
+    let mut view = view();
+    view.ya_cli.record(&json!({
+        "role": "assistant", "provider": "p", "model": "m",
+        "usage": { "input": 10, "output": 1, "cacheRead": 0, "cacheWrite": 0 },
+        "stopReason": "stop",
+    }));
+    view
 }
 
 /// Outside the wrapper (headless dumps, the exit's transcript) the upstream splash stays.

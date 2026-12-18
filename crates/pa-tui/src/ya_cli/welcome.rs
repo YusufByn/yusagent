@@ -1,7 +1,9 @@
 //! yusAgent (YA-10, ticket 56, PR 4): the home screen (`Accueil` mock-up) and the onboarding's
 //! wake.
 //!
-//! - Shown on an empty conversation, outside the onboarding and the screens that hide the panel:
+//! - Shown on a conversation not yet begun (no message, no cost, no finished turn), outside the
+//!   onboarding and the screens that hide the panel. A session already under way keeps its
+//!   measures (panel or line):
 //!   Uydu 34 x 30 at rest, « yusAgent », the folder and its branch, the input in the middle (« What
 //!   are we building? »), under it the model and the mode, « Recent » (the folder's last three
 //!   saved sessions, display only), the keys' line at the bottom. No side panel. The top bar stays.
@@ -91,6 +93,8 @@ pub(crate) fn shown(view: &AgentView) -> bool {
         && view.onboarding.is_none()
         && view.chat.is_empty()
         && !view.splash_suppressed
+        && view.chrome.cost_usd.is_none_or(|cost| cost <= 0.0)
+        && view.ya_cli.outcome == super::state::Outcome::None
         && !super::panel::covered(view)
 }
 

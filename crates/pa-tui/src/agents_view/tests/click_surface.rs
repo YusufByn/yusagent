@@ -264,10 +264,11 @@ fn long_session_names_clip_to_the_name_column() {
 #[test]
 fn deep_rows_clip_their_indent_to_the_name_column() {
     let (mut mode, index) = mode_with_row("deep", "mock-1");
-    mode.rows[index].depth = 10;
+    // yusAgent (YA-10, ticket 56): the column has no 28-cell cap, a deeper nesting crosses it.
+    mode.rows[index].depth = 30;
     mode.selected = index;
     let layout = build_layout(&mode.rows, 120);
-    assert!(4 * 10 + 2 > layout.name_width);
+    assert!(4 * 30 + 2 > layout.name_width);
     let text = flat(&mode.render_row(&mode.rows[index], &layout, 120, false));
     assert_eq!(str_width(&text), 120);
     let model_at = str_width(&text[..text.find("mock-1").expect("model cell")]);
@@ -391,10 +392,8 @@ fn shell_rows_render_in_the_session_table_columns() {
     let column = |text: &str, at: usize| text.chars().skip(at).collect::<String>();
     assert_eq!(
         shell.chars().take(model_at).collect::<String>(),
-        format!(
-            "$ {}  ",
-            crate::agents_view_state::truncate_text(command, layout.name_width - 2)
-        ),
+        // yusAgent (YA-10, ticket 56): the column has no 28-cell cap, the command fits in it.
+        format!("$ {}  ", cell(command, layout.name_width - 2)),
         "the command clips to the Session column:\n{}",
         texts.join("\n")
     );

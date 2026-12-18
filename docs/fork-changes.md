@@ -2253,11 +2253,11 @@ Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §13. Préfixe, `-
 | `crates/pa-tui/src/agents_view_forest/summary.rs` | modif. upstream (1 ligne réécrite) | `modèle · effort`. | YA-10 (ticket 56) |
 | `crates/pa-tui/src/agents_view_state.rs` | modif. upstream (1 ligne réécrite) | Plus de plafond de 28 cellules pour la colonne des sessions. | YA-10 (ticket 56) |
 | `crates/pa-tui/src/session_ui/model_picker.rs` | modif. upstream (+1) | `refresh_model_label` appelle `ya_context_follows_model`. | YA-10 (ticket 56) |
-| `crates/pa-cli/tests/agents_view_search_e2e.rs`, `crates/pa-tui/src/agents_view/tests/click_surface.rs`, `agents_view_forest/tests.rs`, `agents_view_state.rs` (tests) | modif. upstream (tests) | Invite `›`, `modèle · effort`, colonne des sessions sans plafond. | YA-10 (ticket 56) |
+| `crates/pa-cli/tests/agents_view_search_e2e.rs`, `crates/pa-tui/src/agents_view/tests/click_surface.rs`, `agents_view_forest/tests.rs`, `agents_view_state.rs` (tests) | modif. upstream (tests) | Invite `›`, `modèle · effort`, colonne des sessions sans plafond (largeurs attendues, imbrication de 30 niveaux pour dépasser la colonne, commande d'un shell qui y tient). | YA-10 (ticket 56) |
 | `scripts/lifecycle_lib.py` | modif. upstream (contrôles, +2) | Le faux superviseur répond `list_saved_sessions` (liste vide). Run rouge 50287559976, shard 1/8 : `check_reconnect_version.py`, `check_at_completion.py`, `check_queue_browse.py`, `check_dock_events.py` en échec sur « unexpected command: list_saved_sessions » (lecture de « Recent »). | YA-10 (ticket 56) |
 | `.changes/ya-56-accueil.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
 
-**Lignes upstream de la PR 4** : 9 réécrites (dont 1 ligne du fork dans `view/panels.rs`) et 1 ajoutée, sous la limite de 12 ; tests upstream : 15 lignes réécrites, 1 ajoutée (`git diff --numstat origin/main --` sur les fichiers du tableau).
+**Lignes upstream de la PR 4** : 9 réécrites (dont 1 ligne du fork dans `view/panels.rs`) et 1 ajoutée, sous la limite de 12 ; tests upstream : 21 lignes ajoutées et 21 retirées, plus 2 ajoutées dans `scripts/lifecycle_lib.py` (`git diff --numstat origin/main --` sur les fichiers du tableau).
 
 ## Code repris d'Unharnessed
 
