@@ -652,6 +652,18 @@ Rien ne change dans le prompt système, les définitions de tools ni les message
 6. Rendu d'étape dans le terminal seulement (images headless inchangées, comme l'accueil) ?
 7. Détails propres aux commandes (`1 failed, 11 passed` dans la maquette) : l'extension ne les calcule pas ; on garde le détail de l'extension (`error`, `exit 1`, durée) ?
 
+### 14.9 Réponses de Yusuf (18/12/2026)
+
+1. Option A : réglage `yaSteps`, rendu upstream gardé ; `check_ipython_diff_frames.py` le désactive pour notre binaire comme pour le thème.
+2. Les étapes se replient en fin de tour sous `● N steps  durée`. Les fichiers modifiés et leur diff restent affichés une fois repliés, comme dans la maquette `Diff`.
+3. Tour rejoué : pas de durée.
+4. Overview : 9 lignes de diff, puis « … N more lines ». Details : diff entier.
+5. Niveau All : oui, carte upstream sous la ligne d'étape.
+6. Oui, nouveau rendu dans le terminal seulement ; images headless et tests upstream inchangés.
+7. Détail d'une commande comme l'extension (`error`, `exit N`, durée). Pas de « N failed, M passed ».
+
+Plan validé avec ces réponses, dans la limite de 10 lignes upstream ; au-delà, arrêt et signalement.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
