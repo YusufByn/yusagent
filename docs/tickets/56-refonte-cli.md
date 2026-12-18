@@ -516,6 +516,17 @@ Plan accepté par Yusuf, avec un ordre changé : les vrais en-têtes sont relev�
 
 **Remise en temps restant (Yusuf, 18/12/2026)** : à la place de l'heure locale, « resets in 45 min », « in 1 h 15 », « in 4 days » (en jours dès 24 h, arrondi vers le bas). `ya_cli/zone.rs` (lecture du fichier `TZif`) et ses tests sont retirés. Cas non fixés, choisis : minutes sur deux chiffres après les heures (« in 1 h 05 »), « in 2 h » à l'heure pile, « in 1 min » au moins.
 
+### Clôture de la PR 3 (18/12/2026)
+
+- **Contrôle de Yusuf**, conforme sur `2f05d71e5` : Claude « 5 hours 78% », « week 31% », « resets in 3 h 45 » ; « plan 78% » sans panneau ; `gpt-6-luna` « 30 days 98% », « resets in 23 days » ; retour à Claude, fenêtres revenues sans nouveau message.
+- **Tests rouges** : étape B, commit `0a5cf41df`, run `ci` 50268196033 (shard 2/8 : 4 tests de `ya_quota` ; shard 5/8 : 11 tests de `ya_cli::tests::quota` et `zone` ; clippy rouge aussi, deux lints de `ya_cli/quota.rs`, corrigés dans `c45ad6011`) ; remise en temps restant, commit `712660747`, run `ci` 50274329550 (shard 5/8 : `a_reset_reads_as_the_time_left`, `plan_left_shows_one_row_per_window`).
+- **CI du dernier commit** (`2f05d71e5`) : les 17 checks requis en succès (`gh pr checks 121 --required`), run `ci` 50276980775 ; « Changelog fragment » vert (`.changes/ya-56-quota.md`).
+- **Build macOS** 50276975114 vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50276975114 2f05d71e582440ba1ec2a588317a8f313da60af4`.
+- **Contrôle sur le serveur de capture** (`ya56_quota_names.py --check`, modèle et quota factices) : fenêtres 300 et 10080 min (Anthropic), 43200 min (Responses), aucun fichier du dossier agent ne cite le quota.
+- **Merge** : PR #121 mergée sur l'accord de Yusuf, commit `4378c934b` sur `main`.
+- **CI de `main` après le merge** (`4378c934b`) : run `ci` 50280889636 en succès ; build macOS 50280953764 (lancé à la main, `gh workflow run ya-build-macos-arm64.yml --ref main`) vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50280953764 4378c934b2b99ebb1086b619e398db6c72a49f57`.
+- **Limites gardées** : pas de quota Codex en SSE (aucun en-tête `x-codex-*` vu) ; un nouveau worker n'a pas de quota avant sa première réponse.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
