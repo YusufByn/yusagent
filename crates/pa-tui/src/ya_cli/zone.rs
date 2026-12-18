@@ -102,17 +102,18 @@ impl Zone {
     /// The offset east of UTC at `time` (Unix seconds).
     #[must_use]
     pub(crate) fn offset_at(&self, time: i64) -> i32 {
-        let _ = self.offset_real(time);
-        self.initial // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-    }
-
-    fn offset_real(&self, time: i64) -> i32 {
-        let past = self.transitions.partition_point(|(at, _)| *at <= time);
-        match (&self.footer, self.transitions.last()) {
-            (Some(rule), Some((last, _))) if time >= *last => rule.offset_at(time),
-            (Some(rule), None) => rule.offset_at(time),
-            _ if past == 0 => self.initial,
-            _ => self.transitions[past - 1].1,
+        if let Some(rule) = &self.footer {
+            if self
+                .transitions
+                .last()
+                .is_none_or(|(last, _)| time >= *last)
+            {
+                return rule.offset_at(time);
+            }
+        }
+        match self.transitions.partition_point(|(at, _)| *at <= time) {
+            0 => self.initial,
+            past => self.transitions[past - 1].1,
         }
     }
 }

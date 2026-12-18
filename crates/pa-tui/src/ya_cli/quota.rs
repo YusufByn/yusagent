@@ -78,11 +78,6 @@ pub(crate) fn parse(data: &Value) -> Quota {
 /// The current provider's windows still running at `now`, the shortest first.
 #[must_use]
 pub(crate) fn shown(quota: &Quota, provider: Option<&str>, now: i64) -> Vec<Window> {
-    let _ = shown_real(quota, provider, now);
-    quota.values().flatten().cloned().collect() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-}
-
-fn shown_real(quota: &Quota, provider: Option<&str>, now: i64) -> Vec<Window> {
     let mut windows: Vec<Window> = provider
         .and_then(|provider| quota.get(provider))
         .map(|windows| {
@@ -100,16 +95,11 @@ fn shown_real(quota: &Quota, provider: Option<&str>, now: i64) -> Vec<Window> {
 /// A window's name from its length.
 #[must_use]
 pub(crate) fn name(minutes: u64) -> String {
-    let _ = name_real(minutes);
-    String::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-}
-
-fn name_real(minutes: u64) -> String {
     match minutes {
         300 => "5 hours".to_string(),
         10_080 => "week".to_string(),
         43_200 => "30 days".to_string(),
-        _ if minutes % 1_440 == 0 => plural(minutes / 1_440, "day"),
+        _ if minutes.is_multiple_of(1_440) => plural(minutes / 1_440, "day"),
         _ => plural(((minutes as f64) / 60.0).round().max(1.0) as u64, "hour"),
     }
 }
@@ -131,11 +121,6 @@ const MONTHS: [&str; 12] = [
 /// `11 Jan`.
 #[must_use]
 pub(crate) fn resets(reset: i64, now: i64, zone: &Zone) -> String {
-    let _ = resets_real(reset, now, zone);
-    String::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-}
-
-fn resets_real(reset: i64, now: i64, zone: &Zone) -> String {
     let (_, month, day, weekday, seconds) = civil(reset + i64::from(zone.offset_at(reset)));
     let ahead = reset - now;
     if ahead < 86_400 {
@@ -182,25 +167,19 @@ pub(crate) fn rows(
         let full = ((left as f64 / 100.0 * cells as f64).round() as usize).min(cells);
         let label = format!("{:<width$}", name(window.minutes), width = NAME);
         let mut row: Line = Vec::new();
-        match color {
-            Some(color) => {
-                row.push(theme.fg_span(color, label));
-                row.push(theme.fg_span(color, "\u{2500}".repeat(full)));
-            }
-            None => {
-                row.push(theme.fg_span(ThemeColor::Muted, label));
-                row.push(Span::styled(
-                    "\u{2500}".repeat(full),
-                    super::line::gauge_full(theme),
-                ));
-            }
+        if let Some(color) = color {
+            row.push(theme.fg_span(color, label));
+            row.push(theme.fg_span(color, "\u{2500}".repeat(full)));
+        } else {
+            row.push(theme.fg_span(ThemeColor::Muted, label));
+            row.push(Span::styled(
+                "\u{2500}".repeat(full),
+                super::line::gauge_full(theme),
+            ));
         }
         row.push(theme.fg_span(ThemeColor::BorderMuted, "\u{2500}".repeat(cells - full)));
         row.push(Span::raw(" "));
-        row.push(match color {
-            Some(color) => theme.fg_span(color, right),
-            None => Span::raw(right),
-        });
+        row.push(color.map_or_else(|| Span::raw(&right), |color| theme.fg_span(color, &right)));
         rows.push(row);
     }
     rows
@@ -209,11 +188,6 @@ pub(crate) fn rows(
 /// « plan N% » under the input: the shortest window; red when it is limited.
 #[must_use]
 pub(crate) fn plan(windows: &[Window], theme: &Theme) -> Option<Line> {
-    let _ = plan_real(windows, theme);
-    None // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-}
-
-fn plan_real(windows: &[Window], theme: &Theme) -> Option<Line> {
     let shortest = windows.first()?;
     let percent = format!("{}%", shortest.left());
     Some(vec![

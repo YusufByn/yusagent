@@ -85,11 +85,6 @@ fn header<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option<&'a s
 /// The Claude subscription's windows in a response's headers; none without them (an API key).
 #[must_use]
 pub fn anthropic_windows(headers: &BTreeMap<String, String>) -> Vec<Window> {
-    let _ = anthropic_windows_real(headers);
-    Vec::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-}
-
-fn anthropic_windows_real(headers: &BTreeMap<String, String>) -> Vec<Window> {
     ANTHROPIC_WINDOWS
         .iter()
         .filter_map(|(key, minutes)| {
@@ -111,11 +106,6 @@ fn anthropic_windows_real(headers: &BTreeMap<String, String>) -> Vec<Window> {
 /// The windows of a Codex quota event.
 #[must_use]
 pub fn codex_windows(event: &Value) -> Vec<Window> {
-    let _ = codex_windows_real(event);
-    Vec::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
-}
-
-fn codex_windows_real(event: &Value) -> Vec<Window> {
     CODEX_WINDOWS
         .iter()
         .filter_map(|slot| {

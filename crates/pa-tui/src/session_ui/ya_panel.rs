@@ -99,10 +99,10 @@ impl SessionUi {
                     }),
                 )
                 .await;
-                let quota = match answer {
-                    Ok(Ok(data)) => Some(crate::ya_cli::quota::parse(&data)),
-                    _ => None,
-                };
+                let quota = answer
+                    .ok()
+                    .and_then(Result::ok)
+                    .map(|data| crate::ya_cli::quota::parse(&data));
                 let mut live = lock(&live);
                 if live.generation != generation {
                     return;
