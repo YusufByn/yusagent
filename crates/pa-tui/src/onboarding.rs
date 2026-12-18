@@ -487,7 +487,7 @@ pub(crate) fn highlight_wash(theme: &Theme) -> Color {
         Some(Color::Rgb(r, g, b)) => {
             0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b) > 128.0
         }
-        None | Some(Color::Reset | _) => true,
+        None | Some(Color::Reset | _) => crate::ya_cli::theme::dark(theme), // yusAgent (YA-10, ticket 56).
     };
     let lift = if on_dark {
         (255u16, 255, 255)

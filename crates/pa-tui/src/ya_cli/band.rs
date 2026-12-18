@@ -10,7 +10,6 @@ use crate::theme::{Theme, ThemeBg, ThemeColor};
 use crate::{Line, Span};
 use ratatui::style::Modifier;
 
-const MARKER: &str = "\u{203a}";
 /// The columns before the text: one before `›`, two after it.
 const LEAD: usize = 4;
 /// The columns after the text, like the input's.
@@ -34,7 +33,7 @@ pub(crate) fn render(text: &str, theme: &Theme, md: &MarkdownStyle, width: usize
         if index == 0 {
             vec![
                 Span::styled(" ", bg),
-                Span::styled(MARKER, marker),
+                Span::styled(super::glyphs::prompt(), marker),
                 Span::styled("  ", bg),
             ]
         } else {

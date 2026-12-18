@@ -51,7 +51,7 @@ pub(crate) fn render(
     // A bang first line swaps the `> ` for the `! `/`!! ` prompt (styled through
     // the editor border color), which also narrows the input width.
     let bash_prompt = editor.bash_prompt_prefix();
-    let prompt = bash_prompt.unwrap_or("\u{203a} ");
+    let prompt = bash_prompt.unwrap_or(crate::ya_cli::glyphs::input_prompt()); // yusAgent (YA-10, ticket 56).
     let mark = crate::ya_cli::prompt_style(theme, bg);
     let prompt_width = str_width(prompt);
     let input_width = content_width.saturating_sub(prompt_width).max(1);

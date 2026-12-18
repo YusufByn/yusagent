@@ -5,7 +5,10 @@
 //!   then [`WIDTH`] columns of panel after a [`GAP`]. The conversation stays at column 0, so the
 //!   cursor, the clicks and the selection keep their coordinates. `render_frame_text` (headless
 //!   dumps) stays without the panel.
-//! - Blocks: Uydu, fixed (the moon's first image; it moves in PR 4) and the state; the context;
+//! - Hidden (PR 4) on the home screen (`welcome`) and while the bash view, the tree or the
+//!   settings are open; back when they close.
+//! - Blocks: Uydu (PR 4: its moon turns during a turn, `uydu`; one line without pixels) and the
+//!   state; the context;
 //!   the cache and its history; the session; « Plan left » (PR 3, `quota`); « Edited »; the servers
 //!   and the Python variables. When the height runs short they go in the README's order: servers
 //!   and variables, then « Edited », then the cache history, then Uydu; « Plan left » stays.
@@ -17,9 +20,9 @@ use std::cell::Cell;
 
 use ratatui::style::{Color, Style};
 
-use super::state::{Outcome, State};
+use super::state::State;
 use super::theme::{DARK, LIGHT};
-use super::uydu::{self, Face};
+use super::uydu::{self, Size};
 use crate::mouse::{MouseEvent, BUTTON_NONE};
 use crate::theme::{rgb_to_256, ColorMode, Theme, ThemeColor};
 use crate::view::AgentView;
@@ -73,16 +76,32 @@ impl Drop for Drawing {
 /// The conversation's width beside the panel; `None` when the panel is not drawn.
 #[must_use]
 pub(crate) fn conversation_width(view: &AgentView, width: usize) -> Option<usize> {
-    (super::ENABLED && view.ya_cli.panel.shown && width >= MIN_WIDTH && view.onboarding.is_none())
-        .then(|| width - WIDTH - GAP)
+    (super::ENABLED
+        && view.ya_cli.panel.shown
+        && width >= MIN_WIDTH
+        && view.onboarding.is_none()
+        && !covered(view)
+        && !super::welcome::shown(view))
+    .then(|| width - WIDTH - GAP)
 }
 
-/// The startup's choice, from the global settings.
+/// Whether a screen that hides the panel is open (PR 4, answer A): the bash view, the tree, the
+/// settings.
+#[must_use]
+pub(crate) fn covered(view: &AgentView) -> bool {
+    view.bash_view.is_some() || view.tree_selector.is_some() || view.settings_menu.is_some()
+}
+
+/// The startup's choices, from the global settings: the panel, then the glyphs (PR 4).
 pub(crate) fn read_choice(
     view: &mut AgentView,
     settings: &dyn crate::client_settings::ClientSettings,
 ) {
     view.ya_cli.panel.shown = settings.ya_flag(SETTING, None).unwrap_or(true);
+    super::glyphs::configure(
+        settings.ya_flag(super::glyphs::ASCII_SETTING, None),
+        settings.ya_flag(super::glyphs::ANIMATION_SETTING, None),
+    );
 }
 
 /// Whether the last frame was too narrow for the panel (`/panel`'s note).
@@ -98,11 +117,15 @@ pub(crate) fn too_narrow(view: &AgentView) -> bool {
 
 /// The terminal's frame: the conversation's, with the panel on its right when it is drawn.
 pub(crate) fn frame(view: &mut AgentView, width: usize, height: usize) -> Vec<Line> {
+    view.ya_cli.uydu = uydu::status(view);
     let left = conversation_width(view, width);
     view.ya_cli.panel.drawn_at = left;
     view.ya_cli.panel.terminal = width;
     let Some(left) = left else {
         view.ya_cli.panel.pressed = false;
+        if super::welcome::shown(view) {
+            return super::welcome::frame(view, width, height);
+        }
         return view.render_frame(width, height);
     };
     let mut frame = {
@@ -243,7 +266,7 @@ fn fit(mut groups: Vec<Vec<Block>>, room: usize) -> Vec<Line> {
 /// A row of text: padded to [`WIDTH`], on the panel's background.
 fn pad(row: Line, base: Style) -> Line {
     let mut row = if line_width(&row) > INNER {
-        truncate_line(&row, INNER, "\u{2026}")
+        truncate_line(&row, INNER, super::glyphs::ellipsis())
     } else {
         row
     };
@@ -264,7 +287,7 @@ fn split(left: Line, right: Line) -> Line {
     let right_width = line_width(&right);
     let room = INNER.saturating_sub(right_width + usize::from(right_width > 0));
     let mut row = if line_width(&left) > room {
-        truncate_line(&left, room, "\u{2026}")
+        truncate_line(&left, room, super::glyphs::ellipsis())
     } else {
         left
     };
@@ -288,29 +311,22 @@ fn groups(view: &AgentView, theme: &Theme, bg: Option<Color>) -> Vec<Vec<Block>>
 }
 
 fn uydu_group(view: &AgentView, theme: &Theme, bg: Option<Color>) -> Vec<Block> {
-    let (face, label) = if view.working.is_some() {
-        if view.ya_permission.is_some() {
-            (Face::Working, Some(("Waiting", ThemeColor::Warning)))
-        } else {
-            (Face::Working, Some(("Working", ThemeColor::Accent)))
-        }
+    let status = view.ya_cli.uydu;
+    let mut art: Vec<Line> = if super::glyphs::pixels() {
+        let indent = (INNER - Size::Panel.width()) / 2;
+        uydu::render(status.face, status.moon, Size::Panel, theme, bg)
+            .into_iter()
+            .map(|cells| {
+                let mut row = vec![Span::raw(" ".repeat(indent))];
+                row.extend(cells);
+                row
+            })
+            .collect()
     } else {
-        match view.ya_cli.outcome {
-            Outcome::None => (Face::Working, None),
-            Outcome::Done => (Face::Done, Some(("Done", ThemeColor::Success))),
-            Outcome::Failed => (Face::Failed, Some(("Failed", ThemeColor::Error))),
-            Outcome::Stopped => (Face::Stopped, Some(("Stopped", ThemeColor::Muted))),
-        }
+        let face = uydu::face_line(status.face, super::glyphs::ascii());
+        vec![vec![theme.fg_span(ThemeColor::Accent, face)]]
     };
-    let indent = (INNER - uydu::WIDTH) / 2;
-    let mut art: Vec<Line> = uydu::render(face, theme, bg)
-        .into_iter()
-        .map(|cells| {
-            let mut row = vec![Span::raw(" ".repeat(indent))];
-            row.extend(cells);
-            row
-        })
-        .collect();
+    let label = status.word;
     let mut status = Vec::new();
     if let Some((word, color)) = label {
         art.push(Vec::new());
@@ -354,12 +370,15 @@ fn context_group(view: &AgentView, theme: &Theme) -> Vec<Block> {
     let mut gauge: Line = Vec::new();
     if full > 0 {
         gauge.push(Span::styled(
-            "\u{2500}".repeat(full),
+            super::glyphs::rule_full().repeat(full),
             super::line::gauge_full(theme),
         ));
     }
     if full < INNER {
-        gauge.push(theme.fg_span(ThemeColor::BorderMuted, "\u{2500}".repeat(INNER - full)));
+        gauge.push(theme.fg_span(
+            ThemeColor::BorderMuted,
+            super::glyphs::rule().repeat(INNER - full),
+        ));
     }
     let muted = |text: String| vec![theme.fg_span(ThemeColor::Muted, text)];
     let rows = vec![
@@ -389,14 +408,10 @@ fn cache_group(state: &State, theme: &Theme) -> Vec<Block> {
         .iter()
         .map(|request| match request {
             None => Span::raw(" "),
-            Some(0) => theme.fg_span(ThemeColor::BorderMuted, "\u{2581}"),
+            Some(0) => theme.fg_span(ThemeColor::BorderMuted, super::glyphs::bar(0)),
             Some(share) => {
-                const LEVELS: [&str; 8] = [
-                    "\u{2581}", "\u{2582}", "\u{2583}", "\u{2584}", "\u{2585}", "\u{2586}",
-                    "\u{2587}", "\u{2588}",
-                ];
                 let level = ((*share * 8).div_ceil(100) as usize).clamp(1, 8);
-                theme.fg_span(ThemeColor::Success, LEVELS[level - 1])
+                theme.fg_span(ThemeColor::Success, super::glyphs::bar(level - 1))
             }
         })
         .collect();
@@ -424,10 +439,10 @@ fn session_group(view: &AgentView, theme: &Theme) -> Vec<Block> {
     let count = crate::chrome::format_token_count;
     let mut tokens = Vec::new();
     if let Some(input) = totals.input {
-        tokens.push(format!("\u{2191} {}", count(input)));
+        tokens.push(format!("{} {}", super::glyphs::up(), count(input)));
     }
     if let Some(output) = totals.output {
-        tokens.push(format!("\u{2193} {}", count(output)));
+        tokens.push(format!("{} {}", super::glyphs::down(), count(output)));
     }
     let age = totals.created_ms.and_then(session_age);
     if cost.is_none() && tokens.is_empty() && age.is_none() {
@@ -527,8 +542,9 @@ fn tail(path: &str, room: usize) -> String {
     if str_width(path) <= room {
         return path.to_string();
     }
+    let mark = super::glyphs::ellipsis();
     let mut kept: Vec<char> = Vec::new();
-    let mut used = 1;
+    let mut used = str_width(mark);
     for c in path.chars().rev() {
         let width = str_width(c.encode_utf8(&mut [0; 4]));
         if used + width > room {
@@ -537,9 +553,9 @@ fn tail(path: &str, room: usize) -> String {
         used += width;
         kept.push(c);
     }
-    std::iter::once('\u{2026}')
-        .chain(kept.into_iter().rev())
-        .collect()
+    let mut out = mark.to_string();
+    out.extend(kept.into_iter().rev());
+    out
 }
 
 fn kernel_group(state: &State, theme: &Theme) -> Vec<Block> {

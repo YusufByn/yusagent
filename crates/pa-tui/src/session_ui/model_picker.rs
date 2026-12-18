@@ -489,6 +489,7 @@ impl SessionUi {
             view.chrome.model_provider = Some(picked_provider.to_string());
             view.chrome.thinking_suffix = None;
         }
+        self.ya_context_follows_model(view).await; // yusAgent (YA-10, ticket 56).
         self.dirty = true;
     }
 }

@@ -64,7 +64,7 @@ pub(crate) fn render(state: &ChromeState, theme: &Theme, width: usize) -> Line {
     let name_room = width.saturating_sub(used(show_branch, show_model) + GAP.len());
     let name = name
         .filter(|name| name_room >= MIN_NAME.min(str_width(name)))
-        .map(|name| truncate_to_width(&name, name_room, "\u{2026}"));
+        .map(|name| truncate_to_width(&name, name_room, super::glyphs::ellipsis()));
     if name.is_none() {
         if used(show_branch, show_model) > width {
             show_branch = false;
@@ -77,7 +77,7 @@ pub(crate) fn render(state: &ChromeState, theme: &Theme, width: usize) -> Line {
     let mut left: Line = vec![Span::raw(" ")];
     let folder_room = width.saturating_sub(1);
     left.push(Span::styled(
-        truncate_to_width(&folder, folder_room, "\u{2026}"),
+        truncate_to_width(&folder, folder_room, super::glyphs::ellipsis()),
         bold,
     ));
     if let Some(branch) = branch.filter(|_| show_branch) {
@@ -106,14 +106,18 @@ pub(crate) fn render(state: &ChromeState, theme: &Theme, width: usize) -> Line {
 /// `model · effort`, and the service tier when it is not the default one (the old tray's words).
 pub(super) fn model_label(state: &ChromeState) -> Option<String> {
     let mut label = state.model_id.clone()?;
+    let dot = format!(" {} ", super::glyphs::dot());
     if let Some(effort) = &state.thinking_suffix {
-        label.push_str(" \u{b7} ");
+        label.push_str(&dot);
         label.push_str(effort);
     }
     match state.service_tier.as_deref() {
-        Some("priority") => label.push_str(" \u{b7} fast"),
+        Some("priority") => {
+            label.push_str(&dot);
+            label.push_str("fast");
+        }
         Some(tier) if tier != "default" => {
-            label.push_str(" \u{b7} ");
+            label.push_str(&dot);
             label.push_str(tier);
         }
         _ => {}
@@ -122,7 +126,7 @@ pub(super) fn model_label(state: &ChromeState) -> Option<String> {
 }
 
 /// The folder's path, the home folder written `~`.
-fn display_path(cwd: &str) -> String {
+pub(super) fn display_path(cwd: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     match Path::new(cwd).strip_prefix(&home) {
         Ok(rest) if !home.is_empty() => {
@@ -159,7 +163,7 @@ fn folder_name(cwd: &str) -> String {
 }
 
 /// The branch of the repository holding `cwd`, refreshed every [`BRANCH_TTL`].
-fn cached_branch(cwd: &str) -> Option<String> {
+pub(super) fn cached_branch(cwd: &str) -> Option<String> {
     static CACHE: Mutex<Option<(String, Instant, Option<String>)>> = Mutex::new(None);
     if cwd.is_empty() {
         return None;

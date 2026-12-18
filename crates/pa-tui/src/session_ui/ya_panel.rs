@@ -12,6 +12,11 @@
 //!   (`pa_types::platform::ya_guard::ports`), never two at a time, given up after 1.5 s.
 //! - The plan quota (PR 3, `ya_permissions` action `quota`): after each reply and at the attach,
 //!   on the same daemons as the variables.
+//! - « Recent » on the home screen (PR 4): at a rebuild into an empty conversation, the folder's
+//!   saved sessions (`list_saved_sessions`, scope `current`), pages of [`RECENT_PAGE`] files until
+//!   three are found, at most [`RECENT_PAGES`] pages. Display only.
+//! - After `/model` (PR 4): the context's window follows the new model at once
+//!   (`get_session_stats`), not at the next reply.
 //!
 //! The tasks write into `ya_cli::state::Live`; the poll marks the frame dirty when it changed.
 //! Listed in `docs/fork-changes.md`.
@@ -26,6 +31,10 @@ use crate::ya_cli::state::lock;
 const NOT_RUNNING: &str = "Kernel is not running";
 /// A variables read gives up after this long.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
+/// The session files one « Recent » request folds.
+const RECENT_PAGE: u64 = 50;
+/// The most « Recent » requests at a rebuild.
+const RECENT_PAGES: usize = 4;
 
 impl SessionUi {
     /// `/panel [show|hide]`.
@@ -61,6 +70,63 @@ impl SessionUi {
             self.ya_read_variables(view);
             self.ya_read_quota(view);
         }
+        if view.chat.is_empty() {
+            self.ya_read_recent(view);
+        }
+    }
+
+    /// After `/model`: the context's window is the new model's.
+    pub(super) async fn ya_context_follows_model(&mut self, view: &mut AgentView) {
+        self.refresh_stats().await;
+        self.rebuild_tray(view);
+    }
+
+    /// Reads « Recent » off the UI thread; a later attach drops a late answer.
+    fn ya_read_recent(&self, view: &AgentView) {
+        let live = view.ya_cli.live.clone();
+        let generation = lock(&live).generation;
+        let client = self.client.clone();
+        let cwd = self.cwd.to_string_lossy().to_string();
+        let session_dir = self
+            .session_dir
+            .as_ref()
+            .map(|dir| dir.to_string_lossy().to_string());
+        let current = [self.session_id.clone(), self.active_session_id.clone()];
+        tokio::spawn(async move {
+            let mut recent = Vec::new();
+            let mut cursor = None;
+            for _ in 0..RECENT_PAGES {
+                let answer = client
+                    .request_ok_via_supervisor(DaemonCommand::ListSavedSessions {
+                        id: None,
+                        active_session_id: None,
+                        cwd: Some(cwd.clone()),
+                        session_dir: session_dir.clone(),
+                        scope: Value::from("current"),
+                        limit: Some(RECENT_PAGE),
+                        cursor: cursor.take(),
+                        rest: Map::new(),
+                    })
+                    .await;
+                let Ok(data) = answer else {
+                    break;
+                };
+                recent.extend(crate::ya_cli::welcome::recent_from(&data, &current));
+                cursor = data
+                    .get("nextCursor")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                if recent.len() >= crate::ya_cli::welcome::RECENT || cursor.is_none() {
+                    break;
+                }
+            }
+            recent.truncate(crate::ya_cli::welcome::RECENT);
+            let mut live = lock(&live);
+            if live.generation == generation && live.recent != recent {
+                live.recent = recent;
+                live.changed = true;
+            }
+        });
     }
 
     /// A finished reply (`message_end`): the panel's measures, then the quota it may carry.

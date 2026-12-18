@@ -26,7 +26,7 @@ pub(crate) fn session_model(summary: &Value) -> String {
     };
     let bare = id.rsplit('/').next().unwrap_or(id).to_string();
     match get_str(summary, "thinkingLevel") {
-        Some(level) if level != "off" => format!("{bare}:{level}"),
+        Some(level) if level != "off" => format!("{bare} {} {level}", crate::ya_cli::glyphs::dot()), // yusAgent (YA-10, ticket 56).
         _ => bare,
     }
 }

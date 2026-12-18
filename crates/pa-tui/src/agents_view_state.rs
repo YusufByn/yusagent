@@ -660,7 +660,7 @@ pub fn build_layout(rows: &[crate::agents_view_forest::AgentsViewRow], width: us
         .unwrap_or(0)
         .max(12);
     let model_width = desired_model.min(32).min(available.saturating_sub(12));
-    let name_width = (available.saturating_sub(model_width)).min(SESSION_NAME_COLUMN_MAX_CELLS);
+    let name_width = available.saturating_sub(model_width); // yusAgent (YA-10, ticket 56): no 28-cell cap.
     let detail_line = |cost: &str, age: &str| {
         format!(
             "{}  {}",
@@ -804,7 +804,7 @@ mod tests {
         assert_eq!(summary["thinkingLevel"], json!("high"));
         assert_eq!(
             crate::agents_view_forest::session_model(&summary),
-            "mock-1:high"
+            "mock-1 \u{b7} high"
         );
         let bare = vec![json!({ "id": "s3", "path": "/x/s3.jsonl", "messageCount": 3 })];
         let records = reconcile_unified_sessions(&[], &bare, None);

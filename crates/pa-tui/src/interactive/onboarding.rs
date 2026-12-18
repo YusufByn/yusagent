@@ -283,7 +283,7 @@ async fn drive_onboarding_pane(
             } => {
                 return Ok((pane, PaneOutcome::Flow(settled)));
             }
-            () = tokio::time::sleep(Duration::from_millis(120)) => {
+            () = crate::ya_cli::welcome::onboarding_tick(barrier.is_some()) => { // yusAgent (YA-10, ticket 56).
                 pane.tick();
             }
         }

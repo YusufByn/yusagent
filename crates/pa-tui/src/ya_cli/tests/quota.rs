@@ -198,6 +198,10 @@ fn view(provider: &str) -> AgentView {
         vec![window(43_200, 2.0, now + 24 * 86_400, false)],
     );
     lock(&view.ya_cli.live).quota = quota;
+    // PR 4: an empty conversation is the home screen, without the panel.
+    view.push_entry(crate::chat::ChatEntry::User {
+        text: "Read the logs".to_string(),
+    });
     view
 }
 

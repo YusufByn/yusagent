@@ -276,7 +276,7 @@ impl AgentView {
     /// marker of an older history page on its way (styled like the gap row's status row).
     pub(super) fn top_section_rows(&self, width: usize) -> Vec<Line> {
         if !self.splash_suppressed {
-            return render_splash(&self.chrome, &self.theme, width);
+            return crate::ya_cli::welcome::top(self, width, render_splash); // yusAgent (YA-10, ticket 56).
         }
         if self.older_history_loading {
             return crate::chat::render_text_rows(

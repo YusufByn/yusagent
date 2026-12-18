@@ -1,5 +1,6 @@
 //! yusAgent (YA-10, ticket 56): the fork's booleans in the global settings file, for the TUI
-//! (`ClientSettings::ya_flag`; today `yaPanel`, the side panel shown or hidden). Read through the
+//! (`ClientSettings::ya_flag`: `yaPanel`, the side panel shown or hidden; `yaAscii` and
+//! `yaAnimation`, ticket 56 PR 4). Read through the
 //! settings manager (an unknown key lands in `Settings::extra`); written under the settings lock,
 //! the rest of the file kept, like `_yus/settings/set`
 //! (`pa-daemon/src/acp/ya_resources/settings.rs`). Listed in `docs/fork-changes.md`.

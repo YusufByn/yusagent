@@ -9,8 +9,10 @@
 //!   share. Nothing known, nothing shown.
 //! - The current provider's plan (PR 3): « plan N% » after the cache.
 //! - Narrow: the cache goes first, then the plan, then the gauge, then the cost, then the context.
-//! - Beside the side panel (PR 2, `Main` mock-up): the model and its effort on the left, the mode
-//!   on the right, no measure (they are in the panel).
+//! - Beside the side panel (PR 2, `Main` mock-up) and on the home screen (PR 4): the model and its
+//!   effort on the left, the mode on the right, no measure (they are in the panel).
+//! - Without the panel (PR 4, answer 3): Uydu on one line and its word on the left, then the mode.
+//!   When room runs out, the measures go first, then Uydu; the mode goes last.
 
 use super::theme::{DARK, LIGHT};
 use crate::chrome::ChromeState;
@@ -101,10 +103,11 @@ pub(crate) fn render_state(
         chrome.model_provider.as_deref(),
         super::quota::now(),
     );
-    render_with(
+    render_full(
         chrome,
         &state.usage,
         super::quota::plan(&windows, theme),
+        Some(&state.uydu),
         theme,
         width,
     )
@@ -117,7 +120,8 @@ pub(crate) fn render(chrome: &ChromeState, usage: &Usage, theme: &Theme, width: 
     render_with(chrome, usage, None, theme, width)
 }
 
-/// The line with « plan N% » when there is a plan.
+/// The line with « plan N% » when there is a plan, without Uydu (the tests of PR 1 to 3).
+#[cfg(test)]
 #[must_use]
 pub(crate) fn render_with(
     chrome: &ChromeState,
@@ -126,10 +130,26 @@ pub(crate) fn render_with(
     theme: &Theme,
     width: usize,
 ) -> Line {
-    if super::panel::drawn() {
+    render_full(chrome, usage, plan, None, theme, width)
+}
+
+/// The line, Uydu on the left when `uydu` is given.
+fn render_full(
+    chrome: &ChromeState,
+    usage: &Usage,
+    plan: Option<Line>,
+    uydu: Option<&super::uydu::Status>,
+    theme: &Theme,
+    width: usize,
+) -> Line {
+    if super::panel::drawn() || super::welcome::drawing() {
         return beside_panel(chrome, theme, width);
     }
-    let left = left_side(chrome, theme);
+    let mode = left_side(chrome, theme);
+    let left = match uydu.map(|status| with_uydu(status, &mode, theme)) {
+        Some(left) if line_width(&left) < width => left,
+        _ => mode,
+    };
     let left_width = line_width(&left);
     let mut measures = Measures::new(chrome, usage, theme);
     measures.plan = plan;
@@ -139,7 +159,7 @@ pub(crate) fn render_with(
         .find(|right| right.is_empty() || left_width + MIN_GAP + line_width(right) < width)
         .unwrap_or_default();
     if left_width >= width {
-        return crate::width::truncate_line(&left, width, "\u{2026}");
+        return crate::width::truncate_line(&left, width, super::glyphs::ellipsis());
     }
     let mut line = left;
     let right_width = if right.is_empty() {
@@ -169,7 +189,7 @@ fn beside_panel(chrome: &ChromeState, theme: &Theme, width: usize) -> Line {
     }
     let mut right: Line = Vec::new();
     if chrome.ya_auto_no_sandbox && chrome.tray_override.is_none() {
-        right.push(theme.fg_span(ThemeColor::Warning, crate::ya_permission_panel::AUTO_BADGE));
+        right.push(theme.fg_span(ThemeColor::Warning, super::glyphs::auto_badge()));
     }
     if let Some(depth) = chrome.tray_depth.filter(|depth| *depth > 0) {
         if !right.is_empty() {
@@ -184,12 +204,27 @@ fn beside_panel(chrome: &ChromeState, theme: &Theme, width: usize) -> Line {
     if line_width(&left) + right_width + MIN_GAP > width {
         right.clear();
     }
-    let left = crate::width::truncate_line(&left, width, "\u{2026}");
+    let left = crate::width::truncate_line(&left, width, super::glyphs::ellipsis());
     let fill = width.saturating_sub(line_width(&left) + line_width(&right));
     let mut line = left;
     line.push(Span::raw(" ".repeat(fill)));
     line.extend(right);
     line
+}
+
+/// Uydu's face and word, then `mode` (from [`left_side`]).
+fn with_uydu(status: &super::uydu::Status, mode: &[Span], theme: &Theme) -> Line {
+    let face = super::uydu::face_line(status.face, super::glyphs::ascii());
+    let mut left: Line = vec![Span::raw(" "), theme.fg_span(ThemeColor::Accent, face)];
+    if let Some((word, color)) = status.word {
+        left.push(Span::raw(" "));
+        left.push(theme.fg_span(color, word));
+    }
+    if mode.len() > 1 {
+        left.push(Span::raw(" "));
+        left.extend(mode.iter().cloned());
+    }
+    left
 }
 
 fn left_side(chrome: &ChromeState, theme: &Theme) -> Line {
@@ -200,7 +235,7 @@ fn left_side(chrome: &ChromeState, theme: &Theme) -> Line {
         return left;
     }
     if chrome.ya_auto_no_sandbox {
-        left.push(theme.fg_span(ThemeColor::Warning, crate::ya_permission_panel::AUTO_BADGE));
+        left.push(theme.fg_span(ThemeColor::Warning, super::glyphs::auto_badge()));
     }
     if let Some(depth) = chrome.tray_depth.filter(|depth| *depth > 0) {
         if left.len() > 1 {
@@ -240,12 +275,15 @@ impl Measures {
             let full = ((share * GAUGE_CELLS as f64).round() as usize).min(GAUGE_CELLS);
             let mut long = vec![label.clone()];
             if full > 0 {
-                long.push(Span::styled("\u{2500}".repeat(full), gauge_full(theme)));
+                long.push(Span::styled(
+                    super::glyphs::rule_full().repeat(full),
+                    gauge_full(theme),
+                ));
             }
             if full < GAUGE_CELLS {
                 long.push(theme.fg_span(
                     ThemeColor::BorderMuted,
-                    "\u{2500}".repeat(GAUGE_CELLS - full),
+                    super::glyphs::rule().repeat(GAUGE_CELLS - full),
                 ));
             }
             long.push(Span::styled(format!(" {percent}"), text));

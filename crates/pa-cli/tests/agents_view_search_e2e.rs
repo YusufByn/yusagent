@@ -277,7 +277,7 @@ async fn search_matches_names_ids_and_cwd_never_transcripts() {
 
     // Name query: only the named hit renders — the sibling transcripts that mention "fast" stay
     // hidden.
-    let fast_frame = frame_of(&outcome.frames, " >  fast");
+    let fast_frame = frame_of(&outcome.frames, " \u{203a}  fast");
     assert!(
         fast_frame.contains("fast lane refactor"),
         "the named hit renders:\n{fast_frame}"
@@ -295,14 +295,14 @@ async fn search_matches_names_ids_and_cwd_never_transcripts() {
     }
 
     // Transcript-only text never matches: content is not a picker filter.
-    let backoff_frame = frame_of(&outcome.frames, " >  backoff");
+    let backoff_frame = frame_of(&outcome.frames, " \u{203a}  backoff");
     assert!(
         backoff_frame.contains("No sessions match"),
         "transcript-only queries match nothing:\n{backoff_frame}"
     );
 
     // Fuzzy name fragment: the gateway session is the sole hit.
-    let gtwy_frame = frame_of(&outcome.frames, " >  gtwy");
+    let gtwy_frame = frame_of(&outcome.frames, " \u{203a}  gtwy");
     assert!(
         gtwy_frame.contains("gateway worker"),
         "the fuzzy name fragment matches:\n{gtwy_frame}"
@@ -313,7 +313,7 @@ async fn search_matches_names_ids_and_cwd_never_transcripts() {
     );
 
     // Id targeting: "probe-0" hits only through the session id.
-    let id_frame = frame_of(&outcome.frames, " >  probe-0");
+    let id_frame = frame_of(&outcome.frames, " \u{203a}  probe-0");
     assert!(
         id_frame.contains("alpha probe"),
         "the id target renders:\n{id_frame}"
@@ -398,7 +398,7 @@ async fn ranked_hits_sort_by_relevance_then_recency() {
             .expect("agents view run")
             .outcome;
     dump_frames("ranked", &outcome.frames);
-    let frame = frame_of(&outcome.frames, " >  run");
+    let frame = frame_of(&outcome.frames, " \u{203a}  run");
     let positions: Vec<usize> = ["run books", "run dials", "runway cleanup"]
         .iter()
         .map(|needle| {

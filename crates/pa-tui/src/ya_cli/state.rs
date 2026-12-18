@@ -143,6 +143,8 @@ pub(crate) struct Live {
     pub(crate) quota: super::quota::Quota,
     pub(crate) quota_reading: bool,
     pub(crate) quota_again: bool,
+    /// « Recent » on the home screen (PR 4): the folder's last saved sessions.
+    pub(crate) recent: Vec<super::welcome::Recent>,
     /// Something changed since the UI last looked.
     pub(crate) changed: bool,
 }
@@ -260,6 +262,10 @@ pub(crate) struct State {
     pub(crate) servers: Vec<Server>,
     pub(crate) panel: Panel,
     pub(crate) live: Arc<Mutex<Live>>,
+    /// The home screen's rows above the conversation (PR 4), set before each compose.
+    pub(crate) welcome: super::welcome::Layout,
+    /// Uydu in this frame (PR 4), set before each compose.
+    pub(crate) uydu: super::uydu::Status,
 }
 
 impl State {

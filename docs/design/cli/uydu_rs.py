@@ -1,6 +1,7 @@
 """yusAgent (YA-10, ticket 56): writes `crates/pa-tui/src/ya_cli/uydu_pixels.rs` from
-`uydu-pixels.json`: the 24 x 20 grids of four states (`thinking` comes with the animation, PR 4), each with the moon's first image laid
-over it (answer 11: Uydu at rest shows `moon_frames[0]`). One letter per color, `.` transparent.
+`uydu-pixels.json`: for the panel (24 x 20) and the home screen (34 x 30), the five states without
+the moon and the moon's 14 images (PR 4: the moon turns, answer 11: at rest it shows image 0).
+One letter per color, `.` transparent.
 
     python3 docs/design/cli/uydu_rs.py
 """
@@ -11,33 +12,41 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "docs/design/cli/uydu-pixels.json"
 TARGET = ROOT / "crates/pa-tui/src/ya_cli/uydu_pixels.rs"
-STATES = ["working", "done", "failed", "stopped"]
+STATES = ["working", "thinking", "done", "failed", "stopped"]
+SIZES = [("PANEL", "24x20"), ("WELCOME", "34x30")]
+
+
+def grid(rows: list, palette: list) -> list[str]:
+    out = []
+    for row in rows:
+        line = ""
+        for color in row:
+            if color is None:
+                line += "."
+                continue
+            if color not in palette:
+                palette.append(color)
+            line += chr(ord("a") + palette.index(color))
+        out.append(line)
+    return out
 
 
 def main() -> None:
-    size = json.loads(SOURCE.read_text())["sizes"]["24x20"]
-    moon = size["moon_frames"][0]
+    sizes = json.loads(SOURCE.read_text())["sizes"]
     palette: list[str] = []
-    grids = {}
-    for state in STATES:
-        rows = []
-        for y, row in enumerate(size["states"][state]):
-            line = ""
-            for x, color in enumerate(row):
-                color = moon[y][x] or color
-                if color is None:
-                    line += "."
-                    continue
-                if color not in palette:
-                    palette.append(color)
-                line += chr(ord("a") + palette.index(color))
-            rows.append(line)
-        grids[state] = rows
+    arts = {}
+    for name, key in SIZES:
+        size = sizes[key]
+        arts[name] = (
+            int(key.split("x")[0]),
+            [grid(size["states"][state], palette) for state in STATES],
+            [grid(frame, palette) for frame in size["moon_frames"]],
+        )
     out = [
-        "//! yusAgent (YA-10, ticket 56): Uydu's 24 x 20 pixels, written by",
-        "//! `docs/design/cli/uydu_rs.py` from `docs/design/cli/uydu-pixels.json` (do not edit by hand).",
-        "//! Each state with the moon's first image laid over it; one letter per [`PALETTE`] color, `.`",
-        "//! transparent.",
+        "//! yusAgent (YA-10, ticket 56): Uydu's pixels, written by `docs/design/cli/uydu_rs.py` from",
+        "//! `docs/design/cli/uydu-pixels.json` (do not edit by hand). One letter per [`PALETTE`] color,",
+        "//! `.` transparent. The moon's images are laid over a state: they already hide the moon behind",
+        "//! the orb.",
         "",
         "/// The colors, `a` first.",
         "pub(super) const PALETTE: [(u8, u8, u8); %d] = [" % len(palette),
@@ -46,12 +55,42 @@ def main() -> None:
         r, g, b = (int(color[i : i + 2], 16) for i in (1, 3, 5))
         out.append(f"    (0x{r:02x}, 0x{g:02x}, 0x{b:02x}),")
     out.append("];")
-    for state in STATES:
+    out += [
+        "",
+        "/// One size of the drawing.",
+        "pub(super) struct Art {",
+        "    /// Columns (pixels per row).",
+        "    pub(super) width: usize,",
+        "    /// Working, thinking, done, failed, stopped.",
+        "    pub(super) states: [&'static [&'static str]; 5],",
+        "    /// The moon's images, 200 ms each.",
+        "    pub(super) moon: [&'static [&'static str]; %d]," % len(arts["PANEL"][2]),
+        "}",
+    ]
+    for name, (width, states, moons) in arts.items():
         out.append("")
-        out.append(f"pub(super) const {state.upper()}: [&str; 20] = [")
-        for line in grids[state]:
-            out.append(f'    "{line}",')
-        out.append("];")
+        out.append(f"pub(super) const {name}: Art = Art {{")
+        out.append(f"    width: {width},")
+        out.append("    states: [")
+        for state in STATES:
+            out.append(f"        &{name}_{state.upper()},")
+        out.append("    ],")
+        out.append("    moon: [")
+        for index in range(len(moons)):
+            out.append(f"        &{name}_MOON_{index},")
+        out.append("    ],")
+        out.append("};")
+        rows = len(states[0])
+        for state, lines in zip(STATES, states):
+            out.append("")
+            out.append(f"const {name}_{state.upper()}: [&str; {rows}] = [")
+            out += [f'    "{line}",' for line in lines]
+            out.append("];")
+        for index, lines in enumerate(moons):
+            out.append("")
+            out.append(f"const {name}_MOON_{index}: [&str; {rows}] = [")
+            out += [f'    "{line}",' for line in lines]
+            out.append("];")
     TARGET.write_text("\n".join(out) + "\n")
 
 

@@ -8,6 +8,7 @@
 
 pub(crate) mod band;
 pub(crate) mod dock;
+pub(crate) mod glyphs;
 pub(crate) mod line;
 pub(crate) mod osc;
 pub(crate) mod paint;
@@ -19,6 +20,7 @@ pub(crate) mod theme;
 pub(crate) mod top_bar;
 pub(crate) mod uydu;
 mod uydu_pixels;
+pub(crate) mod welcome;
 
 pub(crate) use state::State;
 

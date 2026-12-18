@@ -8,8 +8,6 @@ use crate::theme::{Theme, ThemeColor};
 use crate::width::{line_width, slice_line_by_column};
 use crate::{Line, Span};
 
-const SEPARATOR: &str = "  \u{b7}  ";
-
 #[must_use]
 pub(crate) fn segments(
     dock: &ActivityDock,
@@ -38,7 +36,7 @@ pub(crate) fn segments(
     let mut segments = Vec::new();
     for segment in kept {
         if !segments.is_empty() {
-            line.push(theme.fg_span(ThemeColor::Dim, SEPARATOR));
+            line.push(theme.fg_span(ThemeColor::Dim, format!("  {}  ", super::glyphs::dot())));
         }
         let start = line_width(&line);
         line.extend(slice_line_by_column(

@@ -333,6 +333,8 @@ class Supervisor:
                                 self.accepted_prompts.append({"id": request_id, "clientId": client_id,
                                                               "command": command})
                     elif name == "list": response["data"] = {"sessions": []}
+                    # yusAgent (YA-10, ticket 56): « Recent » on the home screen reads the saved sessions.
+                    elif name == "list_saved_sessions": response["data"] = {"sessions": []}
                     elif name == "heartbeats_list": response["data"] = {"heartbeats": []}
                     elif name == "roster_subscribe": response["data"] = {"changed": [], "removed": [], "resync": True}
                     elif name == "get_available_models": response["data"] = {"models": []}

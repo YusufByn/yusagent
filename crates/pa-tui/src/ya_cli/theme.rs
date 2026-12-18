@@ -144,3 +144,10 @@ fn ask() -> bool {
         .and_then(|()| out.flush())
         .is_ok()
 }
+
+/// The onboarding's wash (PR 4, `onboarding::highlight_wash`): the fork's themes carry no text
+/// color, which upstream reads as a dark canvas; the light one is light.
+#[must_use]
+pub(crate) fn dark(theme: &crate::theme::Theme) -> bool {
+    theme.name != LIGHT
+}
