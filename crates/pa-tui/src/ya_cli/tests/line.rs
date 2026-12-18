@@ -153,6 +153,22 @@ fn the_left_side_keeps_auto_and_the_override() {
     assert!(row.starts_with(" Press ctrl+c again to exit"), "{row:?}");
 }
 
+/// In ASCII the auto badge drops its middle dot, under the input as beside the panel.
+#[test]
+fn the_auto_badge_in_ascii() {
+    crate::ya_cli::glyphs::set_for_test(Some(crate::ya_cli::glyphs::Mode {
+        ascii: true,
+        ..crate::ya_cli::glyphs::Mode::default()
+    }));
+    let auto = ChromeState {
+        ya_auto_no_sandbox: true,
+        ..chrome()
+    };
+    let row = text(&render(&auto, &Usage::default(), &theme(), 80));
+    assert!(row.starts_with(" auto - no sandbox"), "{row:?}");
+    assert!(row.is_ascii(), "{row:?}");
+}
+
 /// Narrow: the cache goes first, then the gauge; the auto mode stays whole.
 #[test]
 fn measures_give_way_on_a_narrow_terminal() {

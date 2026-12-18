@@ -173,6 +173,20 @@ fn beside_the_panel_the_bars_change() {
     }
 }
 
+/// In ASCII the auto badge beside the panel drops its middle dot.
+#[test]
+fn beside_the_panel_the_auto_badge_in_ascii() {
+    crate::ya_cli::glyphs::set_for_test(Some(crate::ya_cli::glyphs::Mode {
+        ascii: true,
+        ..crate::ya_cli::glyphs::Mode::default()
+    }));
+    let mut view = full_view();
+    let rows = rows(&mut view, 125, 40);
+    let all = rows.join("\n");
+    assert!(all.contains("auto - no sandbox"), "{all}");
+    assert!(!all.contains("auto \u{b7} no sandbox"), "{all}");
+}
+
 #[test]
 fn under_120_columns_the_bars_stay_as_they_were() {
     let mut view = full_view();
