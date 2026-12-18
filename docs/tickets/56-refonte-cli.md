@@ -475,6 +475,27 @@ Préfixe, `-p`, RPC et ACP inchangés : `/panel` est une commande `Client` (le p
 - **Merge** : PR #120 mergée sur l'accord de Yusuf, commit `0d49f844a` sur `main`.
 - **CI de `main` après le merge** (`0d49f844a`) : run `ci` 50256306931 en succès ; build macOS 50256411472 (lancé à la main, `gh workflow run ya-build-macos-arm64.yml --ref main`) vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50256411472 0d49f844a58559e2ed24f8121dca17d26a1c2e2b`.
 
+## 12. PR 3 : le quota (plan accepté le 18/12/2026)
+
+Plan accepté par Yusuf, avec un ordre changé : les vrais en-têtes sont relevés avant d'écrire l'affichage. Branche `ya-56-quota`.
+
+**Réponses de Yusuf** :
+1. En-têtes vus à son contrôle, avant l'affichage.
+2. Clé `headers` du faux modèle acceptée (étape B).
+3. `on_usage` (YA-13) porte l'événement Codex, avec la garde du journal d'usage testée.
+
+**Accepté pour cette PR** : un nouveau worker n'a pas de quota avant sa première réponse.
+
+**Étape A, capture** (avant tout code d'affichage) :
+- Le worker garde, en mémoire seulement, les noms et valeurs des en-têtes qui commencent par `anthropic-ratelimit-` ou `x-codex-` (dernière réponse), et l'événement `codex.rate_limits` entier (dernier reçu). Ce sont des pourcentages et des dates. Tout autre en-tête est ignoré. Jamais sur le disque, jamais dans le journal d'usage ni l'Output.
+- Source : les hooks des appels que la session fait déjà (`on_response`, `crates/pa-ai/src/providers/anthropic/stream.rs:247-257` et `openai_codex_responses/mod.rs:330-339` ; `on_usage` pour l'événement, `openai_responses_stream.rs`, avant `_ => {}`). Aucune requête en plus.
+- Lecture : action `quota` de `ya_permissions` ; `bench/tools/capture/ya56_quota_names.py` l'affiche par le socket du démon.
+- Codex WebSocket : les en-têtes du handshake ne sont pas lus (une fois par connexion, pas par requête).
+- Format attendu de l'événement (code public de Codex CLI, tag `rust-v0.169.0`) : `codex-api/src/rate_limits.rs:104-169`, lu dans `codex-api/src/endpoint/responses_websocket.rs:976-981` ; en-têtes SSE `x-codex-{primary,secondary}-{used-percent,window-minutes,reset-at}` (`rate_limits.rs:57-80`).
+- Yusuf fait lui-même un appel Claude et un appel `gpt-6-luna` (compte ChatGPT gratuit, qui peut ne renvoyer aucun quota : ce sera noté).
+
+**Étape B, après les captures de Yusuf** : parseur et affichage sur les noms et formats vus (remise en date, en heure ou en secondes), puis les tests prévus. Un nom non vu reste hors du code. Un fournisseur qui ne renvoie rien n'a pas de ligne.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).

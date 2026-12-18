@@ -2196,6 +2196,24 @@ Plan et corrections de Yusuf : `docs/tickets/56-refonte-cli.md` §11. À partir 
 
 **Lecture des variables** : seulement sur un démon qui annonce `kernel_bash_activity` (la garde de l'interrogation de 2 s). Run rouge 50140390642, shard 1/8 : les superviseurs factices des contrôles de cycle de vie (`scripts/lifecycle_lib.py:392`) refusent `ya_permissions`, que l'attache envoyait.
 
+## Refonte du CLI, PR 3 : quota, étape A (YA-10, ticket 56)
+
+Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §12. Étape A : capture seulement, sans affichage. Le worker garde en mémoire les en-têtes `anthropic-ratelimit-*` et `x-codex-*` de la dernière réponse (nom et valeur) et le dernier événement `codex.rate_limits` ; l'action `quota` du démon les rend. Rien sur le disque, rien dans le journal d'usage ni l'Output. Aucune requête en plus. Préfixe, `-p`, RPC, ACP et login inchangés.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-core/src/session_engine/ya_quota.rs`, `ya_quota/tests.rs` | nouveau (fork) | Hooks `on_response` et `on_usage` chaînés sur chaque appel ; filtre par préfixe ; capture du processus. | YA-10 (ticket 56) |
+| `crates/pa-core/src/session_engine/usage_log.rs`, `usage_log/tests.rs` | modif. (fichiers du fork) | L'événement `codex.rate_limits` n'est jamais écrit dans le journal d'usage (`observe_usage`), test avant et après l'usage. | YA-10 (ticket 56) |
+| `crates/pa-daemon/src/ya_permissions.rs`, `ya_permissions/quota.rs` | modif., nouveau (fichiers du fork) | Action `quota` de la commande `ya_permissions`. | YA-10 (ticket 56) |
+| `crates/pa-ai/src/providers/usage_tests.rs` | modif. (fichier du fork) | L'événement va au hook `on_usage`, entier. | YA-10 (ticket 56) |
+| `crates/pa-ai/src/providers/openai_responses_stream.rs` | modif. upstream (+6) | Cas `"codex.rate_limits"` avant `_ => {}` : l'événement passe au hook `on_usage` (YA-13). Couche providers (règle 3) : accord de Yusuf (réponse 3). | YA-10 (ticket 56) |
+| `crates/pa-core/src/session_engine/engine.rs` | modif. upstream (1 ligne réécrite) | `stream_fn` enveloppé par `ya_quota::instrument_stream_fn` sous `request_timing` : appels principaux et questions de côté. | YA-10 (ticket 56) |
+| `crates/pa-core/src/session_engine/mod.rs` | modif. upstream (+2) | `pub mod ya_quota`. | YA-10 (ticket 56) |
+| `bench/tools/capture/server.py` | modif. (outil du banc) | `--quota-headers` : en-têtes de quota et événement factices, plus un en-tête sans préfixe. | YA-10 (ticket 56) |
+| `bench/tools/capture/ya56_quota_names.py` | nouveau (outil du banc) | Lecture de l'action `quota` sur le socket du démon ; `--check` sur le serveur de capture. | YA-10 (ticket 56) |
+
+**Lignes upstream** : 8 ajoutées, 1 réécrite (estimation à recompter à la fin de la PR).
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :
