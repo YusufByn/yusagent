@@ -556,6 +556,102 @@ Plan accepté par Yusuf, écarts compris : barre du haut gardée sur l'accueil, 
 
 **Contrôle de Yusuf (18/12/2026, `2018af3ca`)** : conforme (accueil, terminal bas, contexte après /model, panneau caché sous /settings, lune, « Waiting », ligne sans panneau, vue Agents, ASCII, `NO_COLOR`) ; onboarding en clair non contrôlé, accepté. Un défaut corrigé avant le merge : en ASCII, le badge « auto · no sandbox » gardait le « · » (`AUTO_BADGE` en dur, `ya_permission_panel.rs:32`). La ligne sous la saisie passe par `glyphs::auto_badge()` (« auto - no sandbox » en ASCII) ; la barre upstream (`chrome.rs:557`) garde la constante, elle n'est plus dessinée que par ses tests. Choix gardé : dans la vue Agents, l'effort « off » reste masqué (`agents_view_forest/summary.rs:28-30`).
 
+### Clôture de la PR 4 (18/12/2026)
+
+- **Contrôle de Yusuf**, conforme dans Warp, plus le chat sur un binaire Linux de `2018af3ca` avec un faux modèle : accueil, terminal bas, contexte qui suit /model, panneau caché sous /settings, lune pendant le tour, arrêtée au repos et pendant « Waiting », ligne sous la saisie sans panneau, vue Agents, ASCII (`LANG=C`, `yaAscii`) et `NO_COLOR`. Onboarding en clair non contrôlé, accepté.
+- **Défaut corrigé avant le merge** : badge « auto - no sandbox » en ASCII ; tests vus rouges (run 50356904191, shard 5/8) puis verts.
+- **CI du dernier commit** (`5fae18a2e`) : les 17 checks requis en succès (`gh pr checks 122 --required`). Run `ci` 50358807976 vert ; `secret guard (macos-15)` (run 50358807922) annulé à la tentative 1 sans runner ni étape, relancé seul avec l'accord de Yusuf (noté sur la PR), vert à la tentative 2.
+- **Build macOS** 50358799818 vert à la tentative 1.
+- **Merge** : PR #122 mergée sur l'accord de Yusuf, commit `b60bd5a70` sur `main`.
+- **Après le merge** : build macOS de `main` 50366602214 (lancé à la main, `gh workflow run ya-build-macos-arm64.yml --ref main`) vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50366602214 b60bd5a709920aa5f7a54de5d07bd33be3465556`. Run `ci` de `main` 50366509518 en succès.
+
+## 14. PR 5 : étapes et diff (constat et plan, sans code, 18/12/2026)
+
+Demande de Yusuf du 18/12/2026, après le merge de la PR 4 : constat et plan sans code d'abord, avec les lignes upstream estimées (fichier:ligne) et ce qui touche au préfixe. Lecture du code à `main` après le merge de la PR #122 ; rien compilé, aucun appel de modèle.
+
+### 14.1 Ce qui existe
+
+- **Répartition des cartes** : `tool_card/mod.rs:129-136` (`render_tool_card`) envoie `python_repl` vers `ipython::render` (`tool_card/ipython.rs:117`), `bash` vers `bash.rs`, le reste vers `generic.rs`. Le décompte des lignes a son propre aiguillage, sans peindre : `tool_card/mod.rs:371-387` (`count_tool_card`), appelé par `view/geometry.rs:66-76`. Rendu et décompte doivent rester d'accord : la fenêtre clairsemée (historique long) se règle sur les hauteurs comptées (`view.rs:614-640`).
+- **Ligne repliée d'une cellule** (`ipython.rs:222-361`) : symbole (`✓`, `✗`, `◇◈◆` animé, `◇`), langage (`python`, `bash`, `bash · python`), aperçu du code ou de la première commande et `+N more`, `↑ N ↓ M lines`, durée collée, erreur, `exit N`. Ni verbe, ni durée à droite.
+- **Ce que le TUI reçoit déjà** dans `details` du résultat (`crates/pa-core/src/tools/ipython.rs:450-500`) : `durationMs`, `status`, `stdout`/`stderr`/`result`, `error`, `diffs` (par `edit()` : `path` et le texte du diff de pa-core, lignes numérotées avec contexte), `bashCommands` (première commande, nombre, lignes) et **`bashRuns`** (chaque `bash()` : commande, code de sortie, sortie, durée, `stoppedByUser`, `:480-491`). Le TUI ne lit pas `bashRuns` aujourd'hui (`tool_card/ipython_details.rs:9-21`) ; l'extension les lit par le pont ACP (`_yus/bashRuns`, `extensions/vscode/src/ya/cells.ts:29-46`).
+- **Règles des étapes de l'extension** (variante A) : `extensions/vscode/src/ya/steps.ts` (verbes `:52-60`, programme d'une commande `:81-99`, état `:102-111`, titre `:119-132`, plage de `read()` `:134-140`, détail `:169-197`, durée courte `:256-262`, étapes d'un tour `:273-301`, double étape modification + commande `:313-329`, texte du détail `:344-356`). Le type d'une cellule (`edit`, `write`, `read`, `shell`, `search`, `view`, `python`) se devine du code : `extensions/vscode/src/cell.ts:32-91` (`readCell`, analyse du Python en TypeScript), puis se corrige avec les vrais diffs et `bash()` (`cells.ts:95-128`). En Rust, rien de tout cela n'existe : à porter dans des fichiers `ya_*`.
+- **Diff** (`tool_card/ipython/diffs.rs`) : une ligne `    ╰─ <chemin> +N -M` par fichier, toujours (`:13`, `:50-68`, `:89-108`) ; lignes numérotées sur fond plein en Details et All (`:137-233`), séparateur ` ⋮` ; pas de « … N more lines ». Le niveau par défaut est Overview (`view.rs:295`) : diffs repliés (`chat.rs:47-49`).
+- **Retour d'`edit()` du fork** : `is_edit_confirmation` (`tool_card/ipython_details.rs:163-173`) ne reconnaît que « Edited <chemin> » seul ; notre `edit()` renvoie aussi les lignes numérotées (`docs/fork-changes.md:257`), donc en All la sortie répète le diff.
+- **Tour** : le fil est une liste plate d'entrées (`chat.rs:83-121`) ; un tour = les entrées entre deux `User`. Aucune ligne de bilan, aucune durée de tour gardée. Les messages rejoués portent un `timestamp` (`snapshot.rs:443-457`). La fin d'un tour arrive par `agent_end` (`snapshot/decoder.rs:217`) ; le fork enregistre déjà chaque réponse finie (`session_ui/ya_panel.rs:134`, `ya_cli.record`).
+- **Fichiers modifiés** : le panneau les additionne déjà par fichier pour la session (`ya_cli/state.rs:42-80`, `Edited`), à partir des mêmes `details.diffs`. Rien par tour.
+- **Cache de rendu** : les lignes d'une entrée sont gardées par niveau de détail (`view.rs:632-637`) ; replier les étapes d'un tour fini demande de marquer ses entrées comme périmées à la fin du tour (`mark_entry_stale`, `view.rs:624`), ce que le fork peut faire depuis son propre code.
+
+### 14.2 Cible (maquettes `Main` et `Diff`)
+
+- Pendant le tour : une ligne par étape, `symbole Verbe cible  détail` et la durée à droite (`× Ran pytest tests/test_auth.py  1 failed, 11 passed   2.1s`, `· Read auth/refresh.py  lines 12-58`, `± Edited auth/refresh.py  +2 -1`) ; l'étape en cours en gras avec un point de couleur de travail et sa durée (`● Running pytest -q   4s`) ; sous une modification, son diff court.
+- Tour fini : `● 5 steps  38s`, les étapes repliées, puis la réponse. Dans `Diff`, la modification reste visible avec son diff (contexte, lignes retirées puis ajoutées sur leur fond, `… 14 more lines`), et sous la réponse la liste des fichiers du tour avec `+N -M` alignés à droite.
+
+### 14.3 Plan proposé
+
+Fichiers du fork (nouveaux) : `ya_cli/steps.rs` (règles de `steps.ts` et `readCell` utiles au titre : type, fichiers, commande ; `program()`), `ya_cli/step_card.rs` (rendu et décompte d'une cellule en étape), `ya_cli/turn.rs` (bilan du tour, repli, fichiers du tour, durée), `ya_cli/diff.rs` (diff court, « … N more lines », retour d'`edit()` retiré de la sortie), et leurs tests.
+
+Comportement proposé :
+- Overview (défaut) : une étape par cellule (deux pour une cellule qui modifie puis lance une commande, comme l'extension), diff court sous une modification ; tour fini : `● N steps  durée`, étapes repliées, les modifications gardées avec leur diff (maquette `Diff`) ; fichiers du tour sous la réponse.
+- Details : les étapes d'un tour fini restent dépliées ; diff entier.
+- All : la carte upstream d'aujourd'hui (code, sortie), sous la ligne d'étape.
+- Clic sur `● N steps` : déplie ou replie le tour (comme le clic sur une carte aujourd'hui, `click_dispatch.rs:52`).
+- Durée d'un tour : mesurée en direct (début du tour à `agent_end`) ; au rejeu, différence des `timestamp` du premier et du dernier message du tour (approchée : le dernier horodatage est le début de la dernière réponse), ou absente comme dans l'extension : question 3.
+- Cellules autres que `python_repl` (outil `bash`, MCP, cartes génériques) : inchangées.
+- ASCII : symboles et `…` par `ya_cli/glyphs.rs` (`v`, `x`, `*`, `-`, `+-`, `...`).
+
+### 14.4 Lignes upstream estimées (estimation)
+
+| Fichier:ligne | Changement | Lignes |
+|---|---|---|
+| `tool_card/mod.rs:130-132` | branche `python_repl` de `render_tool_card` vers le rendu d'étape du fork | 1 |
+| `tool_card/mod.rs:381-383` | même branche dans `count_tool_card` (décompte) | 1 |
+| `view/rows.rs:199-215` | entrée `Tool` : bilan du tour avant sa première étape, repli après la fin | 1-2 |
+| `view/geometry.rs:66-76` | décompte de l'entrée `Tool` : même règle | 1 |
+| `view/rows.rs:167-197` | entrée `Assistant` : fichiers du tour sous la dernière réponse | 1 |
+| `view/geometry.rs:31-43` | décompte de l'entrée `Assistant` : même règle | 1 |
+| `view/rows.rs:24-69` (`conversation_leading`) | une entrée repliée ne compte pas comme voisine (espacement) | 0-2 |
+| `click_dispatch.rs:52` | clic sur le bilan d'un tour | 0-1 |
+| **Total** | | **6 à 10** |
+
+Fin du tour (péremption des entrées, durée) : depuis `session_ui/ya_panel.rs` (fork), 0 ligne upstream.
+
+Si les étapes ne se replient pas à la fin du tour (question 2), les lignes de `rows.rs:199-215`, `geometry.rs:66-76` et `conversation_leading` tombent : **3 à 5**.
+
+### 14.5 `scripts/check_ipython_diff_frames.py`
+
+Le contrôle lance notre binaire et un binaire TS figé (`TS_ARCHIVE_SHA256`, `:26`) dans un pty, en 80 et 120 colonnes (`:200`), sur un `edit()` simulé, et compare cellule par cellule la zone qui va de la ligne `╰─ <chemin>` (`:63`) au texte de fin, aux quatre niveaux du cycle Ctrl+O (`:139-148`, `frames_equal` `:178-183`). Il tourne en CI sur le shard 1 (`.github/workflows/ci.yml:362`, `:397-405`), et un échec fait échouer le shard. Précédent : la PR 1 y a mis le thème `prime` pour notre binaire (`:114-117`), et `lifecycle_lib.py:63` cache le panneau (`yaPanel: false`) dans tous les contrôles.
+
+Le restyle du diff et la ligne d'étape changent cette zone : sans rien faire, le contrôle échoue.
+
+| Option | Ce que vérifie le contrôle ensuite | CI | Lignes upstream |
+|---|---|---|---|
+| **A. Rendu upstream derrière un réglage** (`yaSteps`, vrai par défaut ; le contrôle le met à `false` pour notre binaire, comme le thème) | La parité avec TS reste mesurée, sur le rendu upstream gardé dans le binaire. Le nouveau rendu est couvert par nos tests (pas par ce contrôle). | Vert sans autre changement ; le rendu upstream reste compilé et testé. | Script : 2-3 (comme `:114-117`). Code : 0 de plus (l'aiguillage de 14.4 lit le réglage dans le fork). Règle 5 : une variante est un réglage. |
+| **B. Adapter la référence** : notre binaire comparé à des images attendues du fork (fichier de référence dans `scripts/`), plus à TS | Notre rendu exact, au caractère et au style près, aux quatre niveaux. Le contrôle n'est plus un contrôle de parité. | À régénérer à chaque retouche du rendu (fichier de référence, ou script qui la produit). | Script : 15-30 réécrites (comparaison, reçu, `not_verified`) ; fichier de référence nouveau. |
+| **C. Comparer seulement ce qui ne change pas** : la zone réduite aux lignes de diff numérotées (texte et signe), hors ligne `╰─`, hors fonds | Une parité partielle (contenu des lignes), plus celle des styles. | Fragile : dépend du format choisi pour le diff court. | Script : 10-20. |
+| **D. Le contrôle ignore notre binaire** (sauté ou marqué « fork » dans `not_verified`) | Plus rien pour le binaire du fork. | Vert, mais une couverture perdue. | Script : 3-5. |
+
+Recommandation : A. Elle garde la mesure de parité utile pour les `cherry-pick` d'upstream, ne coûte presque rien en lignes, et donne aussi à Yusuf un moyen de comparer les deux rendus. Conséquence : le rendu upstream des cellules reste un chemin vivant, à garder compilé.
+
+### 14.6 Tests exposés
+
+- Inchangés si le rendu d'étape passe par une fonction du fork appelée à l'aiguillage : `tool_card/ipython/tests.rs` (appellent `ipython::render` directement), `chat/tests.rs:410` (`ipython_card_done_line`, idem).
+- Touchés par la vue (rendu dans le fil) : `tests/tool_card_live_timer_headless.rs` (5 mentions de `ipython`), `tests/touch_click_headless.rs` (6), et du fork `tests/ya_permission_card_headless.rs:462-474` (`✓` / `✗`), `crates/pa-cli/tests/ya_permissions_tui_pty_e2e.rs:54-59`, `:438`, `:492`, `:515`, `:526` (cherchent `python · <code>` et `✓`).
+- Option pour les réduire : comme l'accueil (PR 4), le rendu d'étape seulement dans le cadre du terminal (`ya_cli::panel::frame`), et `render_frame_text` (images headless) garde les cartes upstream. Les tests headless upstream restent alors valides ; le pty e2e du fork (`ya_permissions_tui_pty_e2e.rs`) change de toute façon.
+
+### 14.7 Préfixe, `-p`, RPC, ACP
+
+Rien ne change dans le prompt système, les définitions de tools ni les messages : tout est dans le TUI, à partir de `details` déjà reçus. `-p`, RPC et ACP n'affichent pas de carte TUI ; le pont ACP (`ya_cell_display.rs`) n'est pas touché. Login inchangé.
+
+### 14.8 Questions à Yusuf
+
+1. `check_ipython_diff_frames.py` : option A, B, C ou D (§14.5) ?
+2. Tour fini : étapes repliées sous `● N steps durée` (maquette `Main`, 6 à 10 lignes upstream) ou toujours visibles (3 à 5) ? Et les modifications restent-elles visibles avec leur diff une fois repliées (maquette `Diff`) ?
+3. Durée d'un tour rejoué : approchée par les horodatages, ou absente ?
+4. Diff court en Overview : combien de lignes avant « … N more lines » (la maquette en montre 9) ? Et en Details : entier ?
+5. Niveau All : la carte upstream sous la ligne d'étape, ou seulement le code et la sortie, sans sa ligne repliée ?
+6. Rendu d'étape dans le terminal seulement (images headless inchangées, comme l'accueil) ?
+7. Détails propres aux commandes (`1 failed, 11 passed` dans la maquette) : l'extension ne les calcule pas ; on garde le détail de l'extension (`error`, `exit 1`, durée) ?
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
