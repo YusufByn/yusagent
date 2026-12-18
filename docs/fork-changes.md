@@ -2214,6 +2214,24 @@ Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §12. Étape A : c
 
 **Lignes upstream** : 8 ajoutées, 1 réécrite (estimation à recompter à la fin de la PR).
 
+## Refonte du CLI, PR 3 : quota, étape B (YA-10, ticket 56)
+
+Règles de Yusuf : `docs/tickets/56-refonte-cli.md` §12, étape B. La capture de l'étape A est remplacée par un parseur limité aux noms et formats vus sur de vraies réponses (Claude abonnement : `anthropic-ratelimit-unified-{5h,7d}-{utilization,reset,status}` ; Codex : l'événement `codex.rate_limits`, fenêtres `primary` et `secondary`). Le worker garde, par fournisseur, en mémoire, la durée, la part utilisée, la remise et la limite de chaque fenêtre ; rien d'autre. Le TUI montre la fenêtre du fournisseur du modèle courant dans le panneau (« Plan left ») et sous la saisie (« plan N% »). Aucune requête en plus. Préfixe, `-p`, RPC, ACP et login inchangés.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-core/src/session_engine/ya_quota.rs`, `ya_quota/tests.rs` | modif. (fichiers du fork) | Fenêtres Claude (en-têtes) et Codex (événement), rangées par fournisseur ; une réponse sans quota garde les dernières. Plus d'en-tête brut gardé, plus de `x-codex-*` (jamais vus). | YA-10 (ticket 56) |
+| `crates/pa-daemon/src/ya_permissions/quota.rs` | modif. (fichier du fork) | L'action `quota` rend `{ providers: { <fournisseur>: { windows } } }`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/quota.rs`, `tests/quota.rs` | nouveau (fork) | Lecture de l'action, fenêtres du fournisseur courant, noms par durée, remise locale, lignes du panneau, « plan N% ». | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/zone.rs`, `tests/zone.rs` | nouveau (fork) | Heure locale d'une remise sans crate de fuseau ni `unsafe` : fichier `TZif` (`TZ` ou `/etc/localtime`) et règle POSIX de fin de fichier (`Mm.w.d`). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/panel.rs`, `line.rs`, `state.rs`, `mod.rs`, `tests/mod.rs` | modif. (fichiers du fork) | Groupe « Plan left » (jamais retiré faute de hauteur) ; « plan N% » après le cache sur la ligne ; `Live.quota`, une lecture à la fois. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/ya_panel.rs` | modif. (fichier du fork) | Lecture du quota hors du fil de l'interface après chaque réponse et à l'attache, sur les démons qui servent les variables. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/apply.rs` | modif. upstream (1 ligne du fork réécrite) | `view.ya_cli.record` → `self.ya_panel_replied` (mesures puis quota). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/panels.rs` | modif. upstream (1 ligne du fork réécrite, recoupée par rustfmt) | `line::render` → `line::render_state` (avec le plan). | YA-10 (ticket 56) |
+| `bench/tools/capture/server.py`, `ya56_quota_names.py` | modif. (outils du banc) | Quota factice aux formats vus (valeurs inventées) ; le script affiche et vérifie les fenêtres lues. | YA-10 (ticket 56) |
+
+**Lignes upstream de la PR 3** (étapes A et B) : 8 ajoutées, 1 réécrite, plus 2 lignes du fork réécrites (`git diff --numstat 0d49f844a -- crates/pa-ai/src/providers/openai_responses_stream.rs crates/pa-core/src/session_engine/engine.rs crates/pa-core/src/session_engine/mod.rs crates/pa-tui/src/session_ui/apply.rs crates/pa-tui/src/view/panels.rs` : 6/0, 1/1, 2/0, 1/1, 1/1).
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

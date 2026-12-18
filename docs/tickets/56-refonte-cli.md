@@ -496,6 +496,26 @@ Plan accepté par Yusuf, avec un ordre changé : les vrais en-têtes sont relev�
 
 **Étape B, après les captures de Yusuf** : parseur et affichage sur les noms et formats vus (remise en date, en heure ou en secondes), puis les tests prévus. Un nom non vu reste hors du code. Un fournisseur qui ne renvoie rien n'a pas de ligne.
 
+**Captures de Yusuf (18/12/2026, binaire `307d460fd`, `ya56_quota_names.py`)** :
+- Claude (abonnement, `claude-haiku-5-5`) : `anthropic-ratelimit-unified-5h-utilization` 0.18 et `-7d-utilization` 0.65 (part utilisée, de 0 à 1) ; `-5h-reset` 1797586200 et `-7d-reset` 1797915600 (secondes Unix) ; `-5h-status` et `-7d-status` `allowed`. Ignorés : `unified-status`, `unified-reset`, `representative-claim`, `fallback-percentage`, `overage-*`, `usage-scopes`.
+- Codex (compte gratuit, `gpt-6-luna`, WebSocket) : `codex.rate_limits` avec `plan_type` `free`, une seule fenêtre `primary` (`used_percent` 2, de 0 à 100, `window_minutes` 43200, `reset_at` en secondes Unix), `secondary` null. Ignorés : `credits`, `promo`, `code_review_rate_limits`.
+- Aucun en-tête `x-codex-*` vu (pas de test SSE) : hors du code. **Limite** : en SSE, pas de quota Codex.
+
+**Règles de l'affichage (Yusuf)** :
+- Une ligne par fenêtre reçue, nommée d'après sa durée : 300 min « 5 hours », 10080 « week », 43200 « 30 days » ; une autre durée en heures ou en jours. Restant = 100 − utilisé, borné entre 0 et 100.
+- « resets 14:30 » à l'heure locale si c'est dans moins de 24 h, sinon « resets Tue 22 » ou « resets 11 Jan ». La remise affichée est celle de la fenêtre la plus courte.
+- Un status différent de `allowed` : la ligne de cette fenêtre en rouge, avec « limit ». Aucune supposition sur les autres valeurs.
+- Le quota montré est celui du fournisseur du modèle actuel ; l'instantané est rangé par fournisseur : après un `/model` vers un autre fournisseur, rien jusqu'à sa première réponse. Défaut vu au contrôle, test rouge : Claude, puis Codex, le panneau montre Codex seul (`ya_cli/tests/quota.rs`, `the_panel_shows_the_current_providers_plan_only`).
+- Sous la saisie, sans le panneau : « plan N% », la fenêtre la plus courte.
+
+**Choix de l'étape B, à valider au contrôle** :
+- « resets Tue 22 » si la remise est dans moins de 7 jours, sinon « resets 11 Jan ».
+- « limit » prend la place du pourcentage (rouge, nom et jauge compris) ; « plan N% » est en rouge si la fenêtre la plus courte est limitée.
+- Une autre durée : en jours si elle tombe juste (1440 min « 1 day »), sinon en heures arrondies (90 min « 2 hours »).
+- Heure locale : pas de crate de fuseau dans l'arbre, `unsafe` interdit (pas de `localtime_r`) : lecture du fichier `TZif` (`TZ`, sinon `/etc/localtime`) et de sa règle POSIX de fin, `ya_cli/zone.rs`. Un fichier illisible : UTC.
+- Le quota est relu après chaque réponse (`message_end`) et à l'attache d'une session, une lecture à la fois ; une attache efface le quota affiché (un autre worker).
+- « Plan left » se place après la session dans le panneau et n'est jamais retiré faute de hauteur ; sous la saisie, « plan N% » part juste après le cache quand la largeur manque.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
