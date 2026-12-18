@@ -13,12 +13,9 @@ use crate::ya_cli::line::render_state;
 use crate::ya_cli::panel::{self, frame};
 use crate::ya_cli::quota::{self, name, parse, plan, resets, rows, shown, Quota, Window};
 use crate::ya_cli::state::lock;
-use crate::ya_cli::zone::Zone;
 
 /// 2026-12-18 06:30 UTC: three hours before the 5 hours' reset.
 const NOW: i64 = 1_797_575_400;
-/// Paris in winter.
-const PARIS: i32 = 3_600;
 
 fn theme() -> Theme {
     Theme::builtin("yusagent-dark", ColorMode::TrueColor)
@@ -82,16 +79,27 @@ fn the_share_left_is_bounded() {
     assert_eq!(window(300, -5.0, NOW + 1, false).left(), 100);
 }
 
+/// Yusuf's three cases, then the edges: rounded down, in days from 24 h.
 #[test]
-fn a_reset_reads_as_a_time_a_weekday_or_a_date() {
-    let paris = Zone::fixed(PARIS);
-    // 09:30 UTC, in under 24 h.
-    assert_eq!(resets(1_797_586_200, NOW, &paris), "10:30");
-    // Tuesday 22 December 2026, 06:00 in Paris, in under a week.
-    assert_eq!(resets(1_797_915_600, NOW, &paris), "Tue 22");
-    // 11 January 2027, 24 days ahead.
-    assert_eq!(resets(1_799_650_800, NOW, &paris), "11 Jan");
-    assert_eq!(resets(1_797_586_200, NOW, &Zone::fixed(0)), "09:30");
+fn a_reset_reads_as_the_time_left() {
+    assert_eq!(resets(NOW + 45 * 60, NOW), "in 45 min");
+    assert_eq!(resets(NOW + 75 * 60, NOW), "in 1 h 15");
+    assert_eq!(resets(NOW + 4 * 86_400 + 23 * 3_600, NOW), "in 4 days");
+    for (ahead, expected) in [
+        (30, "in 1 min"),
+        (59 * 60 + 59, "in 59 min"),
+        (3_600, "in 1 h"),
+        (3_600 + 5 * 60 + 59, "in 1 h 05"),
+        (86_399, "in 23 h 59"),
+        (86_400, "in 1 day"),
+        (2 * 86_400 - 1, "in 1 day"),
+    ] {
+        assert_eq!(resets(NOW + ahead, NOW), expected, "{ahead}");
+    }
+    // The values seen: the 5 hours, the week and the 30 days.
+    assert_eq!(resets(1_797_586_200, NOW), "in 3 h");
+    assert_eq!(resets(1_797_915_600, NOW), "in 3 days");
+    assert_eq!(resets(1_799_650_800, NOW), "in 24 days");
 }
 
 #[test]
@@ -119,11 +127,11 @@ fn only_the_current_providers_running_windows_show_the_shortest_first() {
 #[test]
 fn plan_left_shows_one_row_per_window() {
     let theme = theme();
-    let lines = rows(&claude(), NOW, &Zone::fixed(PARIS), &theme, 28);
+    let lines = rows(&claude(), NOW, &theme, 28);
     let texts: Vec<String> = lines.iter().map(text).collect();
     assert_eq!(texts.len(), 3, "{texts:#?}");
     assert!(texts[0].starts_with("Plan left"), "{texts:#?}");
-    assert!(texts[0].ends_with("resets 10:30"), "{texts:#?}");
+    assert!(texts[0].ends_with("resets in 3 h"), "{texts:#?}");
     assert!(texts[1].starts_with("5 hours  \u{2500}"), "{texts:#?}");
     assert!(texts[1].ends_with(" 82%"), "{texts:#?}");
     assert!(texts[2].starts_with("week     \u{2500}"), "{texts:#?}");
@@ -131,14 +139,14 @@ fn plan_left_shows_one_row_per_window() {
     for line in &lines {
         assert_eq!(line_width(line), 28, "{texts:#?}");
     }
-    let codex_rows: Vec<String> = rows(&codex(), NOW, &Zone::fixed(PARIS), &theme, 28)
-        .iter()
-        .map(text)
-        .collect();
-    assert!(codex_rows[0].ends_with("resets 11 Jan"), "{codex_rows:#?}");
+    let codex_rows: Vec<String> = rows(&codex(), NOW, &theme, 28).iter().map(text).collect();
+    assert!(
+        codex_rows[0].ends_with("resets in 24 days"),
+        "{codex_rows:#?}"
+    );
     assert!(codex_rows[1].starts_with("30 days"), "{codex_rows:#?}");
     assert!(codex_rows[1].ends_with(" 98%"), "{codex_rows:#?}");
-    assert!(rows(&[], NOW, &Zone::fixed(PARIS), &theme, 28).is_empty());
+    assert!(rows(&[], NOW, &theme, 28).is_empty());
 }
 
 #[test]
@@ -146,7 +154,7 @@ fn a_limited_window_is_red_with_limit() {
     let theme = theme();
     let mut windows = claude();
     windows[0].limited = true;
-    let lines = rows(&windows, NOW, &Zone::fixed(PARIS), &theme, 28);
+    let lines = rows(&windows, NOW, &theme, 28);
     let limited = &lines[1];
     assert!(text(limited).ends_with("limit"), "{}", text(limited));
     assert_eq!(line_width(limited), 28);

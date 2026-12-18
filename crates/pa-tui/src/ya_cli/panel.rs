@@ -454,7 +454,7 @@ fn plan_group(view: &AgentView, theme: &Theme) -> Vec<Block> {
         view.chrome.model_provider.as_deref(),
         now,
     );
-    let rows = super::quota::rows(&windows, now, super::zone::Zone::local(), theme, INNER);
+    let rows = super::quota::rows(&windows, now, theme, INNER);
     if rows.is_empty() {
         return Vec::new();
     }

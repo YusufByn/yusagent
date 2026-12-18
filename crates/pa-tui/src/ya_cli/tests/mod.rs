@@ -11,7 +11,6 @@ mod quota;
 mod theme;
 mod top_bar;
 mod view;
-mod zone;
 
 use crate::Line;
 

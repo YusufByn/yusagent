@@ -6,8 +6,8 @@
 //! - One row per window received, named by its length: 300 minutes « 5 hours », 10 080 « week »,
 //!   43 200 « 30 days »; another length in days when whole, else in hours. Left = 100 − used,
 //!   bounded to 0..100. A window whose reset has passed is gone until the next response.
-//! - « resets 14:30 » (local time) within 24 h, « resets Tue 22 » within a week, else « resets 11
-//!   Jan »: the shortest window's reset.
+//! - « resets in 45 min », « resets in 1 h 15 », « resets in 4 days » (days from 24 h, rounded
+//!   down): the time left until the shortest window's reset.
 //! - A window with a status other than `allowed`: its row in red, with « limit ».
 //! - Under the input, without the panel: « plan N% », the shortest window.
 
@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::zone::{civil, Zone};
 use crate::theme::{Theme, ThemeColor};
 use crate::width::line_width;
 use crate::{Line, Span};
@@ -112,23 +111,27 @@ fn plural(count: u64, unit: &str) -> String {
     }
 }
 
-const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/// When a window starts again, in `zone`: `14:30` within 24 h, `Tue 22` within a week, else
-/// `11 Jan`.
+/// How long until a window starts again, rounded down: `in 45 min` under an hour, `in 1 h 15`
+/// under a day (`in 2 h` on the hour), else `in 4 days`; `in 1 min` at least.
 #[must_use]
-pub(crate) fn resets(reset: i64, now: i64, zone: &Zone) -> String {
-    let (_, month, day, weekday, seconds) = civil(reset + i64::from(zone.offset_at(reset)));
-    let ahead = reset - now;
-    if ahead < 86_400 {
-        format!("{:02}:{:02}", seconds / 3_600, seconds / 60 % 60)
-    } else if ahead < 7 * 86_400 {
-        format!("{} {day}", WEEKDAYS[weekday as usize % 7])
+pub(crate) fn resets(reset: i64, now: i64) -> String {
+    let _ = resets_real(reset, now);
+    String::new() // YA-10, ticket 56 : neutralisé pour voir les tests rouges.
+}
+
+fn resets_real(reset: i64, now: i64) -> String {
+    let ahead = (reset - now).max(0);
+    if ahead < 3_600 {
+        format!("in {} min", (ahead / 60).max(1))
+    } else if ahead < 86_400 {
+        let (hours, minutes) = (ahead / 3_600, ahead / 60 % 60);
+        if minutes == 0 {
+            format!("in {hours} h")
+        } else {
+            format!("in {hours} h {minutes:02}")
+        }
     } else {
-        format!("{day} {}", MONTHS[(month as usize + 11) % 12])
+        format!("in {}", plural((ahead / 86_400) as u64, "day"))
     }
 }
 
@@ -137,19 +140,13 @@ const NAME: usize = 9;
 
 /// The rows of « Plan left » in `inner` columns; none without a window.
 #[must_use]
-pub(crate) fn rows(
-    windows: &[Window],
-    now: i64,
-    zone: &Zone,
-    theme: &Theme,
-    inner: usize,
-) -> Vec<Line> {
+pub(crate) fn rows(windows: &[Window], now: i64, theme: &Theme, inner: usize) -> Vec<Line> {
     let Some(shortest) = windows.first() else {
         return Vec::new();
     };
     let mut header: Line = vec![Span::raw("Plan left")];
     if let Some(reset) = shortest.resets_at {
-        let label = format!("resets {}", resets(reset, now, zone));
+        let label = format!("resets {}", resets(reset, now));
         let fill = inner.saturating_sub(line_width(&header) + label.chars().count());
         header.push(Span::raw(" ".repeat(fill.max(1))));
         header.push(theme.fg_span(ThemeColor::Muted, label));
