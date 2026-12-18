@@ -77,7 +77,8 @@ impl SessionUi {
 
     /// After `/model`: the context's window is the new model's.
     pub(super) async fn ya_context_follows_model(&mut self, view: &mut AgentView) {
-        let _ = view;
+        self.refresh_stats().await;
+        self.rebuild_tray(view);
     }
 
     /// Reads « Recent » off the UI thread; a later attach drops a late answer.

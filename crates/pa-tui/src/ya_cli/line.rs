@@ -120,7 +120,8 @@ pub(crate) fn render(chrome: &ChromeState, usage: &Usage, theme: &Theme, width: 
     render_with(chrome, usage, None, theme, width)
 }
 
-/// The line with « plan N% » when there is a plan.
+/// The line with « plan N% » when there is a plan, without Uydu (the tests of PR 1 to 3).
+#[cfg(test)]
 #[must_use]
 pub(crate) fn render_with(
     chrome: &ChromeState,

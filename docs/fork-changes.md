@@ -2231,6 +2231,34 @@ Règles de Yusuf : `docs/tickets/56-refonte-cli.md` §12, étape B. La capture d
 
 **Lignes upstream de la PR 3** (étapes A et B) : 8 ajoutées, 1 réécrite, plus 2 lignes du fork réécrites (`git diff --numstat 0d49f844a -- crates/pa-ai/src/providers/openai_responses_stream.rs crates/pa-core/src/session_engine/engine.rs crates/pa-core/src/session_engine/mod.rs crates/pa-tui/src/session_ui/apply.rs crates/pa-tui/src/view/panels.rs` : 6/0, 1/1, 2/0, 1/1, 1/1).
 
+## Refonte du CLI, PR 4 : Uydu animé et accueil (YA-10, ticket 56)
+
+Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §13. Préfixe, `-p`, RPC, ACP et login inchangés. Une requête au démon local en plus après un changement de modèle (`get_session_stats`), et la lecture de « Recent » à l'ouverture d'une conversation vide (`list_saved_sessions`). Aucun appel réseau en plus.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-tui/src/ya_cli/welcome.rs`, `glyphs.rs`, `tests/welcome.rs`, `tests/uydu.rs` | nouveau (fork) | Accueil, réveil de l'onboarding ; glyphes et repli ASCII, `NO_COLOR`, `yaAnimation`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/uydu.rs`, `uydu_pixels.rs`, `docs/design/cli/uydu_rs.py` | modif. (fichiers du fork) | Lune sur l'horloge du spinner, visage `thinking`, deux tailles, version d'une ligne ; pixels regénérés (5 états, 14 images de lune). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/panel.rs`, `line.rs`, `state.rs`, `theme.rs`, `top_bar.rs`, `band.rs`, `dock.rs`, `quota.rs`, `mod.rs`, `tests/` | modif. (fichiers du fork) | Panneau caché sur l'accueil et sous les écrans bash, arbre et réglages ; Uydu à gauche de la ligne sans panneau ; glyphes par `glyphs` ; `theme::dark` pour le lavis de l'onboarding. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/ya_panel.rs` | modif. (fichier du fork) | Lecture de « Recent » hors du fil de l'interface ; `ya_context_follows_model`. | YA-10 (ticket 56) |
+| `crates/pa-cli/src/ya_client_settings.rs` | modif. (fichier du fork) | Commentaire : les clés `yaAscii` et `yaAnimation`. | YA-10 (ticket 56) |
+| `crates/pa-tui/tests/ya_context_model_headless.rs` | nouveau (fork) | « Context » suit le modèle juste après le changement. | YA-10 (ticket 56) |
+| `crates/pa-tui/tests/ya_panel_headless.rs` | modif. (fichier du fork) | Le faux réglage lit `yaAscii` et `yaAnimation` sans valeur et refuse de les écrire. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/layout.rs` | modif. upstream (1 ligne réécrite) | `render_splash` → `ya_cli::welcome::top` (le splash hors de l'accueil). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/panels.rs` | modif. upstream (1 ligne du fork réécrite) | Texte d'attente par `ya_cli::welcome::placeholder`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/editor_surface.rs` | modif. upstream (1 ligne réécrite) | Invite par `ya_cli::glyphs::input_prompt` (`>` en ASCII). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/interactive/onboarding.rs` | modif. upstream (1 ligne réécrite) | Échéance de 120 ms → `ya_cli::welcome::onboarding_tick` (barrière headless seulement). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/onboarding.rs` | modif. upstream (1 ligne réécrite) | `highlight_wash` : texte sans couleur → `ya_cli::theme::dark`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/agents_view/render.rs` | modif. upstream (2 lignes réécrites) | Invite de recherche `›` en accent. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/agents_view_forest/summary.rs` | modif. upstream (1 ligne réécrite) | `modèle · effort`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/agents_view_state.rs` | modif. upstream (1 ligne réécrite) | Plus de plafond de 28 cellules pour la colonne des sessions. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/session_ui/model_picker.rs` | modif. upstream (+1) | `refresh_model_label` appelle `ya_context_follows_model`. | YA-10 (ticket 56) |
+| `crates/pa-cli/tests/agents_view_search_e2e.rs`, `crates/pa-tui/src/agents_view/tests/click_surface.rs`, `agents_view_forest/tests.rs`, `agents_view_state.rs` (tests) | modif. upstream (tests) | Invite `›`, `modèle · effort`, colonne des sessions sans plafond. | YA-10 (ticket 56) |
+| `scripts/lifecycle_lib.py` | modif. upstream (contrôles, +2) | Le faux superviseur répond `list_saved_sessions` (liste vide). Run rouge 50287559976, shard 1/8 : `check_reconnect_version.py`, `check_at_completion.py`, `check_queue_browse.py`, `check_dock_events.py` en échec sur « unexpected command: list_saved_sessions » (lecture de « Recent »). | YA-10 (ticket 56) |
+| `.changes/ya-56-accueil.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
+
+**Lignes upstream de la PR 4** : 9 réécrites (dont 1 ligne du fork dans `view/panels.rs`) et 1 ajoutée, sous la limite de 12 ; tests upstream : 15 lignes réécrites, 1 ajoutée (`git diff --numstat origin/main --` sur les fichiers du tableau).
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

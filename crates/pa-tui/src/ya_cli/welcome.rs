@@ -87,8 +87,7 @@ impl Drop for Drawing {
 /// Whether `view` shows the home screen.
 #[must_use]
 pub(crate) fn shown(view: &AgentView) -> bool {
-    false
-        && super::ENABLED
+    super::ENABLED
         && view.onboarding.is_none()
         && view.chat.is_empty()
         && !view.splash_suppressed
@@ -177,9 +176,6 @@ pub(crate) fn header_rows(compact: bool) -> usize {
 /// `current`, newest first as the daemon sends them.
 #[must_use]
 pub(crate) fn recent_from(data: &Value, current: &[String]) -> Vec<Recent> {
-    if !current.is_empty() {
-        return Vec::new();
-    }
     data.get("sessions")
         .and_then(Value::as_array)
         .into_iter()
@@ -251,9 +247,6 @@ pub(crate) fn recent_rows(
 /// How long ago: `12 min ago`, `3 h ago`, `yesterday`, `4 days ago`; `now` under a minute.
 #[must_use]
 pub(crate) fn age(ago_ms: i64) -> String {
-    if ago_ms > i64::MIN {
-        return String::new();
-    }
     let minutes = ago_ms.max(0) / 60_000;
     match minutes {
         0 => "now".to_string(),
@@ -334,7 +327,7 @@ pub(crate) fn frame(view: &mut AgentView, width: usize, height: usize) -> Vec<Li
 
 /// The onboarding's timed wake: a headless barrier's deadline only; its background never moves.
 pub(crate) async fn onboarding_tick(barrier: bool) {
-    if barrier || !barrier {
+    if barrier {
         tokio::time::sleep(BARRIER_TICK).await;
     } else {
         std::future::pending::<()>().await;

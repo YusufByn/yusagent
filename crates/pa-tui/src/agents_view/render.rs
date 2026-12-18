@@ -145,8 +145,8 @@ impl AgentsViewMode {
         match &mut self.composer {
             Composer::Search => {
                 let mut prompt: Line = vec![crate::Span::styled(
-                    " >  ".to_string(),
-                    theme.fg_style(ThemeColor::Muted),
+                    format!(" {}  ", crate::ya_cli::glyphs::prompt()), // yusAgent (YA-10, ticket 56).
+                    theme.fg_style(ThemeColor::Accent),
                 )];
                 let head = truncate_text(&self.query, width.saturating_sub(5).max(1));
                 prompt.push(crate::Span::styled(head, theme.fg_style(ThemeColor::Muted)));

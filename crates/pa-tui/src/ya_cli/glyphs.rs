@@ -71,8 +71,7 @@ pub(crate) fn locale_wants_ascii(
     else {
         return false;
     };
-    let _ = locale;
-    false
+    !locale.to_ascii_lowercase().replace('-', "").contains("utf8")
 }
 
 /// This thread draws in `mode` (tests), `None` back to the startup's choice.
@@ -94,13 +93,14 @@ pub(crate) fn mode() -> Mode {
 /// Whether the fork draws in ASCII.
 #[must_use]
 pub(crate) fn ascii() -> bool {
-    false
+    mode().ascii
 }
 
 /// Whether Uydu draws in pixels (UTF-8 and colors).
 #[must_use]
 pub(crate) fn pixels() -> bool {
-    true
+    let mode = mode();
+    !mode.ascii && !mode.no_color
 }
 
 /// The input's and the message's mark.

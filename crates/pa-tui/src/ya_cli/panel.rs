@@ -89,8 +89,7 @@ pub(crate) fn conversation_width(view: &AgentView, width: usize) -> Option<usize
 /// settings.
 #[must_use]
 pub(crate) fn covered(view: &AgentView) -> bool {
-    let _ = view;
-    false
+    view.bash_view.is_some() || view.tree_selector.is_some() || view.settings_menu.is_some()
 }
 
 /// The startup's choices, from the global settings: the panel, then the glyphs (PR 4).

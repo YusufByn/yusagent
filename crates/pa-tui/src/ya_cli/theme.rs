@@ -149,6 +149,5 @@ fn ask() -> bool {
 /// color, which upstream reads as a dark canvas; the light one is light.
 #[must_use]
 pub(crate) fn dark(theme: &crate::theme::Theme) -> bool {
-    let _ = (theme, LIGHT);
-    true
+    theme.name != LIGHT
 }

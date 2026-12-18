@@ -77,9 +77,7 @@ pub(crate) struct Status {
 /// The moon's image after `pulse` spinner phases.
 #[must_use]
 pub(crate) fn moon(pulse: usize) -> usize {
-    // Red (PR 4): neutered until the code commit.
-    let _ = (pulse, PULSE_MS, MOON_MS);
-    0
+    pulse * PULSE_MS / MOON_MS % MOON_FRAMES
 }
 
 /// Uydu's state in `view`.
@@ -93,7 +91,7 @@ pub(crate) fn status(view: &AgentView) -> Status {
                 moon: 0,
             };
         }
-        let thinking = working.activity == "Thinking" && false;
+        let thinking = working.activity == "Thinking";
         let moon = if super::glyphs::mode().animation {
             moon(view.pulse_frame)
         } else {
@@ -128,8 +126,7 @@ pub(crate) fn status(view: &AgentView) -> Status {
 /// The one-line face: `(•‿•)°`, or its ASCII fallback.
 #[must_use]
 pub(crate) fn face_line(face: Face, ascii: bool) -> &'static str {
-    let _ = ascii;
-    match (face, false) {
+    match (face, ascii) {
         (Face::Working, false) => "(\u{2022}\u{203f}\u{2022})\u{b0}",
         (Face::Thinking, false) => "(\u{2d9}\u{203f}\u{2d9})\u{b0}",
         (Face::Done, false) => "(\u{2022}\u{203f}-)\u{b0}",
