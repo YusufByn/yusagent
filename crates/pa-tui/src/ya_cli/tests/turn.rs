@@ -9,6 +9,7 @@ use super::text;
 use crate::chat::{AssistantMessage, ChatEntry, Detail, MessageBlock, WorkingState};
 use crate::theme::{ColorMode, Theme};
 use crate::tool_card::{ToolCallCard, ToolResultView};
+use crate::view::click::ClickAction;
 use crate::view::AgentView;
 use crate::ya_cli::glyphs::{self, Mode};
 use crate::ya_cli::panel::frame;
@@ -227,6 +228,99 @@ fn a_click_on_the_summary_opens_the_turn() {
     let read = find(&rows, "Read a.py");
     assert_eq!(read, summary + 1, "{all}");
     assert!(all.contains("Ran pytest"), "{all}");
+}
+
+/// A mouse click on the screen row `needle` is on: the hit-test of the last frame, then its
+/// action, as `SessionUi::dispatch_plain_click` fires it at the release.
+fn click(view: &mut AgentView, rows: &[String], needle: &str) {
+    let row = find(rows, needle);
+    match view.click_target_at(row, 2) {
+        Some(ClickAction::ToggleCardExpansion(entry)) => view.toggle_card_expansion(entry),
+        other => panic!("{other:?} at {needle:?}:\n{}", rows.join("\n")),
+    }
+}
+
+/// The real case of the control (18/12/2026): one cell that reads, changes, then tests (two
+/// steps, the extension's rule).
+fn one_cell_turn() -> AgentView {
+    let mut view = view();
+    view.push_entry(call());
+    view.push_entry(ChatEntry::Tool(Box::new(cell(
+        "c-all",
+        "print(read('auth/refresh.py'))\nedit('auth/refresh.py', 'a', 'b')\nbash('pytest -q')",
+        json!({ "status": "ok", "durationMs": 3000.0,
+            "diffs": [{ "path": "/w/api/auth/refresh.py", "diff": DIFF, "oldStr": "a", "newStr": "b" }],
+            "bashRuns": [{ "command": "pytest -q", "exitCode": 0, "output": "12 passed",
+                           "durationMs": 2100.0, "stoppedByUser": false }],
+        }),
+        "def refresh(token):",
+    ))));
+    view.push_entry(answer("The leeway now applies to access tokens only."));
+    view
+}
+
+/// A mouse click on `● 2 steps` opens the turn as the live turn reads in Overview: its step rows,
+/// nine lines of the diff, no upstream card, the cell's card left alone; a second click folds it.
+#[test]
+fn a_mouse_click_opens_a_one_cell_turn_without_its_card() {
+    let mut view = one_cell_turn();
+    let folded = rows(&mut view);
+    assert!(
+        !folded.join("\n").contains("Ran pytest"),
+        "{}",
+        folded.join("\n")
+    );
+    click(&mut view, &folded, "\u{25cf} 2 steps");
+    let opened = rows(&mut view);
+    let all = opened.join("\n");
+    let summary = find(&opened, "\u{25cf} 2 steps");
+    let change = find(&opened, "\u{b1} Changed refresh.py  +9 -2");
+    assert_eq!(change, summary + 1, "{all}");
+    let more = find(&opened, "\u{2026} 5 more lines");
+    let test = find(&opened, "Ran pytest");
+    assert!(change < more && more < test, "{all}");
+    assert!(!all.contains("\u{2713} python"), "{all}");
+    assert!(!all.contains("print(read("), "{all}");
+    assert!(!all.contains("open_session"), "{all}");
+    assert_eq!(
+        view.entry_detail(2),
+        Detail::Overview,
+        "the cell's card is not toggled"
+    );
+    click(&mut view, &opened, "\u{25cf} 2 steps");
+    let all = rows(&mut view).join("\n");
+    assert!(!all.contains("Ran pytest"), "{all}");
+    assert!(all.contains("\u{2026} 5 more lines"), "{all}");
+}
+
+/// A card that is not a `python_repl` cell is no step: `● N steps` counts the step rows only, and
+/// the card stays out of the fold.
+#[test]
+fn a_card_that_is_no_step_stays_out_of_the_fold() {
+    let mut view = view();
+    view.push_entry(call());
+    view.push_entry(read_cell());
+    view.push_entry(call());
+    view.push_entry(ChatEntry::Tool(Box::new(ToolCallCard {
+        id: "c-todo".to_string(),
+        name: "todo_write".to_string(),
+        args: json!({}),
+        started: true,
+        result: Some(ToolResultView {
+            content: vec![json!({ "type": "text", "text": "ok" })],
+            details: Value::Null,
+            is_error: false,
+        }),
+        ..ToolCallCard::default()
+    })));
+    view.push_entry(answer("Done."));
+    let rows = rows(&mut view);
+    let all = rows.join("\n");
+    let summary = find(&rows, "\u{25cf} 1 step");
+    assert_eq!(rows[summary].trim(), "\u{25cf} 1 step", "{all}");
+    let card = find(&rows, "todo_write");
+    assert!(summary < card, "{all}");
+    assert!(!all.contains("Read a.py"), "{all}");
 }
 
 /// `yaSteps: false` keeps the upstream cards.

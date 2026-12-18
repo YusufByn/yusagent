@@ -203,7 +203,8 @@ fn a_read_and_its_lines() {
     assert_eq!(text(&detail(&step, false)), "lines 12 to 58");
 }
 
-/// A cell that changes a file then runs a command: two steps, in the code's order.
+/// A cell that changes a file then runs a command: two steps, in the code's order; the change
+/// gets the cell's time outside its commands.
 #[test]
 fn a_change_then_a_command() {
     let card = card(
@@ -221,6 +222,8 @@ fn a_change_then_a_command() {
     assert_eq!(titles, ["Changed a.py", "Ran pytest"]);
     assert_eq!(steps[1].ms, Some(1500.0));
     assert!(steps[1].diffs.is_empty());
+    // The change: the cell's time outside its commands (control of 18/12/2026).
+    assert_eq!(steps[0].ms, Some(300.0));
 }
 
 #[test]
