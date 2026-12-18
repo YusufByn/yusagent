@@ -189,7 +189,7 @@ fn beside_panel(chrome: &ChromeState, theme: &Theme, width: usize) -> Line {
     }
     let mut right: Line = Vec::new();
     if chrome.ya_auto_no_sandbox && chrome.tray_override.is_none() {
-        right.push(theme.fg_span(ThemeColor::Warning, crate::ya_permission_panel::AUTO_BADGE));
+        right.push(theme.fg_span(ThemeColor::Warning, super::glyphs::auto_badge()));
     }
     if let Some(depth) = chrome.tray_depth.filter(|depth| *depth > 0) {
         if !right.is_empty() {
@@ -235,7 +235,7 @@ fn left_side(chrome: &ChromeState, theme: &Theme) -> Line {
         return left;
     }
     if chrome.ya_auto_no_sandbox {
-        left.push(theme.fg_span(ThemeColor::Warning, crate::ya_permission_panel::AUTO_BADGE));
+        left.push(theme.fg_span(ThemeColor::Warning, super::glyphs::auto_badge()));
     }
     if let Some(depth) = chrome.tray_depth.filter(|depth| *depth > 0) {
         if left.len() > 1 {

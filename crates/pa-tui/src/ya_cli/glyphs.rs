@@ -136,6 +136,16 @@ pub(crate) fn dot() -> &'static str {
     }
 }
 
+/// The badge of a session in "auto" without a sandbox (decision D4), its dot as the separator.
+#[must_use]
+pub(crate) fn auto_badge() -> &'static str {
+    if ascii() {
+        "auto - no sandbox"
+    } else {
+        crate::ya_permission_panel::AUTO_BADGE
+    }
+}
+
 /// One cell of a gauge.
 #[must_use]
 pub(crate) fn rule() -> &'static str {

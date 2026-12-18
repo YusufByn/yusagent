@@ -554,6 +554,8 @@ Plan accepté par Yusuf, écarts compris : barre du haut gardée sur l'accueil, 
 - Invite de saisie `>` en ASCII : 1 ligne upstream (`view/editor_surface.rs`), comptée dans la limite.
 - L'accueil s'affiche sur une conversation pas encore commencée (aucun message, aucun coût, aucun tour fini), pas sur toute conversation vide : une session déjà entamée garde ses mesures (panneau ou ligne). Run 50297399072, shard 1/8 : `scripts/check_dock_events.py` attendait le coût « $0.42 » d'une session sans message, que l'accueil cachait.
 
+**Contrôle de Yusuf (18/12/2026, `2018af3ca`)** : conforme (accueil, terminal bas, contexte après /model, panneau caché sous /settings, lune, « Waiting », ligne sans panneau, vue Agents, ASCII, `NO_COLOR`) ; onboarding en clair non contrôlé, accepté. Un défaut corrigé avant le merge : en ASCII, le badge « auto · no sandbox » gardait le « · » (`AUTO_BADGE` en dur, `ya_permission_panel.rs:32`). La ligne sous la saisie passe par `glyphs::auto_badge()` (« auto - no sandbox » en ASCII) ; la barre upstream (`chrome.rs:557`) garde la constante, elle n'est plus dessinée que par ses tests. Choix gardé : dans la vue Agents, l'effort « off » reste masqué (`agents_view_forest/summary.rs:28-30`).
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).

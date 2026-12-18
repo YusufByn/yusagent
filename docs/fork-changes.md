@@ -2237,7 +2237,7 @@ Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §13. Préfixe, `-
 
 | Fichier | Nature | Changement | Ticket |
 | --- | --- | --- | --- |
-| `crates/pa-tui/src/ya_cli/welcome.rs`, `glyphs.rs`, `tests/welcome.rs`, `tests/uydu.rs` | nouveau (fork) | Accueil, réveil de l'onboarding ; glyphes et repli ASCII, `NO_COLOR`, `yaAnimation`. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/welcome.rs`, `glyphs.rs`, `tests/welcome.rs`, `tests/uydu.rs` | nouveau (fork) | Accueil, réveil de l'onboarding ; glyphes et repli ASCII (badge « auto - no sandbox » compris), `NO_COLOR`, `yaAnimation`. | YA-10 (ticket 56) |
 | `crates/pa-tui/src/ya_cli/uydu.rs`, `uydu_pixels.rs`, `docs/design/cli/uydu_rs.py` | modif. (fichiers du fork) | Lune sur l'horloge du spinner, visage `thinking`, deux tailles, version d'une ligne ; pixels regénérés (5 états, 14 images de lune). | YA-10 (ticket 56) |
 | `crates/pa-tui/src/ya_cli/panel.rs`, `line.rs`, `state.rs`, `theme.rs`, `top_bar.rs`, `band.rs`, `dock.rs`, `quota.rs`, `mod.rs`, `tests/` | modif. (fichiers du fork) | Panneau caché sur l'accueil et sous les écrans bash, arbre et réglages ; Uydu à gauche de la ligne sans panneau ; glyphes par `glyphs` ; `theme::dark` pour le lavis de l'onboarding. | YA-10 (ticket 56) |
 | `crates/pa-tui/src/session_ui/ya_panel.rs` | modif. (fichier du fork) | Lecture de « Recent » hors du fil de l'interface ; `ya_context_follows_model`. | YA-10 (ticket 56) |
