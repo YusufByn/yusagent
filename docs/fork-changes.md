@@ -2269,12 +2269,12 @@ Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §14. Affichage se
 | `crates/pa-tui/src/ya_cli/panel.rs`, `state.rs`, `mod.rs`, `tests/mod.rs` | modif. (fichiers du fork) | `frame` appelle `turn::sync` ; `read_choice` lit `yaSteps` ; état des étapes. | YA-10 (ticket 56) |
 | `crates/pa-tui/src/view/rows.rs` | modif. upstream (+3) | `render_entry` passe la main à `ya_cli::turn::rows` quand les étapes changent l'entrée. | YA-10 (ticket 56) |
 | `crates/pa-tui/src/view/geometry.rs` | modif. upstream (+3) | `count_entry_rows` compte les mêmes lignes (`ya_cli::turn::rows`). | YA-10 (ticket 56) |
-| `crates/pa-tui/src/view/expansion.rs` | modif. upstream (1 ligne réécrite) | `entry_detail` en `pub(crate)` : le clic sur un tour l'ouvre. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/expansion.rs` | modif. upstream (1 ligne réécrite, +3) | `entry_detail` en `pub(crate)` (niveau d'une cellule dans `ya_cli::turn::rows`) ; `toggle_card_expansion` passe d'abord la main à `ya_cli::turn::toggle` : un clic sur la première cellule d'un tour fini en Overview ouvre ou replie le tour, sans basculer sa carte (contrôle de Yusuf du 18/12/2026). | YA-10 (ticket 56) |
 | `scripts/check_ipython_diff_frames.py` | modif. upstream (contrôles, +2) | `yaSteps: false` pour notre binaire, comme le thème (option A du §14.5). | YA-10 (ticket 56) |
 | `crates/pa-cli/tests/ya_permissions_tui_pty_e2e.rs` | modif. (fichier du fork) | `yaSteps: false` : le test lit les marques des cartes upstream. | YA-10 (ticket 56) |
 | `.changes/ya-56-etapes.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
 
-**Lignes upstream de la PR 5** : 6 ajoutées et 1 réécrite, sous la limite de 10 ; contrôles upstream : 2 lignes ajoutées dans `scripts/check_ipython_diff_frames.py` (`git diff --numstat origin/main --` sur les fichiers du tableau).
+**Lignes upstream de la PR 5** : 9 ajoutées et 1 réécrite, soit 10, la limite ; contrôles upstream : 2 lignes ajoutées dans `scripts/check_ipython_diff_frames.py` (`git diff --numstat origin/main --` sur les fichiers du tableau).
 
 ## Code repris d'Unharnessed
 

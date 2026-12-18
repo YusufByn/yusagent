@@ -664,6 +664,16 @@ Rien ne change dans le prompt système, les définitions de tools ni les message
 
 Plan validé avec ces réponses, dans la limite de 10 lignes upstream ; au-delà, arrêt et signalement.
 
+### 14.10 Contrôle de Yusuf et corrections (18/12/2026)
+
+Contrôle de la PR #123 (faux modèle sur un binaire Linux, puis un tour réel avec gpt-6-luna dans Warp) : conforme, sauf :
+
+1. **Défaut** : le clic sur `● N steps` basculait la carte de la première cellule (`toggled_cards`). Corrigé : l'état « tour déplié » est propre au fork (`ya_cli::turn::Steps::unfolded`, par id de la première cellule) ; `toggle_card_expansion` passe d'abord la main à `ya_cli::turn::toggle` (3 lignes upstream, `view/expansion.rs`). Le tour déplié se lit comme pendant le tour en Overview (diff à 9 lignes puis « … N more lines »), sans carte upstream ; un second clic le replie ; Ctrl+O replie tous les tours, comme il remet les cartes au niveau.
+2. **Décompte** : `N` compte les lignes d'étape seulement. Une carte qui n'est pas une cellule `python_repl` n'est pas une étape : elle n'est ni comptée ni repliée.
+3. **Durée** : la partie modification d'une cellule découpée (modification puis commande) prend le temps de la cellule hors de ses commandes (`durationMs` de la cellule moins celui des `bash()`). L'extension ne lui en donne pas.
+
+Une cellule donne au plus deux étapes (règle de l'extension, §14.3) : le test du clic prend la cellule du cas réel (lecture, `edit()`, test), qui en donne deux.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).

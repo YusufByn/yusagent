@@ -122,7 +122,8 @@ fn verbs(kind: Kind) -> (&'static str, &'static str, &'static str) {
 }
 
 /// The steps of one `python_repl` card: one, or two for a finished cell that changes files and
-/// runs commands (its change, then its command, in the code's order).
+/// runs commands (its change, then its command, in the code's order; the change takes the cell's
+/// time outside its commands).
 #[must_use]
 pub(crate) fn of_card(card: &ToolCallCard, context: &Context<'_>) -> Vec<Step> {
     let code = card
@@ -153,7 +154,11 @@ pub(crate) fn of_card(card: &ToolCallCard, context: &Context<'_>) -> Vec<Step> {
             exit: None,
             no_change: no_change(&diffs),
             lines: lines(&diffs),
-            ms: None,
+            // The cell's time outside its commands (control of 18/12/2026: the extension gives
+            // the change none).
+            ms: duration_ms(details)
+                .zip(runs_ms(&runs))
+                .map(|(cell, runs)| (cell - runs).max(0.0)),
             since: None,
             diffs,
         };

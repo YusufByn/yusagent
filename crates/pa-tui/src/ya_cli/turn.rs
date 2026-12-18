@@ -3,18 +3,22 @@
 //! - each `python_repl` cell is one step row (two for a cell that changes files and runs a
 //!   command), its diff under a change: [`step_rows::SHORT`] lines in Overview, all in Details;
 //!   in All, the upstream card under the step row;
-//! - a finished turn reads `● N steps  42s` above its steps; in Overview they fold under it, the
-//!   changed files keeping their diff; a click on that row opens the turn (the click toggles its
-//!   first cell, as on any card); the duration is measured live only (none for a replayed turn);
+//! - a finished turn reads `● N steps  42s` above its steps (`N`: its step rows); in Overview they
+//!   fold under it, the changed files keeping their diff; a click on that row opens the turn as
+//!   it read live, or folds it again ([`toggle`], control of 18/12/2026: the turn's own state,
+//!   not its first cell's card; Ctrl+O folds every turn again); the duration is measured live
+//!   only (none for a replayed turn);
+//! - a card that is not a `python_repl` cell is no step: never folded, not counted;
 //! - under the answer of a finished turn, the files it changed with `+N -M`.
 //!
 //! In the terminal only: [`sync`] arms it at the first frame of `ya_cli::panel::frame`, so the
 //! headless dumps (`render_frame_text`) keep the upstream cards. The setting [`SETTING`]
 //! (`yaSteps`, on by default) keeps the upstream cards (`scripts/check_ipython_diff_frames.py`
 //! turns it off). The upstream row builders hand over to [`rows`] (`view/rows.rs`,
-//! `view/geometry.rs`). Listed in `docs/fork-changes.md`.
+//! `view/geometry.rs`), the card toggle to [`toggle`] (`view/expansion.rs`). Listed in
+//! `docs/fork-changes.md`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use super::step_rows::{self, Diff};
@@ -40,8 +44,10 @@ pub(crate) struct Steps {
     pub(crate) on: bool,
     /// The last turn's first entry, and whether it was over, at the last frame.
     last: Option<(usize, bool)>,
-    /// The first cells of the finished turns a click opened, at the last frame.
-    opened: Vec<usize>,
+    /// The finished turns a click opened, by the id of their first cell.
+    unfolded: HashSet<String>,
+    /// The conversation level at the last frame.
+    detail: Option<Detail>,
     /// The last turn's first entry and when it began, seen live.
     started: Option<(usize, Instant)>,
     /// The duration of each turn measured live, by the id of its first cell.
@@ -55,7 +61,8 @@ impl Default for Steps {
             armed: false,
             on: false,
             last: None,
-            opened: Vec::new(),
+            unfolded: HashSet::new(),
+            detail: None,
             started: None,
             durations: HashMap::new(),
         }
@@ -113,10 +120,26 @@ impl Turn {
         self.tools.first().copied()
     }
 
-    /// A click toggled the first cell of this finished turn.
+    /// The id of the turn's first cell.
+    fn first_id<'a>(&self, view: &'a AgentView) -> Option<&'a str> {
+        match &view.chat[self.first()?] {
+            ChatEntry::Tool(card) => Some(card.id.as_str()),
+            _ => None,
+        }
+    }
+
+    /// The turn has a `python_repl` cell: its steps.
+    fn has_steps(&self, view: &AgentView) -> bool {
+        self.tools.iter().any(|at| match &view.chat[*at] {
+            ChatEntry::Tool(card) => pa_types::ai::is_python_tool_name(&card.name),
+            _ => false,
+        })
+    }
+
+    /// A click opened this finished turn.
     fn opened(&self, view: &AgentView) -> bool {
-        self.first()
-            .is_some_and(|first| view.entry_detail(first) != view.detail)
+        self.first_id(view)
+            .is_some_and(|id| view.ya_cli.steps.unfolded.contains(id))
     }
 
     /// Finished, in Overview, not opened: only the summary and the changes show.
@@ -176,21 +199,14 @@ fn context<'a>(view: &'a AgentView, turn: &Turn, card: &ToolCallCard) -> Context
     }
 }
 
-/// The steps of a turn's cells (one per non-Python card).
-fn turn_steps(view: &AgentView, turn: &Turn) -> Vec<Option<Step>> {
+/// The steps of a turn's `python_repl` cells.
+fn turn_steps(view: &AgentView, turn: &Turn) -> Vec<Step> {
     let mut all = Vec::new();
     for at in &turn.tools {
-        let ChatEntry::Tool(card) = &view.chat[*at] else {
-            continue;
-        };
-        if pa_types::ai::is_python_tool_name(&card.name) {
-            all.extend(
-                steps::of_card(card, &context(view, turn, card))
-                    .into_iter()
-                    .map(Some),
-            );
-        } else {
-            all.push(None);
+        if let ChatEntry::Tool(card) = &view.chat[*at] {
+            if pa_types::ai::is_python_tool_name(&card.name) {
+                all.extend(steps::of_card(card, &context(view, turn, card)));
+            }
         }
     }
     all
@@ -200,7 +216,7 @@ fn turn_steps(view: &AgentView, turn: &Turn) -> Vec<Option<Step>> {
 fn summary(view: &AgentView, turn: &Turn, width: usize) -> Line {
     let theme = &view.theme;
     let all = turn_steps(view, turn);
-    let color = match all.last().and_then(Option::as_ref).map(|step| step.state) {
+    let color = match all.last().map(|step| step.state) {
         Some(State::Error) => ThemeColor::Error,
         Some(State::Stopped | State::Declined | State::Unrun) => ThemeColor::Warning,
         _ => ThemeColor::Success,
@@ -220,10 +236,9 @@ fn summary(view: &AgentView, turn: &Turn, width: usize) -> Line {
         Span::raw(" "),
         Span::styled(count, theme.fg_style(ThemeColor::Muted)),
     ];
-    let measured = turn.first().and_then(|first| match &view.chat[first] {
-        ChatEntry::Tool(card) => view.ya_cli.steps.durations.get(&card.id),
-        _ => None,
-    });
+    let measured = turn
+        .first_id(view)
+        .and_then(|id| view.ya_cli.steps.durations.get(id));
     if let Some(duration) = measured {
         row.push(Span::styled(
             format!("  {}", steps::seconds(*duration)),
@@ -329,6 +344,9 @@ pub(crate) fn rows(view: &AgentView, index: usize, width: usize) -> Option<Vec<L
     }
     let turn = Turn::at(view, index);
     let first = turn.first()?;
+    if !turn.has_steps(view) {
+        return None;
+    }
     let folded = turn.folded(view);
     let anchor = !turn.live && turn.anchor(view) == Some(index);
     let card = match entry {
@@ -367,12 +385,7 @@ pub(crate) fn rows(view: &AgentView, index: usize, width: usize) -> Option<Vec<L
             }
         }
     } else if python {
-        // The first cell's toggle opens the turn: its own card keeps the conversation's level.
-        let level = if index == first {
-            view.detail
-        } else {
-            view.entry_detail(index)
-        };
+        let level = view.entry_detail(index);
         if out.is_empty() && leading_blank(view, index) {
             out.push(Vec::new());
         }
@@ -401,8 +414,9 @@ pub(crate) fn rows(view: &AgentView, index: usize, width: usize) -> Option<Vec<L
                 view.show_images,
             ));
         }
-    } else if !folded && (!out.is_empty() || anchor) {
-        if out.is_empty() && leading_blank(view, index) {
+    } else if folded || !out.is_empty() || anchor {
+        // Not a step: its card, folded or not.
+        if out.is_empty() && (folded || leading_blank(view, index)) {
             out.push(Vec::new());
         }
         out.extend(crate::tool_card::render_tool_card(
@@ -414,7 +428,7 @@ pub(crate) fn rows(view: &AgentView, index: usize, width: usize) -> Option<Vec<L
             width,
             view.show_images,
         ));
-    } else if !folded {
+    } else {
         return None;
     }
     if anchor {
@@ -423,36 +437,35 @@ pub(crate) fn rows(view: &AgentView, index: usize, width: usize) -> Option<Vec<L
     Some(out)
 }
 
-/// The first cell of each turn.
-fn first_cells(view: &AgentView) -> Vec<usize> {
-    let mut firsts = Vec::new();
-    let mut seen = false;
-    for (at, entry) in view.chat.iter().enumerate() {
-        match entry {
-            ChatEntry::User { .. } => seen = false,
-            ChatEntry::Tool(_) if !seen => {
-                seen = true;
-                firsts.push(at);
-            }
-            _ => {}
-        }
-    }
-    firsts
-}
-
-/// Lays out again the entries of the turn `index` belongs to.
-fn stale_turn(view: &mut AgentView, index: usize) {
-    if index >= view.chat.len() {
-        return;
+/// A click on the first cell of a finished turn in Overview (its `● N steps` row, or its first
+/// step when open): opens the turn, or folds it again. `false`: the click toggles the card, as
+/// upstream (`AgentView::toggle_card_expansion`).
+pub(crate) fn toggle(view: &mut AgentView, index: usize) -> bool {
+    if !view.ya_cli.steps.on
+        || view.detail != Detail::Overview
+        || !matches!(view.chat.get(index), Some(ChatEntry::Tool(_)))
+    {
+        return false;
     }
     let turn = Turn::at(view, index);
+    if turn.live || turn.first() != Some(index) || !turn.has_steps(view) {
+        return false;
+    }
+    let Some(id) = turn.first_id(view).map(str::to_string) else {
+        return false;
+    };
+    let unfolded = &mut view.ya_cli.steps.unfolded;
+    if !unfolded.remove(&id) {
+        unfolded.insert(id);
+    }
     for at in turn.start..turn.end {
         view.mark_entry_stale(at);
     }
+    true
 }
 
 /// Before each terminal frame: arms the steps at the first one (the setting decides), then lays
-/// out again what a finished turn or a click changed, and measures the live turn.
+/// out again what a finished turn changed, and measures the live turn.
 pub(crate) fn sync(view: &mut AgentView) {
     let steps = &mut view.ya_cli.steps;
     if !steps.armed {
@@ -489,10 +502,7 @@ pub(crate) fn sync(view: &mut AgentView) {
             .started
             .filter(|(at, _)| !turn.live && *at == start)
             .map(|(_, since)| since);
-        let id = turn.first().and_then(|first| match &view.chat[first] {
-            ChatEntry::Tool(card) => Some(card.id.clone()),
-            _ => None,
-        });
+        let id = turn.first_id(view).map(str::to_string);
         if let (Some(since), Some(id)) = (since, id) {
             view.ya_cli.steps.durations.insert(id, since.elapsed());
         }
@@ -502,26 +512,15 @@ pub(crate) fn sync(view: &mut AgentView) {
             view.mark_entry_stale(at);
         }
     }
-    let opened: Vec<usize> = first_cells(view)
-        .into_iter()
-        .filter(|first| view.entry_detail(*first) != view.detail)
-        .collect();
-    if opened != view.ya_cli.steps.opened {
-        let changed: Vec<usize> = opened
-            .iter()
-            .filter(|at| !view.ya_cli.steps.opened.contains(at))
-            .chain(
-                view.ya_cli
-                    .steps
-                    .opened
-                    .iter()
-                    .filter(|at| !opened.contains(at)),
-            )
-            .copied()
-            .collect();
-        for at in changed {
-            stale_turn(view, at);
+    if view.ya_cli.steps.detail != Some(view.detail) {
+        // Ctrl+O resets every card to the new level (`cycle_detail`): the opened turns fold again.
+        let opened = !view.ya_cli.steps.unfolded.is_empty();
+        view.ya_cli.steps.unfolded.clear();
+        view.ya_cli.steps.detail = Some(view.detail);
+        if opened {
+            for at in 0..len {
+                view.mark_entry_stale(at);
+            }
         }
-        view.ya_cli.steps.opened = opened;
     }
 }

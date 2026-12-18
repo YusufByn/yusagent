@@ -215,7 +215,7 @@ fn all_puts_the_upstream_card_under_the_step() {
     assert!(rows[change + 1].contains("\u{2713} python"), "{all}");
 }
 
-/// A click on the summary toggles the turn's first cell: the turn opens.
+/// The toggle of the turn's first cell (the summary's entry) opens the turn.
 #[test]
 fn a_click_on_the_summary_opens_the_turn() {
     let mut view = finished_turn();
