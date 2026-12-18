@@ -4,6 +4,7 @@
 //! actions and what the daemon serves are unchanged. Listed in `docs/fork-changes.md`.
 //!
 //! PR 2: the side panel (`panel`, `state`, `uydu`), `/panel`.
+//! PR 3: the plan quota (`quota`).
 
 pub(crate) mod band;
 pub(crate) mod dock;
@@ -12,6 +13,7 @@ pub(crate) mod osc;
 pub(crate) mod paint;
 pub(crate) mod panel;
 pub(crate) mod program;
+pub(crate) mod quota;
 pub(crate) mod state;
 pub(crate) mod theme;
 pub(crate) mod top_bar;

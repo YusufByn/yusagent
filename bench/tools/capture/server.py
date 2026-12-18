@@ -38,6 +38,7 @@ import json
 import re
 import struct
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -486,6 +487,38 @@ def sse_data(event: bytes) -> str:
     return event.decode().split("\ndata: ", 1)[1].rstrip("\n")
 
 
+def quota_headers(api: str) -> dict[str, str]:
+    """En-têtes de quota factices (`--quota-headers`, ticket 56, PR 3) : ceux de l'abonnement Claude
+    relevés par Yusuf le 18/12/2026 (noms et formats), ignorés compris, plus un en-tête sans le
+    préfixe. Valeurs inventées : ce ne sont pas celles d'un vrai compte. Rien pour Codex : son
+    quota arrive dans l'événement `codex.rate_limits` (aucun en-tête `x-codex-*` vu)."""
+    if api != "anthropic-messages":
+        return {}
+    now = int(time.time())
+    prefix = "anthropic-ratelimit-unified-"
+    return {f"{prefix}5h-utilization": "0.18", f"{prefix}5h-reset": str(now + 3 * 3600),
+            f"{prefix}5h-status": "allowed",
+            f"{prefix}7d-utilization": "0.65", f"{prefix}7d-reset": str(now + 4 * 86400),
+            f"{prefix}7d-status": "allowed",
+            f"{prefix}status": "allowed", f"{prefix}reset": str(now + 3 * 3600),
+            f"{prefix}representative-claim": "five_hour",
+            f"{prefix}fallback-percentage": "0.5",
+            "x-capture-not-kept": "factice"}
+
+
+def quota_event() -> bytes:
+    """Événement `codex.rate_limits` factice, de la forme relevée par Yusuf le 18/12/2026 (compte
+    gratuit) : une seule fenêtre `primary` de 30 jours, `secondary` null, crédits ignorés."""
+    now = int(time.time())
+    return sse("codex.rate_limits", {
+        "type": "codex.rate_limits", "plan_type": "free",
+        "rate_limits": {"primary": {"used_percent": 2, "window_minutes": 43200,
+                                    "reset_at": now + 24 * 86400},
+                        "secondary": None},
+        "credits": {"has_credits": False, "unlimited": False, "balance": "0"},
+        "promo": None})
+
+
 def model_not_found(model: str) -> dict:
     """Erreur renvoyée pour un modèle refusé (`--reject-model`) : id faux simulé."""
     return {"error": {"type": "invalid_request_error", "code": "model_not_found",
@@ -591,6 +624,7 @@ class CaptureState:
         self.codex_cells = codex_cells(scenario, connect_proxy_port or 9, read_probe_paths)
         self.reject_models = set(reject_models)
         self.no_websocket = False
+        self.quota_headers = False
         self.inflate_from_turn = inflate_from_turn
         self.inflate_tokens = inflate_tokens
         self.server_miss_turns: set[int] = set()
@@ -1027,6 +1061,8 @@ def make_handler(state: CaptureState):
             else:
                 events = responses_events(plan, model, seq, split)
                 reported = {"response.completed": responses_usage(split)}
+                if state.quota_headers:
+                    events = [quota_event(), *events]
             meta.update({"turn": turn, "child": child, "response": plan.describe(),
                          "reported_input_tokens": input_tokens, "reported_usage": reported})
             self.write_meta(seq, meta)
@@ -1035,6 +1071,9 @@ def make_handler(state: CaptureState):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Content-Length", str(len(payload)))
+            if state.quota_headers:
+                for name, value in quota_headers(api).items():
+                    self.send_header(name, value)
             self.end_headers()
             self.wfile.write(payload)
 
@@ -1095,6 +1134,8 @@ def make_handler(state: CaptureState):
                 split = state.server_miss(state.usage.split(body, input_tokens), turn, child)
                 model = body.get("model", "capture-model")
                 events = responses_events(plan, model, seq, split)
+                if state.quota_headers:
+                    events = [quota_event(), *events]
                 meta.update({"turn": turn, "child": child, "response": plan.describe(),
                              "reported_input_tokens": input_tokens,
                              "reported_usage": {"response.completed": responses_usage(split)}})
@@ -1141,6 +1182,9 @@ def main() -> None:
                         help="chemin hors workspace que la sonde d'isolation tente de lire (T06)")
     parser.add_argument("--server-miss-at-turn", type=int, action="append", default=[],
                         help="à ce tour, l'usage annonce cacheRead = 0 (miss serveur, T07)")
+    parser.add_argument("--quota-headers", action="store_true",
+                        help="en-têtes de quota et événement codex.rate_limits factices"
+                             " (ticket 56, PR 3)")
     parser.add_argument("--no-websocket", action="store_true",
                         help="refuse l'upgrade WebSocket (404) : force le repli SSE (T06)")
     args = parser.parse_args()
@@ -1149,6 +1193,7 @@ def main() -> None:
                          args.usage_split, args.prefix_cache, args.connect_proxy_port,
                          tuple(args.reject_model), tuple(args.read_probe_path))
     state.no_websocket = args.no_websocket
+    state.quota_headers = args.quota_headers
     state.server_miss_turns = set(args.server_miss_at_turn)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state))
     port = server.server_address[1]

@@ -919,7 +919,7 @@ pub async fn create_session_with(
     // question keeps the pre-semantic fn, so its calls carry no id.
     let timing_stream_fn = super::request_timing::instrument_stream_fn(
         std::sync::Arc::clone(&request_timing_wiring),
-        stream_fn,
+        super::ya_quota::instrument_stream_fn(stream_fn), // yusAgent (YA-10, ticket 56): quota
     );
     // yusAgent (T04, YA-13): each call journaled (`main`/`subagent`, side question `other`).
     let side_question_stream_fn = super::usage_log::instrument_stream_fn(

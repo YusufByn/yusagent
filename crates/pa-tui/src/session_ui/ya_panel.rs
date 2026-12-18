@@ -10,6 +10,8 @@
 //!   reads again at each poll (2 s) for at most 60 s (ticket 55).
 //! - The servers: at each poll of the background commands, one `lsof` under the guard
 //!   (`pa_types::platform::ya_guard::ports`), never two at a time, given up after 1.5 s.
+//! - The plan quota (PR 3, `ya_permissions` action `quota`): after each reply and at the attach,
+//!   on the same daemons as the variables.
 //!
 //! The tasks write into `ya_cli::state::Live`; the poll marks the frame dirty when it changed.
 //! Listed in `docs/fork-changes.md`.
@@ -57,7 +59,64 @@ impl SessionUi {
         if let Some(prefill) = self.ya_panel.take() {
             view.ya_cli.attach(prefill);
             self.ya_read_variables(view);
+            self.ya_read_quota(view);
         }
+    }
+
+    /// A finished reply (`message_end`): the panel's measures, then the quota it may carry.
+    pub(super) fn ya_panel_replied(&mut self, message: &Value, view: &mut AgentView) {
+        view.ya_cli.record(message);
+        self.ya_read_quota(view);
+    }
+
+    /// Reads the worker's quota off the UI thread (PR 3), on the daemons that serve the variables.
+    /// One read at a time: a reply during a read owes one more, run by the same task.
+    fn ya_read_quota(&self, view: &AgentView) {
+        if !self.kernel_bash_supported() {
+            return;
+        }
+        let live = view.ya_cli.live.clone();
+        let generation = {
+            let mut guard = lock(&live);
+            if guard.quota_reading {
+                guard.quota_again = true;
+                return;
+            }
+            guard.quota_reading = true;
+            guard.generation
+        };
+        let client = self.client.clone();
+        let active_session_id = self.active_session_id.clone();
+        tokio::spawn(async move {
+            loop {
+                let answer = tokio::time::timeout(
+                    READ_TIMEOUT,
+                    client.request_ok(DaemonCommand::YaPermissions {
+                        id: None,
+                        active_session_id: active_session_id.clone(),
+                        action: "quota".to_string(),
+                        rest: Map::new(),
+                    }),
+                )
+                .await;
+                let quota = answer
+                    .ok()
+                    .and_then(Result::ok)
+                    .map(|data| crate::ya_cli::quota::parse(&data));
+                let mut live = lock(&live);
+                if live.generation != generation {
+                    return;
+                }
+                if let Some(quota) = quota.filter(|quota| *quota != live.quota) {
+                    live.quota = quota;
+                    live.changed = true;
+                }
+                if !std::mem::take(&mut live.quota_again) {
+                    live.quota_reading = false;
+                    return;
+                }
+            }
+        });
     }
 
     /// A tool call's result: its edits, then the variables.

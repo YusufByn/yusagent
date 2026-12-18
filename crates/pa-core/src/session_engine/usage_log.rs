@@ -857,6 +857,11 @@ impl Probe {
     }
 
     fn observe_usage(&self, usage: &Value) {
+        // yusAgent (YA-10, ticket 56, PR 3): the ChatGPT quota event rides the same hook
+        // (`ya_quota`); it is not a usage and never goes into the journal.
+        if super::ya_quota::is_rate_limits_event(usage) {
+            return;
+        }
         lock(&self.state).provider_usage = Some(usage.clone());
     }
 

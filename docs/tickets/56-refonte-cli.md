@@ -466,6 +466,56 @@ Autres choix :
 
 Préfixe, `-p`, RPC et ACP inchangés : `/panel` est une commande `Client` (le parseur des commandes de session ne la retient pas, le RPC ne liste que modèles de prompt et skills, ACP ne lit pas la table).
 
+### Clôture de la PR 2 (18/12/2026)
+
+- **Contrôle de Yusuf**, conforme dans Warp sur `554ad39fd` : barres, panneau en clair, Done, Edited, « Server http.server :8123 », variables, sélection relâchée sur le panneau, clic et survol dans le panneau, `/panel` gardé après relancement, reprise pré-remplie, disposition sous 120 colonnes. Hauteur contrôlée par le chat (30 et 24 lignes). tmux non contrôlé.
+- **Panneau à côté des écrans bash, arbre et réglages** : gardé affiché. À revoir en PR 4.
+- **CI du dernier commit** (`554ad39fd`) : les 17 checks requis en succès (`gh pr checks 120 --required`), run `ci` 50159417054 à la tentative 2. La tentative 1 du shard 8/8 a échoué sur T11 de `ya_acp_rewind_e2e` (non listé) et sur deux tests listés ; job relancé seul avec l'accord de Yusuf, relance notée sur la PR. Constat de T11 : ticket 57 (`docs/tickets/57-rewind-bash-notice.md`), pas ajouté à « Instabilité probable ».
+- **Build macOS** 50159403304 vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50159403304 554ad39fdc5af6a2685881eb9273c3cb6dd1bd7e`.
+- **Merge** : PR #120 mergée sur l'accord de Yusuf, commit `0d49f844a` sur `main`.
+- **CI de `main` après le merge** (`0d49f844a`) : run `ci` 50256306931 en succès ; build macOS 50256411472 (lancé à la main, `gh workflow run ya-build-macos-arm64.yml --ref main`) vert à la tentative 1, binaire installé par `bench/smoke/tools/install-bin.sh 50256411472 0d49f844a58559e2ed24f8121dca17d26a1c2e2b`.
+
+## 12. PR 3 : le quota (plan accepté le 18/12/2026)
+
+Plan accepté par Yusuf, avec un ordre changé : les vrais en-têtes sont relevés avant d'écrire l'affichage. Branche `ya-56-quota`.
+
+**Réponses de Yusuf** :
+1. En-têtes vus à son contrôle, avant l'affichage.
+2. Clé `headers` du faux modèle acceptée (étape B).
+3. `on_usage` (YA-13) porte l'événement Codex, avec la garde du journal d'usage testée.
+
+**Accepté pour cette PR** : un nouveau worker n'a pas de quota avant sa première réponse.
+
+**Étape A, capture** (avant tout code d'affichage) :
+- Le worker garde, en mémoire seulement, les noms et valeurs des en-têtes qui commencent par `anthropic-ratelimit-` ou `x-codex-` (dernière réponse), et l'événement `codex.rate_limits` entier (dernier reçu). Ce sont des pourcentages et des dates. Tout autre en-tête est ignoré. Jamais sur le disque, jamais dans le journal d'usage ni l'Output.
+- Source : les hooks des appels que la session fait déjà (`on_response`, `crates/pa-ai/src/providers/anthropic/stream.rs:247-257` et `openai_codex_responses/mod.rs:330-339` ; `on_usage` pour l'événement, `openai_responses_stream.rs`, avant `_ => {}`). Aucune requête en plus.
+- Lecture : action `quota` de `ya_permissions` ; `bench/tools/capture/ya56_quota_names.py` l'affiche par le socket du démon.
+- Codex WebSocket : les en-têtes du handshake ne sont pas lus (une fois par connexion, pas par requête).
+- Format attendu de l'événement (code public de Codex CLI, tag `rust-v0.169.0`) : `codex-api/src/rate_limits.rs:104-169`, lu dans `codex-api/src/endpoint/responses_websocket.rs:976-981` ; en-têtes SSE `x-codex-{primary,secondary}-{used-percent,window-minutes,reset-at}` (`rate_limits.rs:57-80`).
+- Yusuf fait lui-même un appel Claude et un appel `gpt-6-luna` (compte ChatGPT gratuit, qui peut ne renvoyer aucun quota : ce sera noté).
+
+**Étape B, après les captures de Yusuf** : parseur et affichage sur les noms et formats vus (remise en date, en heure ou en secondes), puis les tests prévus. Un nom non vu reste hors du code. Un fournisseur qui ne renvoie rien n'a pas de ligne.
+
+**Captures de Yusuf (18/12/2026, binaire `307d460fd`, `ya56_quota_names.py`)** :
+- Claude (abonnement, `claude-haiku-5-5`) : `anthropic-ratelimit-unified-5h-utilization` 0.18 et `-7d-utilization` 0.65 (part utilisée, de 0 à 1) ; `-5h-reset` 1797586200 et `-7d-reset` 1797915600 (secondes Unix) ; `-5h-status` et `-7d-status` `allowed`. Ignorés : `unified-status`, `unified-reset`, `representative-claim`, `fallback-percentage`, `overage-*`, `usage-scopes`.
+- Codex (compte gratuit, `gpt-6-luna`, WebSocket) : `codex.rate_limits` avec `plan_type` `free`, une seule fenêtre `primary` (`used_percent` 2, de 0 à 100, `window_minutes` 43200, `reset_at` en secondes Unix), `secondary` null. Ignorés : `credits`, `promo`, `code_review_rate_limits`.
+- Aucun en-tête `x-codex-*` vu (pas de test SSE) : hors du code. **Limite** : en SSE, pas de quota Codex.
+
+**Règles de l'affichage (Yusuf)** :
+- Une ligne par fenêtre reçue, nommée d'après sa durée : 300 min « 5 hours », 10080 « week », 43200 « 30 days » ; une autre durée en heures ou en jours. Restant = 100 − utilisé, borné entre 0 et 100.
+- « resets 14:30 » à l'heure locale si c'est dans moins de 24 h, sinon « resets Tue 22 » ou « resets 11 Jan ». La remise affichée est celle de la fenêtre la plus courte.
+- Un status différent de `allowed` : la ligne de cette fenêtre en rouge, avec « limit ». Aucune supposition sur les autres valeurs.
+- Le quota montré est celui du fournisseur du modèle actuel ; l'instantané est rangé par fournisseur : après un `/model` vers un autre fournisseur, rien jusqu'à sa première réponse. Défaut vu au contrôle, test rouge : Claude, puis Codex, le panneau montre Codex seul (`ya_cli/tests/quota.rs`, `the_panel_shows_the_current_providers_plan_only`).
+- Sous la saisie, sans le panneau : « plan N% », la fenêtre la plus courte.
+
+**Choix de l'étape B** (validés par Yusuf le 18/12/2026, sauf l'heure de remise) :
+- « limit » prend la place du pourcentage (rouge, nom et jauge compris) ; « plan N% » est en rouge si la fenêtre la plus courte est limitée.
+- Une autre durée : en jours si elle tombe juste (1440 min « 1 day »), sinon en heures arrondies (90 min « 2 hours »).
+- Le quota est relu après chaque réponse (`message_end`) et à l'attache d'une session, une lecture à la fois ; une attache efface le quota affiché (un autre worker).
+- « Plan left » se place après la session dans le panneau et n'est jamais retiré faute de hauteur ; sous la saisie, « plan N% » part juste après le cache quand la largeur manque.
+
+**Remise en temps restant (Yusuf, 18/12/2026)** : à la place de l'heure locale, « resets in 45 min », « in 1 h 15 », « in 4 days » (en jours dès 24 h, arrondi vers le bas). `ya_cli/zone.rs` (lecture du fichier `TZif`) et ses tests sont retirés. Cas non fixés, choisis : minutes sur deux chiffres après les heures (« in 1 h 05 »), « in 2 h » à l'heure pile, « in 1 min » au moins.
+
 ## Annexe A. Constats secondaires
 
 - `render_frame` recompose tout le cadre à chaque dessin (`app.rs:267`) ; le panneau s'y ajoute sans changer ce coût de façon notable (34 colonnes de spans).
