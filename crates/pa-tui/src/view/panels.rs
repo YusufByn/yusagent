@@ -116,7 +116,7 @@ impl AgentView {
             width,
             self.terminal_rows,
             header,
-            Some("Ask yusAgent"),
+            Some(crate::ya_cli::welcome::placeholder()),
         );
         // The content rows' click surface: one region over the visible content rows,
         // shifted by the header block's rows.

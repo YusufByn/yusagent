@@ -141,17 +141,17 @@ fn a_fork_of_a_child_stays_a_sibling_row() {
 #[test]
 fn session_model_reads_every_wire_shape() {
     let bare = json!({"model": "internal/glm-5.3-fast", "thinkingLevel": "high"});
-    assert_eq!(session_model(&bare), "glm-5.3-fast:high");
+    assert_eq!(session_model(&bare), "glm-5.3-fast \u{b7} high");
     let live = json!({
         "model": {"id": "internal/glm-5.3-fast", "name": "GLM", "provider": "prime-inference"},
         "thinkingLevel": "high",
     });
-    assert_eq!(session_model(&live), "glm-5.3-fast:high");
+    assert_eq!(session_model(&live), "glm-5.3-fast \u{b7} high");
     let seeded = json!({
         "model": {"provider": "prime-inference", "modelId": "internal/glm-5.3-fast"},
         "thinkingLevel": "high",
     });
-    assert_eq!(session_model(&seeded), "glm-5.3-fast:high");
+    assert_eq!(session_model(&seeded), "glm-5.3-fast \u{b7} high");
     // "off" reads as noise: the bare model id, no suffix.
     let off = json!({
         "model": {"id": "internal/glm-5.3-fast"},

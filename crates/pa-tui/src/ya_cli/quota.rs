@@ -161,15 +161,18 @@ pub(crate) fn rows(windows: &[Window], now: i64, theme: &Theme, inner: usize) ->
         let mut row: Line = Vec::new();
         if let Some(color) = color {
             row.push(theme.fg_span(color, label));
-            row.push(theme.fg_span(color, "\u{2500}".repeat(full)));
+            row.push(theme.fg_span(color, super::glyphs::rule_full().repeat(full)));
         } else {
             row.push(theme.fg_span(ThemeColor::Muted, label));
             row.push(Span::styled(
-                "\u{2500}".repeat(full),
+                super::glyphs::rule_full().repeat(full),
                 super::line::gauge_full(theme),
             ));
         }
-        row.push(theme.fg_span(ThemeColor::BorderMuted, "\u{2500}".repeat(cells - full)));
+        row.push(theme.fg_span(
+            ThemeColor::BorderMuted,
+            super::glyphs::rule().repeat(cells - full),
+        ));
         row.push(Span::raw(" "));
         row.push(color.map_or_else(|| Span::raw(&right), |color| theme.fg_span(color, &right)));
         rows.push(row);

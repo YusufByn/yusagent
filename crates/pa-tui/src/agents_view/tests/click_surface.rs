@@ -246,15 +246,16 @@ fn a_click_clears_the_exit_hint_and_the_armed_delete_confirm() {
 fn long_session_names_clip_to_the_name_column() {
     let (mode, index) = mode_with_row(&"a".repeat(100), "mock-1");
     let layout = build_layout(&mode.rows, 120);
-    assert_eq!(layout.name_width, 28);
+    // yusAgent (YA-10, ticket 56): no 28-cell cap, the name takes the room left (120 - 14 - 12).
+    assert_eq!(layout.name_width, 94);
     assert_eq!(layout.model_width, 12);
     let line = mode.render_row(&mode.rows[index], &layout, 120, false);
     let text = flat(&line);
-    // The name cell clips with an empty ellipsis marker: it keeps the icon and space plus 26
+    // The name cell clips with an empty ellipsis marker: it keeps the icon and space plus 92
     // name characters.
-    assert_eq!(text, expected_row(&"a".repeat(26), &layout));
+    assert_eq!(text, expected_row(&"a".repeat(92), &layout));
     let model_at = text.find("mock-1").expect("model column present");
-    assert_eq!(str_width(&text[..model_at]), 28 + 2);
+    assert_eq!(str_width(&text[..model_at]), 94 + 2);
     assert!(text.ends_with("$0.00   1s"));
 }
 
@@ -278,10 +279,10 @@ fn deep_rows_clip_their_indent_to_the_name_column() {
 fn short_session_names_pad_to_the_name_column() {
     let (mode, index) = mode_with_row("short name", "mock-1");
     let layout = build_layout(&mode.rows, 120);
-    assert_eq!(layout.name_width, 28);
+    assert_eq!(layout.name_width, 94); // yusAgent (YA-10, ticket 56): no 28-cell cap.
     let line = mode.render_row(&mode.rows[index], &layout, 120, false);
     let text = flat(&line);
-    let name_cell = format!("short name{}", " ".repeat(28 - 2 - 10));
+    let name_cell = format!("short name{}", " ".repeat(94 - 2 - 10));
     assert_eq!(text, expected_row(&name_cell, &layout));
 }
 

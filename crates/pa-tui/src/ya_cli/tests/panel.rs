@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::text;
-use crate::chat::WorkingState;
+use crate::chat::{ChatEntry, WorkingState};
 use crate::chrome::{ActivityDock, ContextUsage};
 use crate::mouse::{MouseEvent, BUTTON_LEFT, BUTTON_NONE};
 use crate::theme::{ColorMode, Theme};
@@ -47,6 +47,10 @@ fn view() -> AgentView {
     view.chrome.context = Some(ContextUsage {
         tokens: 1,
         context_window: 272_000,
+    });
+    // PR 4: an empty conversation is the home screen, without the panel.
+    view.push_entry(ChatEntry::User {
+        text: "Fix the leeway".to_string(),
     });
     view
 }

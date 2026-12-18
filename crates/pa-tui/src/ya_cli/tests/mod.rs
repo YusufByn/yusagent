@@ -1,4 +1,4 @@
-//! yusAgent (YA-10, ticket 56, PR 1): the tests of the new look, one file per part.
+//! yusAgent (YA-10, ticket 56, PR 1 to 4): the tests of the new look, one file per part.
 
 mod band;
 mod dock;
@@ -10,7 +10,9 @@ mod program;
 mod quota;
 mod theme;
 mod top_bar;
+mod uydu;
 mod view;
+mod welcome;
 
 use crate::Line;
 
