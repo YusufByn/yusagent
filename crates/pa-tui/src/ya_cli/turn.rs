@@ -454,9 +454,6 @@ fn stale_turn(view: &mut AgentView, index: usize) {
 /// Before each terminal frame: arms the steps at the first one (the setting decides), then lays
 /// out again what a finished turn or a click changed, and measures the live turn.
 pub(crate) fn sync(view: &mut AgentView) {
-    if steps::PENDING {
-        return;
-    }
     let steps = &mut view.ya_cli.steps;
     if !steps.armed {
         steps.armed = true;

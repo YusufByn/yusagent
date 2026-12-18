@@ -16,9 +16,6 @@ use serde_json::Value;
 
 use crate::tool_card::{panel_status, PanelStatus, ToolCallCard};
 
-/// Red tests first (PR 5): the steps are not there yet.
-pub(crate) const PENDING: bool = true;
-
 /// What a cell does (`Cell["kind"]` of the extension).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -128,9 +125,6 @@ fn verbs(kind: Kind) -> (&'static str, &'static str, &'static str) {
 /// runs commands (its change, then its command, in the code's order).
 #[must_use]
 pub(crate) fn of_card(card: &ToolCallCard, context: &Context<'_>) -> Vec<Step> {
-    if PENDING {
-        return Vec::new();
-    }
     let code = card
         .args
         .get("code")
@@ -431,9 +425,6 @@ fn refine(mut cell: Cell, diffs: &[FileDiff], runs: &[Run]) -> Cell {
 /// The milliseconds of a finished step: `2.1s`, `1m 4s`.
 #[must_use]
 pub(crate) fn duration(ms: f64) -> String {
-    if PENDING {
-        return String::new();
-    }
     if ms < 60_000.0 {
         return format!("{:.1}s", (ms / 1000.0).max(0.1));
     }
@@ -443,9 +434,6 @@ pub(crate) fn duration(ms: f64) -> String {
 /// Whole seconds: `4s`, `1m 4s`.
 #[must_use]
 pub(crate) fn seconds(elapsed: Duration) -> String {
-    if PENDING {
-        return String::new();
-    }
     let total = elapsed.as_secs();
     if total < 60 {
         return format!("{total}s");
@@ -470,9 +458,6 @@ pub(crate) enum Tone {
 /// « stopped ». The duration is not part of it (right of the row).
 #[must_use]
 pub(crate) fn detail(step: &Step, exit_codes: bool) -> Vec<(String, Tone)> {
-    if PENDING {
-        return Vec::new();
-    }
     let fixed = match step.state {
         State::Running => return Vec::new(),
         State::Waiting => Some("waiting for you"),
@@ -572,9 +557,6 @@ fn is_python(word: &str) -> bool {
 ///   option (`python3 -c …`), the interpreter.
 #[must_use]
 pub(crate) fn program(command: &str) -> String {
-    if PENDING {
-        return String::new();
-    }
     let joined = command.replace("&&", ";").replace("||", ";");
     let segments: Vec<&str> = joined
         .split([';', '\n'])
@@ -915,7 +897,7 @@ fn argument<'a>(given: &'a [String], at: usize, name: &str) -> Option<&'a str> {
     }
     given
         .get(at)
-        .filter(|arg| given[..=at].iter().all(|arg| keyword(arg).is_none()))
+        .filter(|_| given[..=at].iter().all(|arg| keyword(arg).is_none()))
         .map(String::as_str)
 }
 
@@ -974,13 +956,6 @@ impl Files {
 /// for files, reads them, or none of these. When it does several, the first of these wins.
 #[must_use]
 pub(crate) fn read_cell(source: &str) -> Cell {
-    if PENDING {
-        return Cell {
-            kind: Kind::Python,
-            files: Vec::new(),
-            command: None,
-        };
-    }
     let cell = skeleton(source);
     let code = cell.code.as_str();
     let names = assignments(&cell);
