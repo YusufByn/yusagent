@@ -6,6 +6,9 @@ impl AgentView {
     pub(super) fn count_entry_rows(&self, index: usize, width: usize) -> usize {
         #[cfg(test)]
         super::layout::ENTRY_VISITS.with(|count| count.set(count.get() + 1));
+        if let Some(rows) = crate::ya_cli::turn::rows(self, index, width) {
+            return rows.len(); // yusAgent (YA-10, ticket 56, PR 5): the steps of a turn.
+        }
         let entry = &self.chat[index];
         // TS `precededByToolActivity` = the compact set.
         let preceded_by_tool = index > 0 && Self::is_compact_neighbor(&self.chat[index - 1]);

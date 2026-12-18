@@ -266,6 +266,8 @@ pub(crate) struct State {
     pub(crate) welcome: super::welcome::Layout,
     /// Uydu in this frame (PR 4), set before each compose.
     pub(crate) uydu: super::uydu::Status,
+    /// The steps of the turns (PR 5).
+    pub(crate) steps: super::turn::Steps,
 }
 
 impl State {

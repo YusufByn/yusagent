@@ -115,6 +115,8 @@ def capture(binary, kind, case, width, root):
     # measured on the theme the Rust binary used by default before.
     if kind == 'rust':
         settings['theme'] = 'prime'
+        # yusAgent (YA-10, ticket 56, PR 5): the TS cards, not the turn's steps.
+        settings['yaSteps'] = False
     settings_path.write_text(json.dumps(settings))
     if kind == 'ts':
         env['PI_PACKAGE_DIR'] = str(binary.parent)

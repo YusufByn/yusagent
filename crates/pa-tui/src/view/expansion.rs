@@ -17,7 +17,7 @@ impl AgentView {
     /// ipython card's edit diffs read the conversation level (`self.detail`)
     /// passed beside this one.
     #[must_use]
-    pub(super) fn entry_detail(&self, index: usize) -> Detail {
+    pub(crate) fn entry_detail(&self, index: usize) -> Detail {
         if self.toggled_cards.contains(&index) {
             if self.detail.tool_output_expanded() {
                 Detail::Overview
@@ -32,6 +32,9 @@ impl AgentView {
     /// Toggle the clicked card's own expansion; the invalidation rides the in-place-mutation
     /// path, so a paused window keeps its absolute row while the clicked card grows or shrinks.
     pub(crate) fn toggle_card_expansion(&mut self, index: usize) {
+        if crate::ya_cli::turn::toggle(self, index) {
+            return; // yusAgent (YA-10, ticket 56, PR 5): a click opens or folds a finished turn.
+        }
         self.prepare_entry_mutation(index);
         if !self.toggled_cards.remove(&index) {
             self.toggled_cards.insert(index);

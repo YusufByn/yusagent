@@ -132,8 +132,13 @@ struct Lane {
 
 impl Lane {
     fn new() -> Self {
-        // No onboarding screen; manual, written (ticket 30: unset is `"auto"`).
-        Self::with_settings(&json!({ "onboardingShown": true, "permissions": "manual" }))
+        // No onboarding screen; manual, written (ticket 30: unset is `"auto"`); the upstream
+        // cards, whose marks the test reads (ticket 56, PR 5: `yaSteps`).
+        Self::with_settings(&json!({
+            "onboardingShown": true,
+            "permissions": "manual",
+            "yaSteps": false,
+        }))
     }
 
     /// With `settings` as the global `settings.json`.

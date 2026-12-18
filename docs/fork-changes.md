@@ -2259,6 +2259,23 @@ Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §13. Préfixe, `-
 
 **Lignes upstream de la PR 4** : 9 réécrites (dont 1 ligne du fork dans `view/panels.rs`) et 1 ajoutée, sous la limite de 12 ; tests upstream : 21 lignes ajoutées et 21 retirées, plus 2 ajoutées dans `scripts/lifecycle_lib.py` (`git diff --numstat origin/main --` sur les fichiers du tableau).
 
+## Refonte du CLI, PR 5 : étapes et diff (YA-10, ticket 56)
+
+Plan et réponses de Yusuf : `docs/tickets/56-refonte-cli.md` §14. Affichage seul : préfixe, `-p`, RPC, ACP et login inchangés ; aucune requête ni appel réseau en plus. Terminal seulement : les images headless (`render_frame_text`) gardent les cartes upstream. Réglage global `yaSteps` (vrai par défaut) : faux, les cartes upstream.
+
+| Fichier | Nature | Changement | Ticket |
+| --- | --- | --- | --- |
+| `crates/pa-tui/src/ya_cli/steps.rs`, `step_rows.rs`, `turn.rs`, `tests/steps.rs`, `tests/turn.rs` | nouveau (fork) | Étapes d'une cellule (port de `steps.ts` et `readCell` de l'extension), leur ligne et leur diff, le tour (`● N steps  durée`, repli en Overview, fichiers modifiés sous la réponse). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/ya_cli/panel.rs`, `state.rs`, `mod.rs`, `tests/mod.rs` | modif. (fichiers du fork) | `frame` appelle `turn::sync` ; `read_choice` lit `yaSteps` ; état des étapes. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/rows.rs` | modif. upstream (+3) | `render_entry` passe la main à `ya_cli::turn::rows` quand les étapes changent l'entrée. | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/geometry.rs` | modif. upstream (+3) | `count_entry_rows` compte les mêmes lignes (`ya_cli::turn::rows`). | YA-10 (ticket 56) |
+| `crates/pa-tui/src/view/expansion.rs` | modif. upstream (1 ligne réécrite, +3) | `entry_detail` en `pub(crate)` (niveau d'une cellule dans `ya_cli::turn::rows`) ; `toggle_card_expansion` passe d'abord la main à `ya_cli::turn::toggle` : un clic sur la première cellule d'un tour fini en Overview ouvre ou replie le tour, sans basculer sa carte (contrôle de Yusuf du 18/12/2026). | YA-10 (ticket 56) |
+| `scripts/check_ipython_diff_frames.py` | modif. upstream (contrôles, +2) | `yaSteps: false` pour notre binaire, comme le thème (option A du §14.5). | YA-10 (ticket 56) |
+| `crates/pa-cli/tests/ya_permissions_tui_pty_e2e.rs` | modif. (fichier du fork) | `yaSteps: false` : le test lit les marques des cartes upstream. | YA-10 (ticket 56) |
+| `.changes/ya-56-etapes.md` | nouveau | Fragment du changelog. | YA-10 (ticket 56) |
+
+**Lignes upstream de la PR 5** : 9 ajoutées et 1 réécrite, soit 10, la limite ; contrôles upstream : 2 lignes ajoutées dans `scripts/check_ipython_diff_frames.py` (`git diff --numstat origin/main --` sur les fichiers du tableau).
+
 ## Code repris d'Unharnessed
 
 Unharnessed (`https://github.com/unharnessed-agent/Unharnessed`, lu au commit `fe2cf2815f78463464b91c598fc0c31c0af98f4c` du 15/11/2026) est un fork de Prime Agent, sous licence MIT. Le réglage `bashWaitSeconds` est propre à yusAgent, et `bench/smoke/ab/ya09-bash-count.py` ne fait que lire leurs fichiers (prompt golden, description du tool) pour les compter. Les reprises du lot Unharnessed (YA-09, ticket 11) sont des reports à la main, sans cherry-pick (leurs crates sont renommées `uh-*`). Tout fichier ou extrait repris plus tard est listé dans le tableau ci-dessous, avec le commit source, et garde la notice suivante (fichier `LICENSE` d'Unharnessed au commit cité) :

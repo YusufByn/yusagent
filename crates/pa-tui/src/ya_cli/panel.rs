@@ -98,6 +98,7 @@ pub(crate) fn read_choice(
     settings: &dyn crate::client_settings::ClientSettings,
 ) {
     view.ya_cli.panel.shown = settings.ya_flag(SETTING, None).unwrap_or(true);
+    view.ya_cli.steps.setting = settings.ya_flag(super::turn::SETTING, None).unwrap_or(true);
     super::glyphs::configure(
         settings.ya_flag(super::glyphs::ASCII_SETTING, None),
         settings.ya_flag(super::glyphs::ANIMATION_SETTING, None),
@@ -117,6 +118,7 @@ pub(crate) fn too_narrow(view: &AgentView) -> bool {
 
 /// The terminal's frame: the conversation's, with the panel on its right when it is drawn.
 pub(crate) fn frame(view: &mut AgentView, width: usize, height: usize) -> Vec<Line> {
+    super::turn::sync(view);
     view.ya_cli.uydu = uydu::status(view);
     let left = conversation_width(view, width);
     view.ya_cli.panel.drawn_at = left;
