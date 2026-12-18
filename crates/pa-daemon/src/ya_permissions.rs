@@ -58,6 +58,9 @@ pub(crate) mod rewind;
 // yusAgent (YA-18, ticket 43, PR 4): the kernel panel's variables (`kernel_variables`,
 // `kernel_preview`, submodule `kernel`).
 mod kernel;
+// yusAgent (YA-10, ticket 56, PR 3): the plan quota the responses carried (`quota`, submodule
+// `quota`).
+mod quota;
 
 /// Sends one session event to the attached clients.
 type Emit = Arc<dyn Fn(Value) + Send + Sync>;
@@ -363,6 +366,8 @@ impl Worker {
             // yusAgent (YA-18, ticket 43, PR 4): the kernel panel's variables, off the cell queue.
             Some("kernel_variables") => return self.ya_kernel_variables().await,
             Some("kernel_preview") => return self.ya_kernel_preview(payload).await,
+            // yusAgent (YA-10, ticket 56, PR 3): the plan quota the responses carried.
+            Some("quota") => return quota::answer(),
             _ => {}
         }
         let Some(engine) = self.agent_engine.as_ref() else {

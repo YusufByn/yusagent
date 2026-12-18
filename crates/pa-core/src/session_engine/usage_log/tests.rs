@@ -439,6 +439,53 @@ async fn the_raw_provider_usage_and_the_ttl_split_are_journaled() {
     assert_eq!(*lock(&seen), Some(raw), "the inner usage hook still runs");
 }
 
+// yusAgent (YA-10, ticket 56, PR 3): the ChatGPT quota event rides the usage hook (`ya_quota`);
+// before or after the usage, the journal keeps the usage and never the event.
+#[tokio::test]
+async fn the_quota_event_never_goes_into_the_journal() {
+    let raw = json!({"input_tokens": 1000, "output_tokens": 20, "total_tokens": 1020});
+    let event = json!({"type": "codex.rate_limits", "plan_type": "free",
+        "rate_limits": {"primary": {"used_percent": 12.0, "window_minutes": 300,
+            "reset_at": 1_766_050_200}}});
+    for order in [
+        vec![raw.clone(), event.clone()],
+        vec![event.clone(), raw.clone()],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = Arc::new(journal(dir.path(), None));
+        let usages = order.clone();
+        let provider: StreamFn = Arc::new(move |_model, _context, options| {
+            let usages = usages.clone();
+            Box::pin(async move {
+                if let Some(hook) = options.on_usage.as_ref() {
+                    for usage in &usages {
+                        hook(usage, &agent_model());
+                    }
+                }
+                let (handle, consumer) = event_stream();
+                handle.push(AssistantMessageEvent::Done {
+                    reason: StopReason::ToolUse,
+                    message: agent_message(pa_agent::types::Usage::zero()),
+                });
+                Ok(Box::new(consumer) as Box<dyn ModelStream>)
+            })
+        });
+        let stream_fn = instrument_stream_fn(Some(Arc::clone(&journal)), CallKind::Main, provider);
+        let mut stream = stream_fn(
+            agent_model(),
+            LlmContext::default(),
+            StreamRequestOptions::default(),
+        )
+        .await
+        .unwrap();
+        while stream.next_event().await.is_some() {}
+        drop(stream);
+        let text = std::fs::read_to_string(journal.path()).unwrap();
+        assert_eq!(lines(journal.path())[0]["providerUsage"], raw, "{order:?}");
+        assert!(!text.contains("rate_limits"), "{text}");
+    }
+}
+
 // yusAgent (T08, YA-13): a split that does not add up to `cacheWrite` is written as received;
 // no cost warning without 12 h writes.
 #[test]

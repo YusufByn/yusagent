@@ -133,6 +133,31 @@ fn responses_reports_the_raw_usage_to_the_usage_hook() {
     assert_eq!(*seen.lock().unwrap(), vec![(raw, "m".to_string())]);
 }
 
+// yusAgent (YA-10, ticket 56, PR 3): the ChatGPT quota event goes to the usage hook whole, for
+// `ya_quota` in pa-core, and leaves the usage alone.
+#[test]
+fn responses_reports_the_quota_event_to_the_usage_hook() {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let hook_seen = std::sync::Arc::clone(&seen);
+    let hooks = ResponsesStreamHooks {
+        on_usage: Some(std::sync::Arc::new(move |value: &Value, _model: &Model| {
+            hook_seen.lock().unwrap().push(value.clone());
+        })),
+        ..ResponsesStreamHooks::default()
+    };
+    let model = model("openai-responses", "openai");
+    let mut output = initial_assistant_message("openai-responses", "openai", "m");
+    let (writer, _stream) = create_assistant_message_event_stream();
+    let mut processor = ResponsesStreamProcessor::new(&model, &mut output, &writer, hooks);
+    let event = json!({"type": "codex.rate_limits", "plan_type": "free",
+        "rate_limits": {"primary": {"used_percent": 12.0, "window_minutes": 300,
+            "reset_at": 1_766_050_200}}});
+    processor.handle_event(&event).unwrap();
+    drop(processor);
+    assert_eq!(*seen.lock().unwrap(), vec![event]);
+    assert_eq!(output.usage.input, 0);
+}
+
 /// Every cache write is priced at the catalog write rate, whatever its TTL (`docs/usage.md`):
 /// with Terra's rates (input 1.00, cache read 0.05, cache write 1.25, output 5.00 per million
 /// tokens), 300 written tokens cost 300 × 1.25 / M with or without a 12 h share.

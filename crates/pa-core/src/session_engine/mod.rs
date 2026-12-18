@@ -65,6 +65,8 @@ pub mod ya_command_stopped;
 pub(crate) mod ya_kernel_restart;
 // yusAgent (YA-11, ticket 20): permissions of the tool calls (`permissions`, global setting).
 pub mod ya_permissions;
+// yusAgent (YA-10, ticket 56, PR 3): the plan quota the responses carry, kept in memory.
+pub mod ya_quota;
 // yusAgent (YA-09): request settings (`reasoningSummary`), frozen per session.
 pub mod ya_request;
 // yusAgent (YA-09, ticket 14): `session-id` header on the ChatGPT provider (`codexSessionIdHeader`).
